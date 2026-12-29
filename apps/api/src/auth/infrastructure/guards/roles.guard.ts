@@ -37,7 +37,7 @@ export class RolesGuard implements CanActivate {
     const tieneRolPermitido = rolesRequeridos.includes(user.cargo);
     if (!tieneRolPermitido) {
       throw new ForbiddenException(
-        `Acceso denegado: el rol ${user.cargo} no tiene permisos para esta acción`,
+        'Su cargo no tiene permiso para realizar esta acción',
       );
     }
 

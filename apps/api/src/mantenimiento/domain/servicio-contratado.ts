@@ -201,7 +201,7 @@ export class ServicioContratado {
 
     const anterior = this.estadoTrabajo;
     if (!TRANSICIONES_ESTADO_TRABAJO[anterior].includes(nuevo)) {
-      throw new TransicionEstadoTrabajoError(`No se puede pasar el servicio de ${anterior} a ${nuevo}`);
+      throw new TransicionEstadoTrabajoError(`No se puede pasar el servicio de ${anterior.toLowerCase()} a ${nuevo.toLowerCase()}`);
     }
 
     const reapertura = ESTADOS_FINALES.includes(anterior);

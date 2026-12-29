@@ -93,7 +93,7 @@ describe('Estado de trabajo del servicio contratado (GAF-99)', () => {
 
     const saltar = await http.patch(ruta(servicioId), { estado: 'CONCLUIDO' }, admin);
     expect(saltar.status).toBe(400);
-    expect(saltar.body.message).toBe('No se puede pasar el servicio de PROGRAMADO a CONCLUIDO');
+    expect(saltar.body.message).toBe('No se puede pasar el servicio de programado a concluido');
 
     await http.patch(ruta(servicioId), { estado: 'CANCELADO', motivo: 'Cliente suspendió' }, admin);
     const reabrirSinMotivo = await http.patch(ruta(servicioId), { estado: 'EJECUTADO' }, admin);

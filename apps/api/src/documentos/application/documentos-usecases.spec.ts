@@ -114,7 +114,7 @@ describe('TransicionarDocumentoUseCase', () => {
   it('una transición inválida no cambia el estado ni el historial', async () => {
     const { crear, transicionar, obtener } = montar();
     const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
-    await expect(transicionar.ejecutar(doc.id, 'APROBADO', ACTOR)).rejects.toThrow('No se puede pasar de BORRADOR a APROBADO');
+    await expect(transicionar.ejecutar(doc.id, 'APROBADO', ACTOR)).rejects.toThrow('No se puede pasar de «Borrador» a «Aprobado»');
     const detalle = await obtener.ejecutar(doc.id);
     expect(detalle.estado).toBe('BORRADOR');
     expect(detalle.transiciones).toHaveLength(1);

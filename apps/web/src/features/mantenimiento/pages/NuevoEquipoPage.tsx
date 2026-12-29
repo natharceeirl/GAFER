@@ -8,6 +8,7 @@ import { opcionesCatalogoMantenimiento } from '../model/catalogos-etiquetas';
 import type { DatosEquipo } from '../model/equipo-mapper';
 import { validarEquipo } from '../model/validaciones';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   /** Con `inicial` el formulario edita un equipo ya registrado. */
@@ -42,6 +43,7 @@ const INICIAL: DatosEquipo = {
 export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = SIN_ERRORES, errorGeneral = null, onRegistrar, onCancelar }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosEquipo>(inicial ?? INICIAL);
+  useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
   const { data: personalizadas } = useCatalogosPersonalizados();
   const tipos = opcionesCatalogoMantenimiento('tipos-equipo', personalizadas, datos.tipo);
@@ -70,7 +72,7 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
 
   return (
     <AltaFormLayout
-      code={edicion ? `EQUIPO · ${inicial.codigoInterno} · §7.5` : 'ALTA DE EQUIPO · §7.5'}
+      code={edicion ? `EQUIPO · ${inicial.codigoInterno}` : 'ALTA DE EQUIPO'}
       title={edicion ? 'Editar equipo' : 'Nuevo equipo'}
       meta={edicion ? inicial.nombre : 'Equipo operativo del catálogo; se asigna a los servicios contratados'}
       textoConfirmar={edicion ? 'Guardar equipo' : 'Registrar equipo'}

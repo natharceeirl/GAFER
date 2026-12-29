@@ -71,7 +71,7 @@ describe('DocumentoDetailPage: corregir el reporte de roedores antes de aprobarl
       expect(within(panel).queryByRole('button', { name: /Mapa Murino/ })).toBeNull();
       expect(within(panel).getByRole('button', { name: 'Actualizar estaciones y mapa' })).toBeEnabled();
       // E5: explica qué es este borrador.
-      expect(screen.getByText(/Es el Reporte de Inspección de Roedores de la §6\.2/)).toBeInTheDocument();
+      expect(screen.getByText(/Es el Reporte de Inspección de Roedores para el cliente/)).toBeInTheDocument();
     });
   });
 

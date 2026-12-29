@@ -292,6 +292,28 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(acciones.cliente).not.toHaveBeenCalled();
   });
 
+  it('H-009: quien no tiene acceso a Equipos (Supervisor) lee la alerta sin un enlace que no abre nada', async () => {
+    const mantenimiento: Alerta = {
+      id: 'EQUIPO_MANTENIMIENTO:e1',
+      categoria: 'EQUIPO_MANTENIMIENTO',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'EQUIPO', equipoId: '77777777-7777-4777-8777-777777777777', codigoInterno: 'EQ-NEB-01', nombre: 'Nebulizadora' },
+      mensaje: 'EQ-NEB-01 (Nebulizadora): el mantenimiento programado vence en 5 días',
+      fecha: hoy,
+    };
+    simularApiEstadisticas(fetchMock, { alertas: [mantenimiento] });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DashboardPage rol="SUPERVISOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await within(seccion(/Alertas activas/)).findByRole('button', { name: /Equipos con mantenimiento programado/ }));
+    expect(screen.getByText(/EQ-NEB-01 \(Nebulizadora\)/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /EQ-NEB-01/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ver equipos/)).not.toBeInTheDocument();
+  });
+
   it('muestra las correcciones pedidas en su tarjeta, abre el informe y las exporta al CSV', async () => {
     simularApiEstadisticas(fetchMock, { alertas: [ALERTA_CORRECCION] });
     const crearUrl = vi.fn<(archivo: Blob) => string>(() => 'blob:alertas');

@@ -1,12 +1,6 @@
-import type { EstadoEstacionPlanilla } from '@gafer/contracts';
+import { ETIQUETA_ESTADO_ESTACION } from '../../model/estaciones-drt';
 
-/** Nombre de cada estado de estación, en palabras completas. */
-export const ETIQUETA_ESTADO_ESTACION: Record<EstadoEstacionPlanilla, string> = {
-  SIN_ACTIVIDAD: 'Intacta',
-  CON_CONSUMO: 'Con consumo',
-  SIN_ACCESO: 'Sin acceso',
-  EXTRAVIADA: 'Extraviada',
-};
+export { ETIQUETA_ESTADO_ESTACION };
 
 export interface ResumenEstaciones {
   total: number;

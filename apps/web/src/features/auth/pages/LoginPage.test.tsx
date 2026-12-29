@@ -61,6 +61,24 @@ describe('LoginPage', () => {
     expect(useSesion.getState().token).toBe('jwt-1');
   });
 
+  it('H-011: explica por qué terminó la sesión; el error de un ingreso fallido lo reemplaza', async () => {
+    useSesion.getState().terminar('Su sesión venció. Ingrese nuevamente.');
+    fetchMock.mockResolvedValue(json(401, { statusCode: 401, message: 'Credenciales inválidas' }));
+    montar();
+    expect(screen.getByRole('alert')).toHaveTextContent('Su sesión venció. Ingrese nuevamente.');
+
+    completar('r.salas', 'mala');
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Credenciales inválidas'));
+  });
+
+  it('H-011: quien cierra su sesión no ve ningún aviso', () => {
+    useSesion.getState().terminar('Su sesión venció. Ingrese nuevamente.');
+    useSesion.getState().cerrar();
+    montar();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('credenciales inválidas: muestra el error y mantiene el formulario', async () => {
     fetchMock.mockResolvedValue(json(401, { statusCode: 401, message: 'Credenciales inválidas' }));
     montar();

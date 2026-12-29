@@ -40,7 +40,7 @@ export interface TecnicoCandidato {
 export function exigirServicioProgramable(servicio: ServicioProgramable): void {
   if (servicio.estadoTrabajo === 'CONCLUIDO' || servicio.estadoTrabajo === 'CANCELADO') {
     throw new VisitaReglaError(
-      `El servicio está ${servicio.estadoTrabajo}: no admite visitas. Reábralo desde su ficha antes de programar.`,
+      `El servicio está ${servicio.estadoTrabajo.toLowerCase()}: no admite visitas. Reábralo desde su ficha antes de programar.`,
       'CONFLICTO',
     );
   }

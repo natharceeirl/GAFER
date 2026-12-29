@@ -1101,7 +1101,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         adminAuth,
       );
       expect(claveRes.status).toBe(200);
-      expect(claveRes.body.mensaje).toBe('Clave actualizada correctamente');
+      expect(claveRes.body.mensaje).toBe('Contraseña actualizada correctamente');
 
       // 2. Iniciar sesión de inmediato con la nueva clave
       const loginRes = await http.post('/auth/login', {

@@ -7,6 +7,7 @@ import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import { useActualizarProveedor, useCrearProveedor } from '../api/use-proveedores';
 import { camposDeErrorProveedor, datosDeProveedor, registroDeProveedor, type DatosProveedor } from '../model/proveedor-mapper';
 import { validarProveedor } from '../model/validaciones';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   /** Proveedor que se edita; sin él, el formulario da de alta uno nuevo. */
@@ -24,6 +25,7 @@ export function ProveedorFormulario({ proveedor, onTerminar, onCancelar }: Props
   const actualizar = useActualizarProveedor();
   const mutacion = proveedor ? actualizar : crear;
   const [datos, setDatos] = useState(proveedor ? datosDeProveedor(proveedor) : VACIO);
+  useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
 
   const errores = validarProveedor(datos);

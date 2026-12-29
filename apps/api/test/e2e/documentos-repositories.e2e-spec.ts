@@ -190,7 +190,7 @@ describe('Documentos y numeración correlativa contra PostgreSQL real (GAF-47, G
 
     it('una aprobación rechazada (transición no permitida) no consume número', async () => {
       const borrador = await crear.ejecutar(clienteA, 'INFORME', ACTOR);
-      await expect(aprobar(borrador.id)).rejects.toThrow('No se puede pasar de BORRADOR a APROBADO');
+      await expect(aprobar(borrador.id)).rejects.toThrow('No se puede pasar de «Borrador» a «Aprobado»');
       expect((await aprobar(await enRevision(clienteA))).numeroCorrelativo).toBe(1);
     });
 

@@ -58,7 +58,7 @@ function textoOpcional(campo: CampoTextoFicha, valor: string | null | undefined)
   if (limpio === '') return null;
   const maximo = (LARGOS_MAXIMOS_FICHA_TECNICA as Partial<Record<CampoTextoFicha, number>>)[campo];
   if (maximo !== undefined && limpio.length > maximo) {
-    throw new Error(`${ETIQUETAS_TEXTO_FICHA[campo]} admite hasta ${maximo} caracteres (${campo})`);
+    throw new Error(`${ETIQUETAS_TEXTO_FICHA[campo]} admite hasta ${maximo} caracteres`);
   }
   return limpio;
 }

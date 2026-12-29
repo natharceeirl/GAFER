@@ -1078,7 +1078,7 @@ describe('MantenimientoController', () => {
         estado: 'ACTIVO',
       });
       mockPersonalRepo.buscarPorId.mockResolvedValue(personalConUsuario);
-      mockAsignarClavePersonalUseCase.execute.mockResolvedValue(undefined);
+      mockAsignarClavePersonalUseCase.execute.mockResolvedValue(null);
 
       const res = await controller.asignarClavePersonal(
         'p-1',
@@ -1095,7 +1095,8 @@ describe('MantenimientoController', () => {
         }),
       );
       expect(res.usuario).toBe('JPEREZ');
-      expect(res.mensaje).toBe('Clave actualizada correctamente');
+      expect(res.mensaje).toBe('Contraseña actualizada correctamente');
+      expect(res).not.toHaveProperty('token');
     });
   });
 

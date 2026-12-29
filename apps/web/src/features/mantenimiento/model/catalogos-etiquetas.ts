@@ -107,6 +107,7 @@ function etiquetaDe<C extends string>(lista: Array<Entrada<C>>, codigo: C): stri
 export const etiquetaEstadoOperativo = (codigo: EstadoOperativoEquipo) => etiquetaDe(ESTADOS_OPERATIVOS, codigo);
 export const etiquetaTipoEquipo = (codigo: TipoEquipo) => etiquetaCodificada(vigentes, 'tipos-equipo', codigo);
 export const etiquetaPresentacion = (codigo: PresentacionInsumo) => etiquetaCodificada(vigentes, 'presentaciones-insumo', codigo);
+export const etiquetaCebo = (codigo: string) => etiquetaCodificada(vigentes, 'tipos-cebo', codigo);
 export const etiquetaUnidad = (codigo: UnidadMedidaInsumo) => etiquetaDe(UNIDADES_MEDIDA, codigo);
 export const etiquetaEstadoActivo = (codigo: EstadoActivoInactivo) => etiquetaDe(ESTADOS_ACTIVOS, codigo);
 export const etiquetaCargo = (codigo: CargoPersonal) => etiquetaDe(CARGOS_PERSONAL, codigo);

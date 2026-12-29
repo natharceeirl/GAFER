@@ -17,6 +17,22 @@ import { InformeDeLaVisita, ReporteRoedoresOrigenPort, ReporteRoedoresRepository
 export class KyselyReporteRoedoresRepository implements ReporteRoedoresRepository {
   constructor(@Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>) {}
 
+  async buscarVigenteDeLaVisita(visitaId: string, contexto: ContextoTransaccional): Promise<string | null> {
+    const trx = contexto as Transaction<GaferDatabase>;
+    await trx.selectFrom('visitas').select('id').where('id', '=', visitaId).forNoKeyUpdate().executeTakeFirst();
+    const fila = await trx
+      .selectFrom('reportes_roedores as r')
+      .innerJoin('documentos as d', 'd.id', 'r.documento_id')
+      .select('d.id')
+      .where('r.visita_id', '=', visitaId)
+      .where('d.estado', '!=', 'ANULADO')
+      .orderBy('d.created_at', 'desc')
+      .orderBy('d.id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return fila?.id ?? null;
+  }
+
   async guardar(documentoId: string, reporte: ReporteRoedores, contexto?: ContextoTransaccional): Promise<void> {
     const ejecutor = (contexto as Transaction<GaferDatabase> | undefined) ?? this.db;
     await ejecutor

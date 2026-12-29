@@ -10,6 +10,8 @@ interface Props {
   /** Fecha de hoy (YYYY-MM-DD) para escribir «Hoy»/«Ayer» en las filas. */
   hoy: string;
   onAbrir: (enlace: EnlaceAlerta) => void;
+  /** Destinos que el rol no puede abrir: sus alertas se leen, sin enlace. */
+  sinAcceso?: ReadonlyArray<EnlaceAlerta['tipo']>;
 }
 
 const DESTINO: Record<EnlaceAlerta['tipo'], string> = {
@@ -37,7 +39,7 @@ const ICONO: Record<CategoriaAlerta, LucideIcon> = {
  * Alertas activas (§11, GAF-74) resumidas en una tarjeta por categoría con alertas: el espacio no crece con la cantidad de alertas.
  * Cada tarjeta abre un panel lateral con las acciones de su categoría.
  */
-export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
+export function AlertasResumen({ alertas, hoy, onAbrir, sinAcceso = [] }: Props) {
   const todos = agruparAlertas(alertas);
   /** Solo las categorías con alertas llevan tarjeta; las vacías se nombran en una línea discreta. */
   const grupos = todos.filter((g) => g.alertas.length > 0);
@@ -145,6 +147,13 @@ export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
                 valorOrden: (a) => a.mensaje,
                 render: (a) => {
                   const enlace = enlaceDeAlerta(a);
+                  if (sinAcceso.includes(enlace.tipo)) {
+                    return (
+                      <span className="alertas__fila alertas__fila--solo-lectura">
+                        <span className="alertas__texto">{fechasLegibles(a.mensaje)}</span>
+                      </span>
+                    );
+                  }
                   return (
                     <button
                       type="button"

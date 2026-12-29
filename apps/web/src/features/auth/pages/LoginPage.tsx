@@ -4,6 +4,7 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { LogoGafer } from '../../../shared/ui/atoms/LogoGafer';
 import { BotonTema } from '../../../shared/ui/atoms/BotonTema';
 import { mensajeDeError } from '../../../shared/api/errores';
+import { useSesion } from '../../../shared/api/sesion';
 import { ingresar } from '../model/login';
 import './login-page.css';
 
@@ -15,6 +16,8 @@ export function LoginPage() {
   const [usuario, setUsuario] = useState('');
   const [clave, setClave] = useState('');
   const acceso = useMutation({ mutationFn: ({ usuario, clave }: { usuario: string; clave: string }) => ingresar(usuario, clave) });
+
+  const aviso = useSesion((s) => s.aviso);
 
   const puedeIngresar = usuario.trim() !== '' && clave !== '' && !acceso.isPending;
 
@@ -37,6 +40,10 @@ export function LoginPage() {
         {acceso.isError ? (
           <p className="login-card__error" role="alert">
             {mensajeDeError(acceso.error)}
+          </p>
+        ) : aviso ? (
+          <p className="login-card__error login-card__aviso" role="alert">
+            {aviso}
           </p>
         ) : null}
 

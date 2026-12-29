@@ -5,6 +5,7 @@ import { Bloque } from '../../../shared/ui/molecules/FormFields';
 import { useActualizarConfiguracion } from '../api/use-configuracion';
 import { CampoPdf } from './CampoPdf';
 import { toast } from '../../../shared/lib/toast';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 export function LicenciaSanitaria({ claveGuardada }: { claveGuardada: string }) {
   const [cambio, setCambio] = useState<string>();
@@ -12,6 +13,7 @@ export function LicenciaSanitaria({ claveGuardada }: { claveGuardada: string }) 
   const guardar = useActualizarConfiguracion();
   const clave = cambio ?? claveGuardada;
   const hayCambios = clave !== claveGuardada;
+  useAvisarCambios(hayCambios);
   const ocupado = subiendo || guardar.isPending;
 
   function cambiarClave(nueva?: string) {

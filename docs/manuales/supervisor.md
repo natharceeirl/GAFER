@@ -50,7 +50,8 @@ Para salir, pulsar **Cerrar sesión** en la parte inferior del menú lateral.
 Notas:
 
 - Cada pestaña del navegador tiene su propia sesión. Si se cierra la pestaña, hay que volver a ingresar.
-- Si la sesión vence, el sistema muestra **Su sesión expiró. Ingrese nuevamente.** y regresa a la pantalla de ingreso.
+- La sesión dura 8 horas. Al vencer, el sistema regresa a la pantalla de ingreso y muestra **Su sesión venció. Ingrese nuevamente.**
+- Si el Administrador desactiva la cuenta, o cambia el cargo o la contraseña, la sesión termina en la siguiente acción y la pantalla de ingreso muestra el motivo.
 - El botón con el ícono de tema (sol/luna) cambia entre modo claro y modo oscuro. Está disponible también en la pantalla de ingreso.
 
 ---
@@ -70,6 +71,8 @@ El menú lateral muestra las siguientes opciones para el Supervisor:
 | **Inventario** | Stock de insumos y alertas (solo consulta). |
 
 La opción **Auditoría** no aparece para el Supervisor: es exclusiva del Administrador.
+
+Elegir en el menú la sección en la que ya se está vuelve a su lista (por ejemplo, desde un expediente o desde un formulario de Mantenimiento). Si hay un formulario con datos sin guardar, el sistema pregunta antes de salir: **Seguir editando** o **Descartar cambios**.
 
 Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a verlo, pulsar **Mostrar menú** ( »). El sistema recuerda esta preferencia para cada usuario.
 
@@ -336,6 +339,8 @@ Cada cambio se guarda al soltar la estación o al hacer clic en la imagen.
 
 El reporte toma la última visita registrada de la sede y queda **En revisión** en **Documentos**, donde se aprueba como cualquier otro documento (ver la sección 4.3).
 
+Cada visita tiene un solo reporte vigente. Si ya existe, el sistema lo avisa y ofrece **Abrir el reporte**. Para generar otro de la misma visita, primero hay que observar y anular el anterior; si solo cambió el mapa, conviene regenerarlo (sección 4.12).
+
 Si la sede todavía no tiene visitas con estaciones registradas, el sistema muestra un mensaje y no crea el reporte.
 
 El PDF del reporte tiene estas secciones: datos de la inspección, Mapa Murino Dinámico (cada plano en su propia hoja, en A4 horizontal o en A3 si el plano tiene más de 50 estaciones), insumos utilizados, personal, historial de consumos (tabla de colores por visita), tabla resumen por estación, estadísticas para el cliente, observaciones y recomendaciones, hasta 12 fotografías y el cierre con la firma del técnico y del Director Técnico.
@@ -359,7 +364,7 @@ El panel tiene cinco pestañas.
   - **Estaciones en aura roja**
   - **Certificados vencidos o por vencer**
   - **Insumos con stock bajo**
-  - **Equipos con mantenimiento programado** (el catálogo de equipos lo abre solo el Administrador)
+  - **Equipos con mantenimiento programado** (solo lectura: el catálogo de equipos lo abre el Administrador)
   - **Documentos en revisión +48 h**
   - **Consumos sin descontar**
   - **Clientes sin servicio 90+ días**
@@ -497,6 +502,9 @@ Verificar que el plano tenga imagen y que se esté viendo la **Última visita**.
 **Al generar el reporte de roedores aparece «El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino».**
 La sede aún no tiene visitas con estaciones. El técnico debe registrarlas desde la app antes de generar el reporte.
 
+**Al generar el reporte de roedores aparece «Ya existe un reporte de roedores de la visita del …».**
+La visita ya tiene un reporte vigente. Pulsar **Abrir el reporte** para revisarlo.
+
 **Al subir la imagen del plano aparece «La imagen del plano debe ser PNG o JPEG.» o «La imagen del plano no puede superar 10 MB.»**
 Exportar el plano en PNG o JPEG y reducir su tamaño antes de volver a subirlo.
 
@@ -512,8 +520,11 @@ El servicio, la sede o el cliente está inactivo. Consultarlo con el Administrad
 **En Programación aparece «El técnico titular está inactivo.»**
 Elegir otro técnico o dejar la visita **Sin titular**.
 
-**«Su sesión expiró. Ingrese nuevamente.»**
+**«Su sesión venció. Ingrese nuevamente.»**
 Volver a ingresar con usuario y clave.
+
+**«Su usuario fue desactivado…» o «Su acceso fue actualizado…»**
+El Administrador cambió la cuenta. Si fue desactivada, comunicarse con el Administrador; si no, ingresar de nuevo (con la contraseña nueva, si la cambió).
 
 **«Credenciales inválidas»**
 Revisar el usuario y la clave. Si el problema continúa, pedir al Administrador que verifique la cuenta.

@@ -11,6 +11,7 @@ import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import { etiquetaEstadoOperativo, etiquetaTipoEquipo } from '../../mantenimiento/model/catalogos-etiquetas';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 type GuardarServicio = (datos: DatosServicio) => void;
 
@@ -94,6 +95,7 @@ export function NuevoServicioPage({
   const edicion = inicial != null;
   const [datos, setDatos] = useState<DatosServicio>(inicial ?? INICIAL);
   const [tipos, setTipos] = useState<TipoServicio[]>([]);
+  useCambiosSinGuardar([datos, tipos]);
   const [intentado, setIntentado] = useState(false);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
@@ -170,8 +172,8 @@ export function NuevoServicioPage({
     <AltaFormLayout
       code={
         edicion
-          ? `SERVICIO · ${cliente.codigoCorto} · ${proyecto.nombre} · ${inicial.tipo} · §7.3`
-          : `ALTA DE SERVICIO · ${cliente.codigoCorto} · ${proyecto.nombre} · §7.3`
+          ? `SERVICIO · ${cliente.codigoCorto} · ${proyecto.nombre} · ${inicial.tipo}`
+          : `ALTA DE SERVICIO · ${cliente.codigoCorto} · ${proyecto.nombre}`
       }
       title={edicion ? 'Editar servicio' : 'Nuevo servicio'}
       meta={

@@ -408,7 +408,9 @@ export function ApiAsignarClavePersonalDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Asignar o restablecer contraseña a un usuario de personal (GAF-96)',
-      description: 'Permite a un Administrador asignar o actualizar la clave de un usuario con hash scrypt.',
+      description: 
+        'Permite a un Administrador asignar o actualizar la clave de un usuario con hash scrypt. Termina las sesiones abiertas de esa ' +
+        'persona. Si el Administrador cambia la suya, la respuesta trae `token`, que reemplaza al que estaba usando.',
     }),
     ApiParam({ name: 'id', description: 'UUID del colaborador' }),
     ApiResponse({ status: 200, description: 'Clave actualizada correctamente' }),

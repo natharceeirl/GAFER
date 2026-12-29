@@ -89,6 +89,17 @@ describe('Corrección del contenido del informe', () => {
     vi.unstubAllGlobals();
   });
 
+  it('H-012: muestra el cargo y la unidad con su nombre, no con su código', async () => {
+    const base = edicion();
+    const [insumo] = base.valores.insumos;
+    simular(edicion({ valores: { ...base.valores, personal: [{ personalId: null, nombre: 'María Paredes', cargo: 'TECNICO_OPERADOR' }], insumos: [{ ...insumo, unidad: 'ML' }] } }));
+    montar('SUPERVISOR', true);
+
+    expect(await screen.findByText('María Paredes · Técnico Operador')).toBeVisible();
+    expect(screen.getByLabelText(/^Cantidad \(ml\)/)).toBeVisible();
+    expect(screen.queryByText(/TECNICO_OPERADOR/)).not.toBeInTheDocument();
+  });
+
   it('al volver de la vista previa conserva el formulario y los cambios sin guardar', async () => {
     simular(edicion());
     montar();

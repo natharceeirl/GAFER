@@ -44,7 +44,7 @@ export class Personal {
 
     const cargosValidos: CargoPersonal[] = ['ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR'];
     if (!cargosValidos.includes(props.cargo)) {
-      throw new Error(`Cargo no válido: ${props.cargo}. Debe ser ADMINISTRADOR, SUPERVISOR o TECNICO_OPERADOR`);
+      throw new Error('Cargo no válido. Debe ser Administrador, Supervisor o Técnico Operador');
     }
 
     this.id = props.id ?? randomUUID();
@@ -87,7 +87,7 @@ export class Personal {
     if (props.cargo !== undefined) {
       const cargosValidos: CargoPersonal[] = ['ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR'];
       if (!cargosValidos.includes(props.cargo)) {
-        throw new Error(`Cargo no válido: ${props.cargo}. Debe ser ADMINISTRADOR, SUPERVISOR o TECNICO_OPERADOR`);
+        throw new Error('Cargo no válido. Debe ser Administrador, Supervisor o Técnico Operador');
       }
       this.cargo = props.cargo;
     }

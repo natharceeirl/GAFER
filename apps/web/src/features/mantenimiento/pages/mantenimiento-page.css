@@ -12,22 +12,20 @@
 
 .mant-nav {
   display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  white-space: nowrap;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 6px 0;
 }
 
+/* Con este espaciado las ocho secciones entran en una fila a 1366 px con el menú abierto; con menos ancho pasan a dos. */
 .mant-nav__item {
   display: flex;
   flex: 0 0 auto;
   white-space: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   text-align: left;
-  padding: 8px 10px;
+  padding: 8px 7px;
   border: none;
   background: none;
   font-family: var(--gf-font-ui);
@@ -273,6 +271,12 @@
 @media (max-width: 640px) {
   .mant-page__body {
     padding-inline: 16px;
+  }
+  /* En el teléfono ocho secciones en varias filas taparían la lista: una sola fila que se desplaza. */
+  .mant-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
   }
   .mant-catalogo .dt__busqueda,
   .mant-catalogo .dt__toolbar-acciones {

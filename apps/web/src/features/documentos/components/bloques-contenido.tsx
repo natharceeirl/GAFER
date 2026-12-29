@@ -1,4 +1,5 @@
 import { Children, type ReactNode } from 'react';
+import { nombreUnidadMedida } from '@gafer/contracts';
 
 /** Piezas con que se muestra el contenido de un informe o de un reporte de roedores. */
 
@@ -24,8 +25,9 @@ export function etiquetaDrt(codigo: string | null): string | null {
 
 export function conUnidad(valor: string | number | null, unidad: string): string | null {
   if (valor === null) return null;
-  if (typeof valor === 'string' && valor.endsWith(unidad)) return valor;
-  return `${valor} ${unidad}`;
+  const nombre = nombreUnidadMedida(unidad, Number(valor) || undefined);
+  if (typeof valor === 'string' && valor.endsWith(nombre)) return valor;
+  return `${valor} ${nombre}`;
 }
 
 /** Older reports may hold words ("Leve"): only a plain number takes the unit. */

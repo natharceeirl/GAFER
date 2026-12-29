@@ -97,7 +97,9 @@ describe('DetalleServicioCerradoModal (GAF-104: F3, F5, F6, F7)', () => {
     expect(texto).toContain('LOTE-B01');
     expect(texto).toContain('Nebulizadora ULV');
     expect(texto).toContain('EQ-NEB-01');
-    expect(texto).toContain('Estación #12');
+    expect(texto).toContain('Estación #12 — Con consumo');
+    expect(texto).toContain('Tipo: Nebulización');
+    expect(texto).toContain('12 bloques');
     expect(texto).toContain('Consumo: 15 g');
     expect(texto).toContain('Repuesto: 20 g');
   });

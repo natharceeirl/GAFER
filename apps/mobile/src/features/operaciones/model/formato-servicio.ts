@@ -1,4 +1,6 @@
-import type { EstadoInspeccion } from '@gafer/contracts';
+import { cantidadConUnidad, etiquetaCodificada, type EstadoInspeccion } from '@gafer/contracts';
+import { ETIQUETA_ESTADO_ESTACION } from './estaciones-drt';
+import { useEtiquetasFormulario } from './etiquetas-formulario';
 
 const ETIQUETAS_TIPO_SERVICIO: Record<string, string> = {
   DSF: 'Desinfección (DSF)',
@@ -80,6 +82,15 @@ function numeroOpcional(val: unknown): number | undefined {
   return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
 }
 
+/** El servicio cerrado guarda códigos; al técnico se le muestran sus nombres. */
+function etiquetaTipoEquipo(codigo: string | undefined): string | undefined {
+  return codigo && etiquetaCodificada(useEtiquetasFormulario.getState().etiquetas, 'tipos-equipo', codigo);
+}
+
+function etiquetaEstadoEstacion(codigo: string | undefined): string | undefined {
+  return codigo && ((ETIQUETA_ESTADO_ESTACION as Record<string, string>)[codigo] ?? codigo);
+}
+
 export function extraerResumenSnapshot(
   snapshot?: Record<string, unknown>,
 ): ResumenSnapshotVista {
@@ -97,7 +108,7 @@ export function extraerResumenSnapshot(
     const cantNum = numeroOpcional(item.cantidadUtilizada);
     const unidad = textoOpcional(item.unidadMedida);
     const cantidad =
-      cantNum !== undefined ? `${cantNum}${unidad ? ` ${unidad}` : ''}` : undefined;
+      cantNum !== undefined ? cantidadConUnidad(cantNum, unidad ?? null) : undefined;
 
     return {
       nombre,
@@ -112,7 +123,7 @@ export function extraerResumenSnapshot(
   const equipos: EquipoSnapshotVista[] = rawEquipos.filter(esObjeto).map((item) => ({
     nombre: textoOpcional(item.nombre) || 'Equipo registrado',
     codigoInterno: textoOpcional(item.codigoInterno),
-    tipo: textoOpcional(item.tipo),
+    tipo: etiquetaTipoEquipo(textoOpcional(item.tipo)),
     marcaModelo: textoOpcional(item.marcaModelo),
   }));
 
@@ -127,7 +138,7 @@ export function extraerResumenSnapshot(
     const etiqueta = codigo || (num !== undefined ? `Estación #${num}` : `Estación ${idx + 1}`);
     return {
       etiqueta,
-      estado: textoOpcional(item.estado),
+      estado: etiquetaEstadoEstacion(textoOpcional(item.estado)),
       consumoGramos: numeroOpcional(item.consumoGramos),
       repuestoGramos: numeroOpcional(item.repuestoGramos),
       observaciones: textoOpcional(item.observaciones),

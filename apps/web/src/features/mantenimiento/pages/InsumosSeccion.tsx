@@ -102,7 +102,7 @@ export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fec
     <div className="mant-seccion mant-seccion--tabla">
       <div className="mant-barra">
         <p className="mant-barra__texto">
-          La ficha técnica y la MSDS de cada insumo se anexan solas al PDF cuando el insumo se consume (decisión C14).
+          La ficha técnica y la MSDS de cada insumo se anexan solas al PDF cuando el insumo se consume.
         </p>
         <Button type="button" variant="primary" onClick={onNuevo}>
           Nuevo insumo
@@ -131,7 +131,7 @@ export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fec
                 {i.fechaVencimientoRegistro ? <small className="mant-tabla__detalle">Vence el {fechaCorta(i.fechaVencimientoRegistro)}</small> : null}
                 <AvisoVigencia insumo={i} hoy={hoy} />
                 {!i.resolucionKey ? (
-                  <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.">
+                  <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral; adjúntela al editar el insumo.">
                     Sin autorización DIGESA
                   </span>
                 ) : null}

@@ -92,6 +92,7 @@ export async function crearOActualizarUsuario(
   const claveHash = await generarHashClave(datos.clave);
 
   if (existente) {
+    const ahora = new Date();
     const actualizado = await db
       .updateTable('personal')
       .set({
@@ -102,7 +103,9 @@ export async function crearOActualizarUsuario(
         apellidos: datos.apellidos,
         telefono: datos.telefono ?? existente.telefono,
         clave_hash: claveHash,
-        updated_at: new Date(),
+        // La contraseña (y quizá el cargo) cambió: las sesiones abiertas dejan de valer.
+        sesion_valida_desde: ahora,
+        updated_at: ahora,
       })
       .where('id', '=', existente.id)
       .returning(['id', 'usuario', 'cargo', 'estado'])

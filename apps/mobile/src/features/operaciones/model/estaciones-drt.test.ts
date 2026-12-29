@@ -439,7 +439,7 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       });
       const res2 = validarEstacionesPlanilla([conConsumoSinFlag], false);
       expect(res2.valido).toBe(false);
-      expect(res2.errores.some((e) => e.includes('CON_CONSUMO requiere confirmar consumo'))).toBe(true);
+      expect(res2.errores.some((e) => e.includes('«Con consumo» requiere confirmar el consumo'))).toBe(true);
 
       const consumoCeroPorciento = estacionCompleta(3, {
         estado: 'CON_CONSUMO',

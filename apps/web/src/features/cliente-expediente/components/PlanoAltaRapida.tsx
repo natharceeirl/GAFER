@@ -8,6 +8,7 @@ import { useCrearPlano, useSubirImagenPlano } from '../../mapa-murino/api/use-ma
 import type { PlanoVista } from '../../mapa-murino/model/mapa-mapper';
 import { erroresDelPlano, NOMBRE_PLANO_INICIAL } from '../model/alta-rapida';
 import './pasos-alta-rapida.css';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   codigoCliente: string;
@@ -33,6 +34,7 @@ export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo
   const subir = useSubirImagenPlano();
   const [nombre, setNombre] = useState(NOMBRE_PLANO_INICIAL);
   const [archivo, setArchivo] = useState<File | null>(null);
+  useCambiosSinGuardar([nombre, archivo?.name]);
   const [miniatura, setMiniatura] = useState<string | null>(null);
   const [intentado, setIntentado] = useState(false);
   /** Plano ya creado: si la subida de la imagen falla, reintentar no crea otro plano. */

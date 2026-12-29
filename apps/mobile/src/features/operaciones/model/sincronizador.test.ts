@@ -329,6 +329,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     consumos: [{ insumoId: VISITA, dosisAplicada: '5 ml/L', lote: 'L-1', cantidadUtilizada: 2 }],
     equiposIds: [ACTOR],
   };
+  let db: Awaited<ReturnType<typeof inicializarBaseDeDatos>>;
   let outbox: OutboxQueue;
   let archivos: ArchivosLocalRepository;
   let envios: EnviosServicioRepository;
@@ -344,7 +345,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
   beforeEach(async () => {
     orden.length = 0;
     await cerrarBaseDeDatos();
-    const db = await inicializarBaseDeDatos();
+    db = await inicializarBaseDeDatos();
     fs = new MemoryFilesystemAdapter();
     archivos = new ArchivosLocalRepository(db, fs);
     envios = new EnviosServicioRepository(db);
@@ -622,6 +623,36 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     expect(outbox.obtenerPendientes()).toHaveLength(2);
     expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
     expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+  });
+
+  it('H-007: si le cambian el acceso a mitad del envío no pierde nada; al ingresar de nuevo se envía todo y se cierra', async () => {
+    await servicioFinalizado();
+    const antes = outbox.obtenerPendientes().map((p) => p.operacion);
+    const revocada = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: async () => ({ codigo: 'ACCESO_ACTUALIZADO', message: 'Su acceso fue actualizado. Ingrese nuevamente.' }),
+    });
+    const [cortada] = await sincronizarPendientes(deps({ fetchFn: revocada, token: 'revocado' }));
+    expect(cortada.estado).toBe('SESION_VENCIDA');
+    expect(await archivos.listarPorInspeccion(SERVICIO)).toHaveLength(1);
+
+    // La app se cierra y el técnico ingresa otra vez: la cola se vuelve a leer del teléfono.
+    outbox = new OutboxQueue(db);
+    await outbox.inicializar();
+    expect(outbox.obtenerPendientes().map((p) => p.operacion)).toEqual(antes);
+    const fetchFn = loteAceptado();
+    const [enviada] = await sincronizarPendientes(deps({ fetchFn, token: 'nuevo' }));
+
+    expect(enviada.estado).toBe('CERRADO');
+    const pedidos = vi.mocked(fetchFn).mock.calls;
+    expect(pedidos.flatMap(([, init]) => JSON.parse(String(init?.body)).operaciones.map((o: OperacionSync) => o.operationId))).toEqual(
+      antes.map((o) => o.operationId),
+    );
+    expect(pedidos[0][1]?.headers).toMatchObject({ Authorization: 'Bearer nuevo' });
+    expect(outbox.obtenerPendientes()).toEqual([]);
+    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'nuevo', DATOS_CIERRE);
   });
 });
 

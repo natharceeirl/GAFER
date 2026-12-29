@@ -39,19 +39,28 @@ function guardar(sesion: SesionGuardada | null) {
 interface SesionEstado {
   token: string | null;
   usuario: UsuarioSesion | null;
+  /** Por qué terminó la última sesión sin que la persona la cerrara; el ingreso lo muestra. */
+  aviso: string | null;
   iniciar: (token: string, usuario: UsuarioSesion) => void;
   cerrar: () => void;
+  /** Cierra la sesión que el servidor ya no acepta y deja el motivo para el ingreso. */
+  terminar: (aviso: string) => void;
 }
 
 /** Token en memoria con respaldo en sessionStorage: cada pestaña tiene su propia sesión. */
 export const useSesion = create<SesionEstado>((set) => ({
   ...(cargarSesionGuardada() ?? { token: null, usuario: null }),
+  aviso: null,
   iniciar: (token, usuario) => {
     guardar({ token, usuario });
-    set({ token, usuario });
+    set({ token, usuario, aviso: null });
   },
   cerrar: () => {
     guardar(null);
-    set({ token: null, usuario: null });
+    set({ token: null, usuario: null, aviso: null });
+  },
+  terminar: (aviso) => {
+    guardar(null);
+    set({ token: null, usuario: null, aviso });
   },
 }));

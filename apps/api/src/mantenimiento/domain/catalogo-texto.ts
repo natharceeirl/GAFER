@@ -54,12 +54,12 @@ export class CatalogoTexto {
   /** Reemplaza todos los vínculos. Los vacíos se descartan: equivalen a "sin vínculo". */
   actualizarVinculos(vinculos: VinculosCatalogo): void {
     if (!this.admiteVinculos) {
-      throw new CatalogoTextoInvalidoError(`El catálogo '${this.id}' no admite vínculos`);
+      throw new CatalogoTextoInvalidoError('Este catálogo no admite vínculos');
     }
     const limpios: VinculosCatalogo = {};
     for (const [item, vinculo] of Object.entries(vinculos)) {
       if (!this._items.includes(item)) {
-        throw new CatalogoTextoInvalidoError(`El item '${item}' no existe en el catálogo '${this.id}'`);
+        throw new CatalogoTextoInvalidoError(`El item '${item}' no existe en este catálogo`);
       }
       const limpio = vinculoLimpio(vinculo);
       if (limpio) limpios[item] = limpio;

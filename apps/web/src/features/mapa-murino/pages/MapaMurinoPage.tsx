@@ -18,10 +18,11 @@ interface Props {
   seleccion: SeleccionMapa | null;
   onSeleccionar: (seleccion: SeleccionMapa) => void;
   rol: string;
+  onAbrirDocumento?: (id: string) => void;
 }
 
 /** Mapa murino por sede (§5): hasta 20 planos por proyecto y, en cada plano, el mapa tal como quedó en cada visita. */
-export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
+export function MapaMurinoPage({ seleccion, onSeleccionar, rol, onAbrirDocumento }: Props) {
   const clientes = useClientes();
   const lista = clientes.data ?? [];
   // Una elección de la persona o de otra pantalla manda siempre; sin ella se abre la primera sede con estaciones. Si esa
@@ -83,6 +84,7 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
         rol={rol}
         aura={aura}
         onCambiarAura={setAura}
+        onAbrirDocumento={onAbrirDocumento}
       />
     );
   }

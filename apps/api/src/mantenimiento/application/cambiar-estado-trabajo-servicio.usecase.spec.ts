@@ -87,7 +87,7 @@ describe('CambiarEstadoTrabajoServicioUseCase (GAF-99)', () => {
     const error = await useCase.execute({ id: 's1', estado: 'PROGRAMADO', ...ACTOR }).catch((e) => e);
 
     expect(error).toBeInstanceOf(BadRequestException);
-    expect(error.getResponse()).toEqual(expect.objectContaining({ message: 'No se puede pasar el servicio de CONCLUIDO a PROGRAMADO' }));
+    expect(error.getResponse()).toEqual(expect.objectContaining({ message: 'No se puede pasar el servicio de concluido a programado' }));
     expect(repo.guardar).not.toHaveBeenCalled();
     expect(auditoria.registrarEvento).not.toHaveBeenCalled();
   });

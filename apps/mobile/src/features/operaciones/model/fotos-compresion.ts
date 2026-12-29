@@ -380,7 +380,7 @@ function construirPasosCompresion(calidadInicial: number): PasoCompresion[] {
 }
 
 /**
- * Procesa y comprime una fotografía garantizando que su tamaño en disco sea <= 1 MB (Decisión C15).
+ * Procesa y comprime una fotografía garantizando que su tamaño en disco sea <= 1 MB.
  * - Si la foto ya cumple con el límite, se conserva intacta.
  * - Si excede 1 MB, decodifica y recomprime iterativamente mediante `CompresorImagenPort`
  *   (respaldado por `expo-image-manipulator` en Android/iOS), respetando `calidadInicial`.
@@ -445,7 +445,7 @@ export async function comprimirFoto(
     const compresor = compresorOpcional ?? obtenerCompresorImagen();
     if (!compresor) {
       throw new Error(
-        'No hay un compresor de imágenes real disponible para reducir una fotografía que supera el límite de 1 MB (Decisión C15).',
+        'No hay un compresor de imágenes real disponible para reducir una fotografía que supera el límite de 1 MB.',
       );
     }
 
@@ -471,7 +471,7 @@ export async function comprimirFoto(
 
     if (!resultadoAjustado) {
       throw new Error(
-        `La fotografía excede el tamaño máximo permitido de 1 MB incluso tras recomprimir (${ultimoTamano} > ${maxBytes} bytes, Decisión C15).`,
+        `La fotografía excede el tamaño máximo permitido de 1 MB incluso tras recomprimir (${ultimoTamano} > ${maxBytes} bytes).`,
       );
     }
 

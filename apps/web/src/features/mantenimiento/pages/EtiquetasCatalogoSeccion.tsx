@@ -17,6 +17,7 @@ import { useActualizarEtiquetasCatalogo, useCatalogosPersonalizados, useEtiqueta
 import { AccionTabla } from '../components/AccionTabla';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { normalizarCodigoPersonalizado, type OpcionPersonalizada } from '../model/catalogos-etiquetas';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 /** Fila de la tabla: un código fijo del sistema (sin `activo`) o una opción agregada por el Administrador. */
 interface Fila {
@@ -232,6 +233,7 @@ export function EtiquetasCatalogoSeccion() {
   const personalizadas = useCatalogosPersonalizados();
   const [seleccion, setSeleccion] = useState<CatalogoEtiquetasId>();
   const [pendiente, setPendiente] = useState(false);
+  useAvisarCambios(pendiente);
   /** Lista a la que se quiere pasar con cambios sin guardar: espera la confirmación. */
   const [destino, setDestino] = useState<CatalogoEtiquetasId | null>(null);
 

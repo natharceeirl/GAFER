@@ -8,7 +8,9 @@ import { useSesion } from '../shared/api/sesion';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { LogoGafer } from '../shared/ui/atoms/LogoGafer';
 import { BotonTema } from '../shared/ui/atoms/BotonTema';
+import { ConfirmDialog } from '../shared/ui/molecules/ConfirmDialog';
 import { ToastContainer } from '../shared/ui/molecules/ToastContainer';
+import { hayCambiosSinGuardar } from '../shared/lib/cambios-sin-guardar';
 import { useCoincideMedia } from '../shared/lib/use-coincide-media';
 import { useBarraLateral } from '../shared/lib/barra-lateral';
 import { NOMBRE_ROL, type Rol } from '../features/auth/model/roles';
@@ -114,6 +116,10 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
   const [nuevoInsumo, setNuevoInsumo] = useState(false);
   // Mantenimiento lee su sección inicial al montarse, incluso si el atajo se usa desde la misma pantalla.
   const [aperturaPersonal, setAperturaPersonal] = useState(0);
+  /** Cada elección del menú vuelve a la lista de la pantalla, aunque ya se esté en ella. */
+  const [visita, setVisita] = useState(0);
+  /** Salida pedida con cambios sin guardar: espera la confirmación. */
+  const [salida, setSalida] = useState<{ continuar: () => void } | null>(null);
   const [disparadorCuenta, setDisparadorCuenta] = useState<HTMLButtonElement | null>(null);
   /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
   const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
@@ -129,7 +135,7 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
     if (stageRef.current && getComputedStyle(stageRef.current).overflowY === 'visible') {
       document.scrollingElement?.scrollTo?.({ top: 0 });
     }
-  }, [pantalla, documentoAbierto, clienteAbierto, aperturaPersonal]);
+  }, [pantalla, documentoAbierto, clienteAbierto, aperturaPersonal, visita]);
 
   useEffect(() => {
     if (aperturaPersonal > 0) stageRef.current?.focus({ preventScroll: true });
@@ -137,7 +143,14 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
 
   const gruposVisibles = GRUPOS_MENU.filter((grupo) => !grupo.soloAdministrador || rol === 'ADMINISTRADOR');
 
+  /** Lo que lleva a otra parte pasa por aquí: con un formulario a medias, primero pregunta. */
+  function salirDeLaPantalla(continuar: () => void) {
+    if (hayCambiosSinGuardar()) setSalida({ continuar });
+    else continuar();
+  }
+
   function navegar(destino: Pantalla) {
+    setVisita((visitas) => visitas + 1);
     setPantalla(destino);
     setDocumentoAbierto(null);
     setEditarContenido(false);
@@ -150,9 +163,11 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
 
   function abrirPersonal() {
     setDisparadorCuenta(null);
-    navegar('MANTENIMIENTO');
-    setSeccionMantenimiento('personal');
-    setAperturaPersonal((aperturas) => aperturas + 1);
+    salirDeLaPantalla(() => {
+      navegar('MANTENIMIENTO');
+      setSeccionMantenimiento('personal');
+      setAperturaPersonal((aperturas) => aperturas + 1);
+    });
   }
 
   function abrirDocumento(id: string, editar = false) {
@@ -181,7 +196,7 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
                       title={plegado ? item.etiqueta : undefined}
                       onClick={() => {
                         alElegir?.();
-                        navegar(item.id);
+                        salirDeLaPantalla(() => navegar(item.id));
                       }}
                     >
                       <item.Icono size={18} aria-hidden="true" />
@@ -294,6 +309,7 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
         {pantalla === 'PROGRAMACION' ? <ProgramacionPage preseleccion={preseleccionVisita} /> : null}
         {pantalla === 'CLIENTES' ? (
           <ClientesModule
+            key={visita}
             rol={rol}
             onAbrirMapaMurino={(clienteId) => {
               setMapaSeleccion({ clienteId });
@@ -324,9 +340,9 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
             <BandejaAprobacionPage onAbrirDocumento={(id) => abrirDocumento(id)} filtroInicial={filtroDocumentos} />
           )
         ) : null}
-        {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={rol} /> : null}
+        {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={rol} onAbrirDocumento={(id) => abrirDocumento(id)} /> : null}
         {pantalla === 'MANTENIMIENTO' ? (
-          <MantenimientoPage key={aperturaPersonal} rol={rol} seccionInicial={seccionMantenimiento} nuevoInsumo={nuevoInsumo} />
+          <MantenimientoPage key={aperturaPersonal} visita={visita} rol={rol} seccionInicial={seccionMantenimiento} nuevoInsumo={nuevoInsumo} />
         ) : null}
         {pantalla === 'INVENTARIO' ? (
           <InventarioPage
@@ -344,6 +360,19 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
         ) : null}
         {pantalla === 'AUDITORIA' && rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
       </main>
+      <ConfirmDialog
+        abierto={salida !== null}
+        titulo="Hay cambios sin guardar"
+        mensaje="Si sale de esta pantalla se perderá lo que escribió."
+        etiquetaConfirmar="Descartar cambios"
+        etiquetaCancelar="Seguir editando"
+        variante="peligro"
+        onCancelar={() => setSalida(null)}
+        onConfirmar={() => {
+          setSalida(null);
+          salida?.continuar();
+        }}
+      />
       {disparadorCuenta ? (
         <MiCuentaModal
           usuario={usuarioSesion}

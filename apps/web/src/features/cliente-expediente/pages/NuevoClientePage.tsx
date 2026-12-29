@@ -9,6 +9,7 @@ import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules
 import { ANTICIPACION_ALERTA_POR_DEFECTO } from '../model/cliente-mapper';
 import { LARGO_MAXIMO_CLAVE_CAMPO, LARGO_MAXIMO_VALOR_CAMPO, type CampoAdicional } from '../model/campos-adicionales';
 import { normalizarCodigo, validarCliente, type DatosCliente, type Errores } from '../model/validaciones';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   giros: string[];
@@ -74,6 +75,7 @@ export function NuevoClientePage({
       return actual !== base[campo] && !(base[campo] === undefined && Array.isArray(actual) && actual.length === 0);
     });
   useEffect(() => onCambioPendiente?.(cambioPendiente), [onCambioPendiente, cambioPendiente]);
+  useAvisarCambios(cambioPendiente);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosCliente>>([]);
@@ -127,7 +129,7 @@ export function NuevoClientePage({
 
   const formulario = (
     <AltaFormLayout
-      code={edicion ? `FICHA DE CLIENTE · ${datos.codigoCorto} · §3` : 'ALTA DE CLIENTE · §7.1'}
+      code={edicion ? `FICHA DE CLIENTE · ${datos.codigoCorto}` : 'ALTA DE CLIENTE'}
       title={edicion ? 'Editar ficha del cliente' : 'Nuevo cliente'}
       meta={
         edicion

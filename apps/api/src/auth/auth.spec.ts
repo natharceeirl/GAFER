@@ -304,7 +304,7 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
         loginUseCase.ejecutar({ usuario: 't.tecnico', clave: CLAVE_TECNICO, cliente: 'web' }),
       ).rejects.toThrow(
         new ForbiddenException(
-          'El rol TECNICO_OPERADOR solo tiene acceso a la aplicación móvil (decisión C10, §16)',
+          'El Técnico Operador solo tiene acceso a la aplicación móvil. Ingrese desde la app.',
         ),
       );
     });

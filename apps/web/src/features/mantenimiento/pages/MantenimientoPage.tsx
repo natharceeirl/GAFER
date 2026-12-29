@@ -49,6 +49,8 @@ interface MantenimientoPageProps {
   seccionInicial?: SeccionId;
   /** Abre directamente el alta de un insumo (desde la ayuda de Inventario); solo para quien ve la sección de insumos. */
   nuevoInsumo?: boolean;
+  /** Cambia cada vez que se elige Mantenimiento en el menú: cierra el formulario abierto y vuelve a la lista de la sección. */
+  visita?: number;
 }
 
 /** Formulario abierto en lugar de la pantalla: alta (sin registro) o edición (con el registro elegido). */
@@ -58,7 +60,7 @@ type Formulario =
   | { tipo: 'proveedor'; proveedor?: Proveedor }
   | { tipo: 'persona'; persona?: Personal };
 
-export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: MantenimientoPageProps) {
+export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false, visita = 0 }: MantenimientoPageProps) {
   const seccionesVisibles = SECCIONES_POR_ROL[rol];
   const [seccion, setSeccion] = useState<SeccionId>(
     seccionInicial && seccionesVisibles.includes(seccionInicial) ? seccionInicial : seccionesVisibles[0],
@@ -68,6 +70,12 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
   );
   /** Registro recién guardado: su lista lo muestra primero y resaltado (0.4). El éxito ya se confirmó con un toast. */
   const [resaltado, setResaltado] = useState<string | null>(null);
+  const [visitaAtendida, setVisitaAtendida] = useState(visita);
+  if (visita !== visitaAtendida) {
+    setVisitaAtendida(visita);
+    setFormulario(null);
+    setResaltado(null);
+  }
   // §13: etiquetas editadas de tipos de equipo y presentaciones, para listados y formularios de esta pantalla.
   useEtiquetasCatalogo();
 
@@ -104,7 +112,7 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
   return (
     <div className="mant-page">
       <TicketHeader
-        code="CATÁLOGOS · §7"
+        code="CATÁLOGOS"
         title="Mantenimiento"
         meta={rol === 'ADMINISTRADOR' ? 'Catálogos editables — acceso completo' : 'Catálogos de texto — acceso de Supervisor'}
         subnav={(
@@ -129,7 +137,7 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
       />
 
       <div className="mant-page__body">
-        <div className="mant-contenido">
+        <div className="mant-contenido" key={visita}>
           {seccion === 'insumos' && <InsumosSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'insumo' })} onEditar={(insumo) => setFormulario({ tipo: 'insumo', insumo })} />}
           {seccion === 'equipos' && <EquiposSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'equipo' })} onEditar={(equipo) => setFormulario({ tipo: 'equipo', equipo })} />}
           {seccion === 'proveedores' && <ProveedoresSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'proveedor' })} onEditar={(proveedor) => setFormulario({ tipo: 'proveedor', proveedor })} />}

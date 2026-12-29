@@ -15,7 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { PREFIJO_RESOLUCION_SANITARIA_PDF, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
+import { type AsignarClavePersonalResponse, PREFIJO_RESOLUCION_SANITARIA_PDF, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import type { Transaction } from 'kysely';
 import type { GaferDatabase } from '../../database/types';
@@ -1004,9 +1004,9 @@ export class MantenimientoController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: AsignarClavePersonalDto,
     @UsuarioActual() usuario: TokenPayload,
-  ): Promise<{ id: string; usuario: string | null; mensaje: string }> {
+  ): Promise<AsignarClavePersonalResponse> {
     const actor = this.resolverActor(usuario);
-    await this.asignarClavePersonalUseCase.execute({
+    const token = await this.asignarClavePersonalUseCase.execute({
       personalId: id,
       clave: dto.clave,
       actorId: actor.actorId,
@@ -1017,7 +1017,8 @@ export class MantenimientoController {
     return {
       id,
       usuario: personal?.usuario ?? null,
-      mensaje: 'Clave actualizada correctamente',
+      mensaje: 'Contraseña actualizada correctamente',
+      ...(token ? { token } : {}),
     };
   }
 

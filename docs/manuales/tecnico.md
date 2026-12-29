@@ -238,7 +238,7 @@ El envío es automático: al finalizar, al abrir la app y cada minuto mientras e
 | **Sin enviar: N servicios…** | Nada: se envían solos con señal. No borrar la app. |
 | **… datos no se pudieron enviar…** | Tocar **Reintentar**. |
 | **El servidor no aceptó…** | Leer el aviso en la visita y comunicarlo al supervisor. |
-| Aviso de sesión vencida | Con señal, salir y volver a ingresar. Lo pendiente no se pierde. |
+| Aviso de sesión vencida | Aparece al pasar 8 horas, o si la oficina cambió la contraseña o el cargo. Con señal, salir y volver a ingresar. Lo pendiente no se pierde: se envía al ingresar. |
 
 En la visita también puede decir que faltan subir archivos (esperar mejor señal) o que el mapa quedó **pendiente**, con el motivo (avisar al supervisor).
 

@@ -15,10 +15,11 @@ interface Props {
   /** GAF-102: capa opcional del aura y quién la activa o desactiva. */
   aura?: boolean;
   onCambiarAura?: (aura: boolean) => void;
+  onAbrirDocumento?: (id: string) => void;
 }
 
 /** Planos de una sede (hasta 20, §5.1): pestañas para elegir uno y, para la gestión, el alta de uno nuevo. */
-export function PlanosProyecto({ proyectoId, rol, aura = true, onCambiarAura }: Props) {
+export function PlanosProyecto({ proyectoId, rol, aura = true, onCambiarAura, onAbrirDocumento }: Props) {
   const planos = usePlanos(proyectoId);
   const [planoId, setPlanoId] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
@@ -88,7 +89,7 @@ export function PlanosProyecto({ proyectoId, rol, aura = true, onCambiarAura }: 
               {lista.length}/{LIMITES_MAPA.planosPorProyecto} planos
             </span>
           </nav>
-          <GenerarReporteRoedores proyectoId={proyectoId} rol={rol} visita={visitaVista} incluirAura={aura} />
+          <GenerarReporteRoedores proyectoId={proyectoId} rol={rol} visita={visitaVista} incluirAura={aura} onAbrirDocumento={onAbrirDocumento} />
         </div>
       ) : null}
 

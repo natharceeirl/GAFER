@@ -8,6 +8,7 @@ import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsul
 import { useActualizarConfiguracion, useConfiguracionSistema } from '../api/use-configuracion';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { enfocarCampoInvalido } from '../components/enfocar-campo-invalido';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const AVISO_GUARDADO = 'Datos de la empresa guardados.';
 
@@ -27,6 +28,7 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
     direccion: texto(crudo.direccion),
     telefono: texto(crudo.telefono),
   }));
+  const marcarGuardado = useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
   const guardar = useActualizarConfiguracion();
   const ruc = RucSchema.safeParse(datos.ruc.trim());
@@ -53,7 +55,10 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
       direccion: datos.direccion.trim(),
       telefono,
     } } }, {
-      onSuccess: () => toast.exito(AVISO_GUARDADO),
+      onSuccess: () => {
+        marcarGuardado();
+        toast.exito(AVISO_GUARDADO);
+      },
     });
   }
 

@@ -172,7 +172,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
                 ) : alertas.length === 0 ? (
                   <p className="dashboard-empty">Sin alertas activas: cartera al día.</p>
                 ) : (
-                  <AlertasResumen alertas={alertas} hoy={hoy} onAbrir={abrir} />
+                  <AlertasResumen alertas={alertas} hoy={hoy} onAbrir={abrir} sinAcceso={onAbrirEquipos ? [] : ['equipos']} />
                 )}
               </section>
 

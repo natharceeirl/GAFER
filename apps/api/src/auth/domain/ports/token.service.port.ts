@@ -7,12 +7,14 @@ export interface TokenPayload {
   usuario: string;
   cargo: CargoPersonal;
   nombreCompleto: string;
+  /** Emisión, en segundos con decimales (RFC 7519 lo admite): dos sesiones del mismo segundo se distinguen. */
   iat?: number;
   exp: number;
 }
 
 export interface TokenServicePort {
-  generarToken(usuario: Usuario): string;
+  /** `emitidoEn` (ms): momento desde el que vale la sesión; por defecto, ahora. */
+  generarToken(usuario: Usuario, emitidoEn?: number): string;
   verificarToken(token: string): TokenPayload;
 }
 

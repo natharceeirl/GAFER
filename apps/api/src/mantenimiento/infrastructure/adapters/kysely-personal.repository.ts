@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { reiniciarIntentosLogin } from '../../../auth/infrastructure/adapters/kysely-intentos-login.repository';
 import { GaferDatabase } from '../../../database/types';
 import { Personal, CargoPersonal } from '../../domain/personal';
@@ -47,6 +47,10 @@ export class KyselyPersonalRepository implements PersonalRepository {
           telefono: personal.telefono,
           usuario: personal.usuario,
           estado: personal.getEstado(),
+          // H-007: otro cargo u otro estado termina las sesiones abiertas, aunque después se vuelva al anterior.
+          sesion_valida_desde: sql<Date | null>`CASE
+            WHEN personal.cargo IS DISTINCT FROM excluded.cargo OR personal.estado IS DISTINCT FROM excluded.estado
+            THEN ${new Date()}::timestamptz ELSE personal.sesion_valida_desde END`,
         }),
       )
       .execute();

@@ -75,6 +75,7 @@ bash /opt/gafer/infra/prod/backup/drill.sh
 | API, worker, Caddy, PostgreSQL, Redis, MinIO | `docker compose logs -f --tail=200 api worker caddy` (o el nombre del servicio) |
 | Copia diaria con systemd | `journalctl -u gafer-backup.service -n 50` |
 | Copia diaria con cron | `/var/log/gafer-backup.log` |
+| Peticiones aceptadas | Registro de la API, líneas `[auditoria]`: usuario, acción, método, ruta, identificadores, nombres de los campos enviados y hora; nunca sus valores |
 | Auditoría funcional (quién aprobó, editó, descargó) | Tabla `auditoria_eventos`; ver «Exportar la auditoría» |
 
 Los logs de contenedores usan el controlador por defecto de Docker; el compose no configura rotación. Configure `log-opts` (`max-size`, `max-file`) en `/etc/docker/daemon.json` del servidor.

@@ -37,7 +37,7 @@ describe('Reglas de programación de visitas (GAF-72)', () => {
     it.each(['CONCLUIDO', 'CANCELADO'] as const)('rechaza un servicio %s como conflicto', (estadoTrabajo) => {
       const error = fallo(() => exigirServicioProgramable({ ...servicio, estadoTrabajo }));
       expect(error.tipo).toBe('CONFLICTO');
-      expect(error.message).toContain(estadoTrabajo);
+      expect(error.message).toContain(`está ${estadoTrabajo.toLowerCase()}`);
     });
 
     it('rechaza un servicio, una sede o un cliente dados de baja', () => {

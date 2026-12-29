@@ -10,6 +10,7 @@ import { opcionesCatalogoMantenimiento, UNIDADES_MEDIDA } from '../model/catalog
 import { FICHA_TECNICA_VACIA, type DatosInsumo, type IngredienteFormulario } from '../model/insumo-mapper';
 import { validarInsumo } from '../model/validaciones';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   /** Con `inicial` el formulario edita un insumo ya registrado. */
@@ -63,6 +64,7 @@ type CampoTextoFicha = 'resolucionRegistro' | 'antidoto' | 'periodoReingreso' | 
 export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = false, erroresServidor = SIN_ERRORES, errorGeneral = null, onRegistrar, onCancelar }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosInsumo>(inicial ?? INICIAL);
+  useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
   const [subiendoFicha, setSubiendoFicha] = useState(false);
   const [subiendoMsds, setSubiendoMsds] = useState(false);
@@ -114,7 +116,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
 
   return (
     <AltaFormLayout
-      code={edicion ? `INSUMO · ${inicial.registroDigesa} · §7.5` : 'ALTA DE INSUMO · §7.5'}
+      code={edicion ? `INSUMO · ${inicial.registroDigesa}` : 'ALTA DE INSUMO'}
       title={edicion ? 'Editar insumo' : 'Nuevo insumo'}
       meta={
         edicion

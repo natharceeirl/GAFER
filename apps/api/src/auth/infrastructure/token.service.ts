@@ -37,10 +37,9 @@ export class TokenService implements TokenServicePort {
     return secreto;
   }
 
-  generarToken(usuario: Usuario): string {
+  generarToken(usuario: Usuario, emitidoEn: number = Date.now()): string {
     const header = { alg: 'HS256', typ: 'JWT' };
-    const ahora = Math.floor(Date.now() / 1000);
-    const exp = ahora + 8 * 3600; // 8 horas de validez
+    const exp = Math.floor(emitidoEn / 1000) + 8 * 3600; // 8 horas de validez
 
     const payload: TokenPayload = {
       id: usuario.id,
@@ -48,7 +47,7 @@ export class TokenService implements TokenServicePort {
       usuario: usuario.usuario,
       cargo: usuario.cargo,
       nombreCompleto: usuario.nombreCompleto,
-      iat: ahora,
+      iat: emitidoEn / 1000,
       exp,
     };
 
