@@ -53,7 +53,7 @@ El menú lateral muestra, de arriba hacia abajo:
 | **Clientes** | Cartera de clientes, expediente, sedes y servicios contratados. |
 | **Documentos** | Bandeja de aprobación y detalle de cada documento. |
 | **Mapa Murino** | Planos de cada sede, estaciones y reporte de roedores. |
-| **Mantenimiento** | Insumos, equipos, personal, configuración y catálogos de texto. |
+| **Mantenimiento** | Insumos, equipos, proveedores, personal, configuración y catálogos de texto. |
 | **Inventario** | Stock de insumos, entradas y umbrales. |
 | **Auditoría** | Registro de auditoría (solo Administrador). |
 
@@ -84,7 +84,7 @@ El alta rápida guía en tres pasos: **Cliente**, **Sede** y **Servicio**, más 
    - **Código corto**: de 4 a 10 caracteres en mayúsculas. Se usa en la numeración de los documentos (INFORME-CÓDIGO-N°-AÑO).
    - **Dirección fiscal**.
    - **Giro del negocio**: se elige de una lista que se edita en Mantenimiento → Catálogos de texto.
-   - **Contacto principal**: **Nombre**, **Cargo**, **Teléfono** y **Correo**.
+   - **Contacto principal**: **Nombre**, **Cargo**, **Teléfono** y **Correo**. El teléfono es un celular (9 dígitos, empieza con 9) o un fijo con su código de ciudad (por ejemplo, 054 223344); acepta espacios, guiones y +51. Con **Agregar teléfono adicional** y **Agregar correo adicional** se registran otros.
    - **Avisar el vencimiento del certificado con**: 15, 30, 45, 60 o 90 días de anticipación (30 por defecto).
 3. Hacer clic en **Registrar cliente**.
 4. **Paso 2 — Sede.** Completar los datos de la sede (ver 4.4) y hacer clic en **Registrar sede**.
@@ -117,7 +117,7 @@ Reglas:
 2. Completar:
    - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
    - **DNI de la persona natural**: solo en las sedes del cliente **VARIOS** (8 dígitos, no se repite dentro de VARIOS).
-   - **Dirección de la sede**, **Distrito**, **Provincia** y **Departamento**.
+   - **Dirección de la sede**, **Distrito**, **Provincia** y **Departamento**. El distrito se elige de una lista con buscador que trae los de la provincia de Arequipa; si falta uno, **Nuevo distrito** lo agrega a la lista.
    - **Contacto en la sede**: **Nombre**, **Cargo** y **Teléfono**.
    - **Observaciones del proyecto (opcional)**: condiciones de acceso, restricciones o EPP adicional.
    - **Monto presupuestado (opcional)** y **Moneda** (Soles o Dólares).
@@ -160,7 +160,6 @@ Los botones disponibles dependen del estado actual:
 
 ### 4.7 Otras secciones del expediente
 
-- **Vista del técnico (app)**: muestra una maqueta de cómo ve el técnico a este cliente en la app Android (sedes, servicios, insumos y equipos).
 - **Programa de control de roedores**: aparece si el cliente tiene un servicio de Desratización activo. El botón **Abrir Mapa Murino** lleva a sus planos.
 - **Historial de servicios (N)**: todos los servicios ejecutados del cliente, sin límite de fechas, 20 por página (**Anterior** / **Siguiente**). **Ordenar por** **Fecha de servicio** (el más reciente primero) o **Servicio realizado** (por tipo de servicio y luego fecha); se puede filtrar por **Proyecto** y **Tipo de servicio**.
 - **Carpeta de PDF (N)**: los documentos aprobados o enviados, agrupados como CLIENTE / PROYECTO / SERVICIO / AÑO, con **Descargar** en cada PDF.
@@ -187,10 +186,12 @@ Lo que se programa aquí aparece en la agenda de la app Android de los técnicos
    - **Observaciones previas (opcional)**, hasta 1000 caracteres.
 2. Hacer clic en **Programar visita**. La agenda pasa a la fecha de la visita recién creada.
 
+Para programar varias visitas de una vez, usar **Programar por frecuencia**: propone una fecha por cada período de la frecuencia del servicio, desde la fecha elegida hasta **Programar hasta** (como máximo 12 meses y 60 fechas). Revisar las fechas propuestas, quitar las que no correspondan y confirmar.
+
 ### 5.3 Reprogramar o cambiar el titular
 
 1. En la agenda, junto a la visita, hacer clic en **Editar**.
-2. Cambiar **Nueva fecha**, **Nueva hora** o **Técnico titular**.
+2. En la ventana **Editar visita**, cambiar **Nueva fecha**, **Nueva hora** o **Técnico titular**.
 3. Hacer clic en **Guardar cambios** (o **Cerrar** para salir sin guardar).
 
 ### 5.4 Cancelar una visita
@@ -300,7 +301,7 @@ En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Admini
 
 1. Abrir el documento y, en **Anexos y fotografías del PDF**, pulsar **Elegir anexos y fotografías**.
 2. En **Anexos de los productos**, marcar o desmarcar la ficha técnica, la hoja de seguridad (MSDS) y la resolución de cada insumo consumido. Solo aparecen los documentos que el insumo tiene en la biblioteca.
-3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con **Subir** y **Bajar**. **Volver al orden de captura** deshace la elección.
+3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con las flechas de cada foto; el ícono de papelera la quita del PDF y **+** la agrega. **Volver al orden de captura** deshace la elección.
 4. Pulsar **Guardar selección**. Para desistir, pulsar **Cancelar**.
 
 Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva su número, fecha, hora y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
@@ -369,7 +370,7 @@ Si la sede no tiene visitas con estaciones registradas, el sistema muestra un me
 
 ## 8. Mantenimiento
 
-Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, **Personal**, **Configuración** y **Catálogos de texto**.
+Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, **Proveedores**, **Personal**, **Configuración**, **Datos de la empresa**, **Catálogos de texto**, **Etiquetas de códigos** y **Campos del formulario**.
 
 ### 8.1 Insumos
 
@@ -382,7 +383,7 @@ Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, *
    - **Presentación**: Líquido, Polvo, Bloque, Sobre, Gel u Otro.
    - **Unidad de medida**: unidad en que se descuentan el stock y los consumos.
    - **Concentración** y **Dosis estándar** (es la dosis que se propone al contratar un servicio).
-   - **Proveedor (opcional)**.
+   - **Proveedor (opcional)**: el proveedor habitual, elegido de la lista (ver 8.8). Es el que se propone al registrar una entrada del insumo.
 3. Opcionalmente, completar **Registro sanitario y seguridad**: **Resolución de registro**, **Vencimiento del registro**, **Categoría toxicológica (OMS)**, **Período de reingreso**, **Antídoto** y **Titular del registro**. La categoría, el período de reingreso y el antídoto se imprimen en el informe del servicio.
 4. Opcionalmente, completar **Ficha técnica**: **Formulación**, **Grupo químico**, **Modo de acción (IRAC / RRAC)**, **Clase de uso**, **Presentaciones comerciales** e ingredientes activos (con **Agregar ingrediente activo** y **Quitar**).
 5. En **Anexos del PDF**, cargar obligatoriamente:
@@ -462,7 +463,7 @@ Reglas:
 
 Los catálogos de texto alimentan las listas de los formularios (por ejemplo, el **Giro del negocio** del cliente, observaciones y recomendaciones).
 
-El Supervisor también edita los catálogos de texto (tipos de hallazgo, acciones correctivas, observaciones, recomendaciones, giros de negocio y las opciones del formulario de campo). **Motivos de modificación** lo edita solo el Administrador.
+El Supervisor también edita los catálogos de texto (tipos de hallazgo, acciones correctivas, observaciones, recomendaciones, giros de negocio los distritos y las opciones del formulario de campo). **Motivos de modificación** lo edita solo el Administrador.
 
 - **Agregar un texto:** escribirlo en **Agregar texto al catálogo…** y hacer clic en **Agregar** (o pulsar Enter).
 - **Corregir un texto:** hacer clic en **Editar**, modificarlo y hacer clic en **Guardar** (o **Cancelar**).
@@ -492,6 +493,18 @@ Agrega campos al formulario de campo de la app (solo el Administrador):
 **Desactivar** deja de pedir el campo desde la próxima sincronización de la app. Las visitas ya registradas conservan el nombre y el valor que tenían, en la web y en el PDF.
 
 ---
+
+### 8.8 Proveedores
+
+Lista de proveedores de insumos. Los activos se ofrecen al registrar una entrada de stock y en la ficha del insumo. Solo el Administrador la edita.
+
+1. En **Proveedores**, hacer clic en **Nuevo proveedor** (o en **Editar** en la fila).
+2. Completar la **Razón social** (no se repite, sin distinguir mayúsculas ni espacios) y, si se conocen, **RUC**, **Persona de contacto**, **Teléfono** y **Correo**.
+3. Hacer clic en **Registrar proveedor** (o **Guardar proveedor**).
+
+Un proveedor no se borra: con **Desactivar** deja de ofrecerse en las entradas nuevas, y **Activar** lo recupera. Las entradas ya registradas conservan el nombre con que se guardaron, aunque el proveedor se renombre o se desactive.
+
+La lista empieza con los nombres que ya estaban escritos en las entradas y en los insumos. Si un mismo proveedor aparece con dos nombres distintos, conservar uno y desactivar el otro.
 
 ## 9. Panel de control
 
@@ -543,8 +556,10 @@ El consumo de insumos se descuenta automáticamente al cerrar cada servicio desd
    - **Cantidad** (mayor a 0, con hasta 3 decimales; se expresa en la unidad del insumo).
    - **Fecha de ingreso**.
    - **Vencimiento del lote**.
-   - **Proveedor**.
+   - **Proveedor**: se elige de los proveedores activos. Si el insumo tiene un proveedor habitual, llega elegido. Si falta, **Nuevo proveedor** lo agrega sin salir del formulario.
 3. Hacer clic en **Registrar entrada**. Si el lote ya venció, el formulario muestra el aviso **Lote vencido** y, al registrar, pide confirmar: **Revisar la fecha** vuelve al formulario y **Registrar de todos modos** guarda la entrada.
+
+Un mismo lote se puede registrar más de una vez (por ejemplo, si el proveedor lo entrega en dos partes): el formulario avisa cuánto queda de ese lote, trae su vencimiento y la cantidad se suma. Un lote tiene un solo vencimiento: si se indica otro, el aviso **Vencimiento distinto** pide revisarlo y confirmar.
 
 ### 10.2 Fijar el umbral mínimo
 
@@ -553,7 +568,8 @@ El consumo de insumos se descuenta automáticamente al cerrar cada servicio desd
 
 ### 10.3 Revisar alertas
 
-- La columna **Estado** muestra **Reponer** cuando el stock está en el umbral o por debajo, y **Ok** en caso contrario.
+- La columna **Estado** muestra **Reponer** cuando el stock está en el umbral o por debajo, **Stock insuficiente** cuando la cantidad es negativa, y **Ok** en caso contrario.
+- **Cantidad negativa:** se usó en los servicios más de lo que se registró como recibido. El sistema no bloquea el cierre del servicio, porque el producto ya se aplicó. Se corrige registrando la entrada que falta; el aviso indica la cantidad.
 - Arriba de la tabla aparecen los avisos de insumos bajo umbral y de **consumos sin descontar** (consumos que no se pudieron descontar por la unidad registrada y requieren ajuste).
 - Marcar **Solo stock bajo** para ver solo los productos que deben reponerse.
 
@@ -590,7 +606,6 @@ Si el resultado supera 50 000 eventos, el sistema no exporta y pide acotar los f
 - **Expediente del cliente:** la numeración (**Último informe**, **Último reporte**, **Último servicio**) aún no se carga por completo desde los datos reales.
 - **Vencimiento del certificado:** la alerta de vencimiento dentro del expediente y la columna **Último servicio** de la cartera aún no reciben datos reales. Para seguir los vencimientos, usar el Panel de control (alertas y pestañas Estadísticas y Resumen de clientes).
 - **Contorno del plano:** el contorno del terreno solo se puede dibujar al crear el plano; hoy no se puede editar después.
-- **Inventario:** la web no muestra el detalle de movimientos de stock; solo la cantidad disponible y la fecha del último movimiento.
 - **Datos de GAFER:** las estadísticas, alertas y el Mapa Murino dependen de que existan visitas e inspecciones registradas desde la app. Sin esos datos, las pantallas aparecen vacías.
 
 ---
