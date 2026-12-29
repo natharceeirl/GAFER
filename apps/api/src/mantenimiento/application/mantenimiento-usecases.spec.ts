@@ -638,7 +638,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
-      const useCase = new ActualizarInsumoUseCase(mockRepo);
+      const useCase = new ActualizarInsumoUseCase(mockRepo, { buscarPorRazonSocial: async () => null });
       const res = await useCase.execute({
         id: 'i1',
         nombreComercial: 'Cipermetrina Plus',
@@ -682,7 +682,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
-      const useCase = new ActualizarInsumoUseCase(mockRepo);
+      const useCase = new ActualizarInsumoUseCase(mockRepo, { buscarPorRazonSocial: async () => null });
       await expect(
         useCase.execute({ id: 'i1', registroDigesa: '9999-2022/DCEA/DIGESA/SA' }),
       ).rejects.toThrow(ConflictException);
@@ -710,7 +710,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
-      const useCase = new ActualizarInsumoUseCase(mockRepo);
+      const useCase = new ActualizarInsumoUseCase(mockRepo, { buscarPorRazonSocial: async () => null });
       const res = await useCase.execute({ id: 'i1', registroDigesa: '0487-2021/DCEA/DIGESA/SA' });
       expect(res.registroDigesa).toBe('0487-2021/DCEA/DIGESA/SA');
       expect(mockRepo.guardar).toHaveBeenCalled();

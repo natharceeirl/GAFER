@@ -2,6 +2,7 @@ import type {
   AlertaInventario,
   MovimientoInventario,
   MovimientosFiltro,
+  Proveedor,
   StockInsumo,
   TipoMovimientoInventario,
   UnidadMedidaInsumo,
@@ -46,6 +47,8 @@ export type AlertaConsumoSinConversion = Extract<AlertaInventario, { tipo: 'CONS
  */
 export interface InventarioRepository {
   buscarInsumo(insumoId: string): Promise<InsumoInventario | null>;
+  /** Proveedor del catálogo por razón social, sin distinguir mayúsculas ni espacios. */
+  buscarProveedor(razonSocial: string): Promise<Pick<Proveedor, 'razonSocial' | 'estado'> | null>;
   /** Unidad de medida actual de cada insumo encontrado (los inexistentes no figuran). */
   unidadesDeInsumos(insumoIds: string[], contexto?: unknown): Promise<Map<string, UnidadMedidaInsumo>>;
   /** Suma con signo de los movimientos de la inspección, por `claveConsumo(insumoId, lote)`. */

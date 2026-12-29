@@ -48,6 +48,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/mantenimiento/equipos/:id', 'AT'],
   ['PATCH /api/mantenimiento/equipos/:id', 'A'],
   ['PATCH /api/mantenimiento/equipos/:id/estado', 'A'],
+  ['GET /api/mantenimiento/proveedores', 'AT'],
+  ['POST /api/mantenimiento/proveedores', 'A'],
+  ['PATCH /api/mantenimiento/proveedores/:id', 'A'],
   // Mantenimiento: personal, almacenamiento, catálogos, configuración y auditoría
   ['POST /api/mantenimiento/personal', 'A'],
   ['GET /api/mantenimiento/personal', 'A'],
@@ -102,6 +105,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/documentos', 'AS'],
   ['GET /api/documentos/:id', 'AS'],
   ['GET /api/documentos/:id/contenido', 'AS'],
+  ['GET /api/documentos/:id/contenido-reporte', 'AS'],
   // Spec §4: el Administrador o el Supervisor corrige el contenido del informe antes de aprobarlo.
   ['GET /api/documentos/:id/contenido/edicion', 'AS'],
   ['PUT /api/documentos/:id/contenido', 'AS'],

@@ -52,10 +52,15 @@ export const LARGO_MAXIMO_TELEFONO = 18;
 export const MENSAJE_TELEFONO_PERU =
   'Ingrese un teléfono de 9 dígitos: celular (9xx xxx xxx) o fijo con código de ciudad (01 xxx xxxx, 054 xxx xxx).';
 
+/** Lo que se puede escribir en un teléfono: descarta letras y otros signos y corta en el largo máximo. */
+export function limpiarTelefono(texto: string): string {
+  return texto.replace(/[^0-9 +()-]/g, '').slice(0, LARGO_MAXIMO_TELEFONO);
+}
+
 /**
  * Número nacional de 9 dígitos de un teléfono peruano, o `null` si no lo es. Ignora espacios, guiones y paréntesis
  * y acepta el prefijo de país `+51` (o `51` cuando le siguen exactamente 9 dígitos). El número empieza con 9
- * (celular) o con 0 (fijo con código de ciudad: Lima 01 + 7 dígitos, provincias p. ej. 054 + 6 dígitos).
+ * (celular) o con un código de ciudad (fijo: Lima 01 + 7 dígitos; provincias 04x a 08x + 6 dígitos, p. ej. 054).
  */
 export function numeroTelefonoPeru(valor: string): string | null {
   const compacto = valor.replace(/[\s()-]/g, '');
@@ -68,7 +73,7 @@ export function numeroTelefonoPeru(valor: string): string | null {
   } else {
     nacional = compacto;
   }
-  return /^[90]\d{8}$/.test(nacional) ? nacional : null;
+  return /^(9\d{8}|0[14-8]\d{7})$/.test(nacional) ? nacional : null;
 }
 
 /** Teléfono peruano (celular o fijo, 9 dígitos); se guarda tal como se escribió, sin normalizarlo. */

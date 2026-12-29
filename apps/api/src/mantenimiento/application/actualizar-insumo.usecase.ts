@@ -6,6 +6,9 @@ import {
 } from '@nestjs/common';
 import { INSUMO_REPOSITORY, InsumoRepository } from '../domain/ports/insumo.repository';
 import { FichaTecnicaInsumo, Insumo, PresentacionInsumo, UnidadMedidaInsumo } from '../domain/insumo';
+import { mismoProveedor } from '@gafer/contracts';
+import { PROVEEDOR_REPOSITORY, ProveedorRepository } from '../domain/ports/proveedor.repository';
+import { razonSocialVigente } from '../../shared/proveedor-del-catalogo';
 
 export interface ActualizarInsumoCommand extends FichaTecnicaInsumo {
   id: string;
@@ -27,6 +30,8 @@ export class ActualizarInsumoUseCase {
   constructor(
     @Inject(INSUMO_REPOSITORY)
     private readonly insumoRepository: InsumoRepository,
+    @Inject(PROVEEDOR_REPOSITORY)
+    private readonly proveedores: Pick<ProveedorRepository, 'buscarPorRazonSocial'>,
   ) {}
 
   async execute(command: ActualizarInsumoCommand): Promise<Insumo> {
@@ -47,8 +52,16 @@ export class ActualizarInsumoUseCase {
       }
     }
 
-    insumo.actualizar(command);
+    insumo.actualizar({ ...command, ...(await this.proveedorDe(command.proveedor, insumo.proveedor)) });
     await this.insumoRepository.guardar(insumo);
     return insumo;
+  }
+
+  /** El que el insumo ya tenía se conserva aunque hoy esté inactivo; uno distinto debe ser un proveedor activo. */
+  private async proveedorDe(nuevo: string | null | undefined, actual: string | null): Promise<{ proveedor?: string | null }> {
+    if (nuevo === undefined) return {};
+    if (!nuevo?.trim()) return { proveedor: null };
+    if (actual && mismoProveedor(nuevo, actual)) return { proveedor: actual };
+    return { proveedor: razonSocialVigente(await this.proveedores.buscarPorRazonSocial(nuevo)) };
   }
 }

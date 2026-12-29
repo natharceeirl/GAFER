@@ -134,6 +134,9 @@ async function sembrarPersonal(
 
 async function sembrarInsumos(trx: Trx, datos: DatosDemo, conteo: ConteoEntidad): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
+  for (const razonSocial of new Set(datos.insumos.flatMap((insumo) => insumo.proveedor ?? []))) {
+    await trx.insertInto('proveedores').values({ razon_social: razonSocial }).onConflict((oc) => oc.doNothing()).execute();
+  }
   for (const insumo of datos.insumos) {
     const existente = await trx
       .selectFrom('insumos')

@@ -1,8 +1,5 @@
-import type { Alerta, AlertaInventario } from '@gafer/contracts';
+import { cantidadConUnidad, type Alerta, type AlertaInventario } from '@gafer/contracts';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
-
-/** Cantidad con hasta 3 decimales, sin ceros sobrantes. */
-const cantidad = (valor: number) => String(Number(valor.toFixed(3)));
 
 /**
  * Alertas de inventario (GET /inventario/alertas, GAF-79 y GAF-78) llevadas al formato del panel. Stock bajo: ALTA si
@@ -17,7 +14,7 @@ export function alertasDeInventario(items: readonly AlertaInventario[], hoy: str
         categoria: 'STOCK_BAJO' as const,
         severidad: 'ALTA' as const,
         entidad: { tipo: 'INSUMO' as const, insumoId: a.insumoId, nombreComercial: a.nombreComercial, inspeccionId: null },
-        mensaje: `${a.nombreComercial}: stock insuficiente, faltan ${cantidad(a.faltante)} ${a.unidadMedida} por registrar entradas (saldo ${cantidad(a.cantidadDisponible)} ${a.unidadMedida})`,
+        mensaje: `${a.nombreComercial}: se usó más de lo registrado como recibido. Falta registrar la entrada de ${cantidadConUnidad(a.faltante, a.unidadMedida)}`,
         fecha: hoy,
       };
     }
@@ -27,11 +24,11 @@ export function alertasDeInventario(items: readonly AlertaInventario[], hoy: str
         categoria: 'STOCK_BAJO' as const,
         severidad: a.cantidadDisponible <= 0 ? ('ALTA' as const) : ('MEDIA' as const),
         entidad: { tipo: 'INSUMO' as const, insumoId: a.insumoId, nombreComercial: a.nombreComercial, inspeccionId: null },
-        mensaje: `${a.nombreComercial}: quedan ${cantidad(a.cantidadDisponible)} ${a.unidadMedida} (umbral mínimo ${cantidad(a.umbralMinimo)} ${a.unidadMedida})`,
+        mensaje: `${a.nombreComercial}: stock de ${cantidadConUnidad(a.cantidadDisponible, a.unidadMedida)} (umbral mínimo ${cantidadConUnidad(a.umbralMinimo, a.unidadMedida)})`,
         fecha: hoy,
       };
     }
-    const registrado = `${cantidad(a.cantidadRegistrada)}${a.unidadRegistrada ? ` ${a.unidadRegistrada}` : ''}`;
+    const registrado = cantidadConUnidad(a.cantidadRegistrada, a.unidadRegistrada);
     return {
       id: `CONSUMO_SIN_CONVERSION:${a.inspeccionId}:${a.insumoId}:${a.lote ?? ''}`,
       categoria: 'CONSUMO_SIN_CONVERSION' as const,

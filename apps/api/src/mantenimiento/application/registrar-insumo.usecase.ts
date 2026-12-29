@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Insumo, InsumoProps } from '../domain/insumo';
 import { INSUMO_REPOSITORY, InsumoRepository } from '../domain/ports/insumo.repository';
+import { PROVEEDOR_REPOSITORY, ProveedorRepository } from '../domain/ports/proveedor.repository';
+import { razonSocialVigente } from '../../shared/proveedor-del-catalogo';
 
 export type RegistrarInsumoCommand = InsumoProps;
 
@@ -10,6 +12,8 @@ export class RegistrarInsumoUseCase {
   constructor(
     @Inject(INSUMO_REPOSITORY)
     private readonly repo: InsumoRepository,
+    @Inject(PROVEEDOR_REPOSITORY)
+    private readonly proveedores: Pick<ProveedorRepository, 'buscarPorRazonSocial'>,
   ) {}
 
   async execute(command: RegistrarInsumoCommand): Promise<Insumo> {
@@ -18,7 +22,10 @@ export class RegistrarInsumoUseCase {
       throw new Error(`Ya existe un insumo registrado con el código DIGESA: ${command.registroDigesa}`);
     }
 
-    const insumo = new Insumo(command);
+    const proveedor = command.proveedor?.trim()
+      ? razonSocialVigente(await this.proveedores.buscarPorRazonSocial(command.proveedor))
+      : null;
+    const insumo = new Insumo({ ...command, proveedor });
     await this.repo.guardar(insumo);
     return insumo;
   }

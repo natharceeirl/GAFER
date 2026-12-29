@@ -27,6 +27,7 @@ const stockFila = (cambios: Record<string, unknown> = {}) => ({
 function repoFalso(cambios: Partial<InventarioRepository> = {}): jest.Mocked<InventarioRepository> {
   return {
     buscarInsumo: jest.fn(async () => ({ id: INSUMO, nombreComercial: 'Producto Demo', unidadMedida: 'L' as const, umbralMinimo: null })),
+    buscarProveedor: jest.fn(async () => ({ razonSocial: 'Distribuidora Demo', estado: 'ACTIVO' as const })),
     unidadesDeInsumos: jest.fn(async () => new Map([[INSUMO, 'L' as const]])),
     consumoNetoDeInspeccion: jest.fn(async () => new Map<string, number>()),
     agregarMovimientos: jest.fn(async () => undefined),

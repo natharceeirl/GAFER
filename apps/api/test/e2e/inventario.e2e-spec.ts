@@ -29,6 +29,7 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
     await resetDb(t.db);
     esc = await crearEscenario(http); // el insumo del escenario se mide en L
     admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.INV');
+    await t.db.query(`INSERT INTO proveedores (razon_social) VALUES ('Distribuidora Demo'), ('P')`);
     supervisor = await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.INV');
     tecnico = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'TEC.INV' });
   });
@@ -170,7 +171,7 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       expect((await cerrar(inspeccionId, [cebo(raticida, 40, 'g')])).status).toBe(201);
       expect(await disponible(raticida)).toBe(40);
       const { rows } = await t.db.query('SELECT unidad_registrada, motivo FROM inventario_consumos_pendientes WHERE inspeccion_id = $1', [inspeccionId]);
-      expect(rows).toEqual([{ unidad_registrada: 'g', motivo: 'La unidad g no se puede convertir a BLOQUE' }]);
+      expect(rows).toEqual([{ unidad_registrada: 'g', motivo: 'La unidad g no se puede convertir a bloques' }]);
     });
 
     it('ahora: la app envía la reposición en la unidad del insumo (4 bloques de 10 g) y el stock baja lo repuesto', async () => {

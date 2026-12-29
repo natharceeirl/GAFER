@@ -18,7 +18,7 @@ const alta = {
 describe('Casos de uso de insumo — ficha técnica', () => {
   it('registra la ficha técnica y la edición cambia solo los campos enviados', async () => {
     const repo = new InsumoRepositoryMemory();
-    const registrado = await new RegistrarInsumoUseCase(repo).execute({
+    const registrado = await new RegistrarInsumoUseCase(repo, { buscarPorRazonSocial: async () => null }).execute({
       ...alta,
       fechaVencimientoRegistro: '2029-06-20',
       categoriaToxicologica: 'II',
@@ -28,7 +28,7 @@ describe('Casos de uso de insumo — ficha técnica', () => {
       presentacionesComerciales: ['1 L'],
     });
 
-    await new ActualizarInsumoUseCase(repo).execute({
+    await new ActualizarInsumoUseCase(repo, { buscarPorRazonSocial: async () => null }).execute({
       id: registrado.id,
       periodoReingreso: '12 horas',
       antidoto: null,
@@ -53,11 +53,11 @@ describe('Casos de uso de insumo — ficha técnica', () => {
 
   it('una edición con un vencimiento inválido no guarda nada', async () => {
     const repo = new InsumoRepositoryMemory();
-    const registrado = await new RegistrarInsumoUseCase(repo).execute({ ...alta, periodoReingreso: '2 horas' });
+    const registrado = await new RegistrarInsumoUseCase(repo, { buscarPorRazonSocial: async () => null }).execute({ ...alta, periodoReingreso: '2 horas' });
     const guardar = jest.spyOn(repo, 'guardar');
 
     await expect(
-      new ActualizarInsumoUseCase(repo).execute({ id: registrado.id, periodoReingreso: '6 horas', fechaVencimientoRegistro: '2029-13-01' }),
+      new ActualizarInsumoUseCase(repo, { buscarPorRazonSocial: async () => null }).execute({ id: registrado.id, periodoReingreso: '6 horas', fechaVencimientoRegistro: '2029-13-01' }),
     ).rejects.toThrow('vencimiento del registro');
     expect(guardar).not.toHaveBeenCalled();
     expect((await repo.buscarPorId(registrado.id))?.periodoReingreso).toBe('2 horas');

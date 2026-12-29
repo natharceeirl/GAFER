@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Param, ParseUUIDPipe, Res, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
-import type { ContenidoInforme } from '@gafer/contracts';
+import type { ContenidoInforme, ContenidoReporteRoedores } from '@gafer/contracts';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { LeerContenidoInformeUseCase } from '../application/leer-contenido-informe.usecase';
 
@@ -17,6 +17,14 @@ export class ContenidoInformeController {
   @ApiOperation({ summary: 'Consultar el contenido del informe de una inspección' })
   contenido(@Param('id', new ParseUUIDPipe()) id: string): Promise<ContenidoInforme> {
     return this.lectura.ejecutar(id);
+  }
+
+  @Get('contenido-reporte')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'Consultar el contenido de un reporte de inspección de roedores' })
+  contenidoReporte(@Param('id', new ParseUUIDPipe()) id: string): Promise<ContenidoReporteRoedores> {
+    return this.lectura.reporte(id);
   }
 
   @Get('evidencias/:evidenciaId/archivo')

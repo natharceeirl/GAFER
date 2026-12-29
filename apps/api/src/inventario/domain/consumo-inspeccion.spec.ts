@@ -69,7 +69,7 @@ describe('planificarDescuento (GAF-78)', () => {
     const plan = planificarDescuento([{ insumoId: B, lote: 'L-9', cantidad: 30, unidad: 'ml' }], unidades, new Map());
     expect(plan.movimientos).toEqual([]);
     expect(plan.pendientes).toEqual([
-      { insumoId: B, lote: 'L-9', cantidadRegistrada: 30, unidadRegistrada: 'ml', motivo: 'La unidad ml no se puede convertir a KG' },
+      { insumoId: B, lote: 'L-9', cantidadRegistrada: 30, unidadRegistrada: 'ml', motivo: 'La unidad ml no se puede convertir a kg' },
     ]);
   });
 

@@ -16,12 +16,15 @@ const SEMILLA_CATALOGOS_FORMULARIO = readFileSync(
   'utf8',
 );
 
+/** Catálogo de distritos (migración 042). */
+const SEMILLA_DISTRITOS = readFileSync(join(__dirname, '../../../../infra/migrations/042_catalogo_distritos.up.sql'), 'utf8');
+
 /** Vacía todas las tablas (solo en bases _test). */
 export async function resetDb(db: Pool): Promise<void> {
   assertTestDatabase(TEST_DATABASE_URL);
   await db.query(
     `TRUNCATE auth_intentos_login, auditoria_eventos, correlativos_globales, documentos_transiciones, documentos, correlativos, inspecciones_auditoria, inspecciones, servicios_contratados, proyectos,
-              clientes, insumos, equipos, personal, catalogos_texto, catalogos_etiquetas, campos_personalizados, configuracion_sistema RESTART IDENTITY CASCADE;
+              clientes, insumos, equipos, proveedores, personal, catalogos_texto, catalogos_etiquetas, campos_personalizados, configuracion_sistema RESTART IDENTITY CASCADE;
 
      INSERT INTO catalogos_texto (id, titulo, items, solo_administrador)
      VALUES 
@@ -45,6 +48,7 @@ export async function resetDb(db: Pool): Promise<void> {
      ON CONFLICT (id) DO NOTHING;`,
   );
   await db.query(SEMILLA_CATALOGOS_FORMULARIO);
+  await db.query(SEMILLA_DISTRITOS);
 }
 
 export interface CambiosInsumo {

@@ -110,6 +110,23 @@ describe('Regenerar el reporte de roedores antes de aprobarlo (spec §4)', () =>
     for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
   });
 
+  it('su contenido se lee como el de un informe y sigue a cada actualización; un técnico no lo ve', async () => {
+    const id = await reporteEnRevision();
+    const leer = (quien = supervisor) => http.get(`/documentos/${id}/contenido-reporte`, quien);
+    const estados = (cuerpo: any) => cuerpo.planos[0].estaciones.map((e: any) => e.estacion.estadoVisita);
+    const res = await leer();
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ fechaVisita: '2026-12-08', planos: [{ nombre: 'Planta baja' }], visita: null, accionesPendientes: [] });
+    expect(res.body.planos[0].puntos).toBeUndefined();
+    expect(estados(res.body)).toEqual(['CON_ACTIVIDAD', 'SIN_ACTIVIDAD']);
+    await registrar(visitaId, [estacion(A, 1, true), estacion(B, 2, true)]);
+    expect(estados((await leer()).body)).toEqual(['CON_ACTIVIDAD', 'SIN_ACTIVIDAD']);
+    expect((await regenerar(id)).status).toBe(200);
+    expect(estados((await leer(admin)).body)).toEqual(['CON_ACTIVIDAD', 'CON_ACTIVIDAD']);
+    expect((await leer(autorizacion('TECNICO_OPERADOR'))).status).toBe(403);
+    expect((await http.get(`/documentos/${randomUUID()}/contenido-reporte`, supervisor)).status).toBe(404);
+  });
+
   it('toma la estación corregida en el mapa murino, en el mismo documento y sin número, conservando el congelado anterior', async () => {
     const id = await reporteEnRevision({ incluirAura: false });
     expect(await estadosVisita(id)).toEqual(['CON_ACTIVIDAD', 'SIN_ACTIVIDAD']);

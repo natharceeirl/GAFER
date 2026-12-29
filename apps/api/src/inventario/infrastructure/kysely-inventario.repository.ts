@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql, Transaction } from 'kysely';
-import type { LoteStockInsumo, MovimientoInventario, MovimientosFiltro, StockInsumo, UnidadMedidaInsumo } from '@gafer/contracts';
+import { limpiarNombreProveedor } from '@gafer/contracts';
+import type { LoteStockInsumo, MovimientoInventario, MovimientosFiltro, Proveedor, StockInsumo, UnidadMedidaInsumo } from '@gafer/contracts';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import { GaferDatabase } from '../../database/types';
 import {
@@ -31,6 +32,15 @@ export class KyselyInventarioRepository implements InventarioRepository {
       .executeTakeFirst();
     if (!fila) return null;
     return { id: fila.id, nombreComercial: fila.nombre_comercial, unidadMedida: fila.unidad_medida, umbralMinimo: aNumero(fila.umbral_minimo) };
+  }
+
+  async buscarProveedor(razonSocial: string): Promise<Pick<Proveedor, 'razonSocial' | 'estado'> | null> {
+    const fila = await this.db
+      .selectFrom('proveedores')
+      .select(['razon_social', 'estado'])
+      .where(sql<boolean>`lower(razon_social) = lower(${limpiarNombreProveedor(razonSocial)})`)
+      .executeTakeFirst();
+    return fila ? { razonSocial: fila.razon_social, estado: fila.estado } : null;
   }
 
   async unidadesDeInsumos(insumoIds: string[], contexto?: unknown): Promise<Map<string, UnidadMedidaInsumo>> {

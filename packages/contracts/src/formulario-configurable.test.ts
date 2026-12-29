@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOGOS_TEXTO_DEFECTO,
   CATALOGOS_TEXTO_LEGADO,
+  DISTRITOS_AREQUIPA,
   CampoPersonalizadoActualizacionSchema,
   CampoPersonalizadoRegistroSchema,
   CampoPersonalizadoSchema,
@@ -38,6 +39,13 @@ describe('Catálogos de texto del formulario (§4, §13)', () => {
     ]);
     expect(esCatalogoTextoLegado('hallazgos')).toBe(true);
     expect(esCatalogoTextoLegado('metodos-aplicacion')).toBe(false);
+  });
+
+  it('los distritos son los 29 de la provincia de Arequipa y la app instalada no los recibe', () => {
+    expect(new Set(DISTRITOS_AREQUIPA).size).toBe(29);
+    expect(DISTRITOS_AREQUIPA).toEqual(expect.arrayContaining(['Arequipa', 'Cerro Colorado', 'José Luis Bustamante y Rivero', 'Yura']));
+    expect(esCatalogoTextoLegado('distritos')).toBe(false);
+    expect(CatalogoTextoSchema.safeParse({ id: 'distritos', titulo: 'Distritos', items: [...DISTRITOS_AREQUIPA] }).success).toBe(true);
   });
 
   it('los catálogos nuevos parten con los valores que la app traía escritos', () => {

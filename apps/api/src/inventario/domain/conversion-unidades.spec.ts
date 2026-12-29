@@ -55,7 +55,7 @@ describe('convertirAUnidadDelInsumo', () => {
   });
 
   it('no convierte volumen a masa ni una unidad desconocida, y explica por qué', () => {
-    expect(convertirAUnidadDelInsumo(30, 'ml', 'KG')).toEqual({ ok: false, motivo: 'La unidad ml no se puede convertir a KG' });
+    expect(convertirAUnidadDelInsumo(30, 'ml', 'KG')).toEqual({ ok: false, motivo: 'La unidad ml no se puede convertir a kg' });
     expect(convertirAUnidadDelInsumo(1, 'galones', 'L')).toEqual({ ok: false, motivo: 'Unidad no reconocida: galones' });
   });
 });
