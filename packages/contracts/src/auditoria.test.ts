@@ -126,5 +126,9 @@ describe('Registro de auditoría completo (GAF-75)', () => {
       ],
     };
     expect(PaginaEventosAuditoriaSchema.safeParse(pagina).success).toBe(true);
+    // El nombre de la entidad es aditivo: una respuesta anterior sin él sigue siendo válida.
+    for (const entidadNombre of ['INS-001', null]) {
+      expect(PaginaEventosAuditoriaSchema.safeParse({ ...pagina, items: [{ ...pagina.items[0], entidadNombre }] }).success).toBe(true);
+    }
   });
 });

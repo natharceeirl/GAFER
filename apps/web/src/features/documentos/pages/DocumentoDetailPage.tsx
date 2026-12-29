@@ -3,7 +3,7 @@ import type { EstadoDocumento } from '@gafer/contracts';
 import { admiteVistaPrevia, codigoDocumentoVisible, sugerenciaFechasCertificado } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
+import { fechaCorta, fechaHoraCorta, fechaLocal, fechasLegibles } from '../../../shared/lib/fecha';
 import { toast } from '../../../shared/lib/toast';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
@@ -33,7 +33,6 @@ import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, FormularioEmisionCertificado } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
-import { momentoLima } from '../model/momento';
 import {
   AYUDA_REPORTE_ROEDORES,
   ETIQUETA_TIPO,
@@ -159,7 +158,7 @@ export function DocumentoDetailPage({
   }, [accion]);
 
   const hoy = fechaLocal();
-  const momento = (iso: string) => momentoLima(iso, hoy);
+  const momento = (iso: string) => fechaHoraCorta(iso, hoy);
 
   const volver = <Volver onVolver={onVolver} />;
 
@@ -203,13 +202,12 @@ export function DocumentoDetailPage({
   const aprobado = puedeGenerarPdf(doc.estado);
   const pdfOcupado = solicitarPdf.isPending || descargarPdf.isPending;
   const contenido = esReporteRoedores ? (
-    <ContenidoReporteSeccion key={id} id={id} hoy={hoy} momento={momento} />
+    <ContenidoReporteSeccion key={id} id={id} momento={momento} />
   ) : mostrarContenido ? (
     <>
       <ContenidoInformeSeccion
         key={id}
         id={id}
-        hoy={hoy}
         momento={momento}
         requiereClaveSupervisor={rol === 'SUPERVISOR'}
         editarAlAbrir={editarContenidoAlAbrir && esInforme}
@@ -393,7 +391,7 @@ export function DocumentoDetailPage({
       <TicketHeader
         code={codigoDocumentoVisible(doc.codigo)}
         title={`${doc.cliente} · ${doc.proyecto}`}
-        meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha, hoy)}`}
+        meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha)}`}
         action={volver}
         subnav={(
           <div className="documento-cabecera__controles">
@@ -622,7 +620,7 @@ export function DocumentoDetailPage({
               <div>
                 <dt>Fecha</dt>
                 <dd className="tabular">
-                  <time dateTime={doc.fecha}>{fechaCorta(doc.fecha, hoy)}</time>
+                  <time dateTime={doc.fecha}>{fechaCorta(doc.fecha)}</time>
                 </dd>
               </div>
             </dl>
@@ -656,7 +654,7 @@ export function DocumentoDetailPage({
                         {momento(e.fecha)}
                       </time>
                     </span>
-                    {e.motivo ? <span className="documento-motivo">{e.motivo}</span> : null}
+                    {e.motivo ? <span className="documento-motivo">{fechasLegibles(e.motivo)}</span> : null}
                   </li>
                 ))}
               </ol>

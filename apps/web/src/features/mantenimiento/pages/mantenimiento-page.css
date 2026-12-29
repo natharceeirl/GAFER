@@ -151,33 +151,6 @@
   font-family: var(--gf-font-ui);
 }
 
-.mant-etiquetas {
-  display: grid;
-  gap: 28px;
-}
-
-.mant-etiquetas__guardar,
-.mant-etiquetas__acciones {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.mant-etiquetas__acciones .mant-estado {
-  margin-inline-end: auto;
-}
-
-.mant-catalogos-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mant-catalogos-nav > button {
-  white-space: normal;
-  text-align: left;
-}
-
 .mant-catalogo h3 {
   font-family: var(--gf-font-ui);
   font-weight: 800;
@@ -190,33 +163,6 @@
   margin-bottom: 10px;
 }
 
-.mant-catalogo__lista {
-  list-style: none;
-  margin: 0 0 10px;
-  padding: 0;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel);
-}
-.mant-catalogo__lista li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  font-size: 13.5px;
-  border-bottom: 1px dashed var(--gf-rule);
-}
-.mant-catalogo__lista li:last-child {
-  border-bottom: none;
-}
-/* El texto conserva el espacio que dejan las acciones de la fila. */
-.mant-catalogo__lista li > span:first-child {
-  flex: 1 1 0;
-  min-width: 6rem;
-  overflow-wrap: anywhere;
-}
 .mant-catalogo__panel {
   flex-basis: 100%;
   min-width: 0;
@@ -229,7 +175,6 @@
   gap: 8px;
   align-items: center;
 }
-.mant-etiquetas__lista li > input,
 .mant-catalogo__edicion > input {
   flex: 1 1 0;
   box-sizing: border-box;
@@ -243,44 +188,71 @@
   font-family: var(--gf-font-ui);
   font-size: 13.5px;
 }
-.mant-etiquetas__lista li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  padding: 5px 8px;
-}
-.mant-etiquetas__lista--personalizadas li {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(132px, auto);
-}
-.mant-etiquetas__lista li > span:first-child {
-  min-width: 0;
-}
-.mant-etiquetas__lista .mant-aviso {
-  grid-column: 1 / -1;
-  margin: 0;
-}
 
+.mant-catalogo .dt__toolbar-acciones {
+  flex: 0 1 26rem;
+  justify-content: flex-end;
+}
 .mant-catalogo__agregar {
   display: flex;
+  flex: 1 1 auto;
   gap: 8px;
+  min-width: 0;
 }
-.mant-catalogo__agregar input {
+.mant-catalogo__agregar .btn {
+  white-space: nowrap;
+}
+.mant-catalogo__agregar input,
+.mant-etiquetas__input {
+  box-sizing: border-box;
   flex: 1;
   min-width: 0;
+  min-height: 38px;
   padding: 8px 10px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
-  background: var(--gf-panel);
+  background: var(--gf-panel-raised);
   color: var(--gf-ink);
   font-family: var(--gf-font-ui);
   font-size: 13.5px;
 }
 
+/* Un texto y dónde se ofrece: en la misma línea si caben y, si no, debajo. */
+.mant-vinculado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.mant-vinculado > span {
+  flex: 1 1 15rem;
+}
+.mant-chips {
+  display: flex;
+  flex: 1 1 15rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--gf-ink-soft);
+}
+.mant-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--gf-rule-strong);
+  border-radius: 999px;
+  color: var(--gf-ink);
+}
+.mant-chips__hallazgos {
+  flex-basis: 100%;
+}
+
 .mant-catalogo__personalizadas {
-  margin-top: 16px;
+  margin-top: 24px;
 }
 
 .mant-catalogo__personalizadas h4 {
   margin: 0 0 8px;
+  font-size: 14px;
 }
 
 .mant-catalogo__personalizadas .mant-catalogo__agregar {
@@ -293,17 +265,23 @@
   display: grid;
   gap: 4px;
   width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-ink-soft);
 }
 
 @media (max-width: 640px) {
   .mant-page__body {
     padding-inline: 16px;
   }
-  .mant-etiquetas__lista--personalizadas li,
+  .mant-catalogo .dt__busqueda,
+  .mant-catalogo .dt__toolbar-acciones {
+    flex-basis: 100%;
+    max-width: none;
+  }
   .mant-catalogo__personalizadas .mant-catalogo__agregar {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
-  .mant-etiquetas__acciones,
   .mant-catalogo__personalizadas .mant-catalogo__agregar button {
     grid-column: 1 / -1;
   }
@@ -343,15 +321,30 @@
   display: grid;
   gap: 14px;
   max-width: 720px;
+  align-content: start;
 }
-.mant-director__aviso {
-  margin: 0;
-  padding: 12px 16px;
-  background: var(--gf-verde);
-  color: var(--gf-verde-ink);
-  border-radius: var(--gf-radius);
-  font-weight: 700;
-  font-size: 14px;
+/* Izquierda: empresa y licencia. Derecha: firma y resolución. En pantallas angostas, una sola columna. */
+.mant-empresa {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.mant-empresa > div.mant-director {
+  display: contents;
+}
+@media (min-width: 1100px) {
+  .mant-empresa {
+    grid-template-columns: repeat(2, minmax(0, 45rem));
+    grid-template-rows: auto 1fr;
+  }
+  .mant-empresa > div.mant-director > form:first-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .mant-empresa > div.mant-director > form:last-child {
+    grid-column: 1;
+    grid-row: 2;
+  }
 }
 .mant-director__firma {
   max-width: 100%;
@@ -571,6 +564,12 @@
 }
 .mant-etiquetas__input {
   width: 100%;
+  min-width: 11rem;
+}
+.mant-etiquetas__pendiente {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-naranja-texto);
 }
 
 /* A4: el registro DIGESA lleva su vigencia; los datos secundarios del insumo van en el detalle desplegable. */

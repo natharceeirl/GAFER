@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Alerta, ColorAura } from '@gafer/contracts';
-import { codigoDocumentoVisible } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { NOMBRE_ROL, type Rol } from '../../auth/model/roles';
+import { ETIQUETA_TIPO } from '../../documentos/model/documento-mapper';
 import { EstadoBadge } from '../../documentos/components/EstadoBadge';
 import { useDocumentosLista } from '../../documentos/api/use-documentos';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
@@ -125,7 +125,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
   return (
     <div className="dashboard-page">
       <TicketHeader
-        code={new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' }).toUpperCase()}
+        code={fechaCorta(fechaLocal()).toUpperCase()}
         title="Panel de control"
         meta={`Turno actual · ${NOMBRE_ROL[rol]}`}
         action={
@@ -240,7 +240,10 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
                     {pendientes.map((d) => (
                       <li key={d.id}>
                         <button type="button" className="dashboard-pendiente" onClick={() => onAbrirDocumento(d.id)}>
-                          <span className="dashboard-pendiente__codigo">{codigoDocumentoVisible(d.codigo)}</span>
+                          {/* El número se asigna al aprobar: mientras tanto, el tipo distingue las filas. */}
+                          <span className={d.codigo ? 'dashboard-pendiente__codigo' : 'dashboard-pendiente__codigo dashboard-pendiente__codigo--tipo'}>
+                            {d.codigo ?? ETIQUETA_TIPO[d.tipo]}
+                          </span>
                           <span className="dashboard-servicio__cliente">
                             {d.cliente} <span className="dashboard-servicio__proyecto">· {d.proyecto}</span>
                           </span>

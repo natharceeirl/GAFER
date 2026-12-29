@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { LEYENDA_ESTADO_VISITA, estadoVisitaDe } from '@gafer/contracts';
 import type { Estacion } from '@gafer/contracts';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { InspeccionRegistrada } from '../model/aura';
 import { marcadorDe } from '../model/marcador';
@@ -19,11 +20,6 @@ interface HistorialEstacionPanelProps {
   enfocar?: boolean;
   onCerrar: () => void;
 }
-
-const fecha = (f: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(f)
-    ? new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
-    : f;
 
 
 const ESTADO_FISICO: Record<NonNullable<InspeccionRegistrada['estadoFisico']>, string> = {
@@ -115,7 +111,7 @@ export function HistorialEstacionPanel({
         <p className="historial-panel__ubicacion">Instalada en esta visita: su consumo se evalúa desde la próxima.</p>
       ) : null}
       {reubicaciones.length > 0 ? (
-        <p className="historial-panel__ubicacion">Reubicada el {reubicaciones.map(fecha).join(', ')}. Conserva su historial y su aura.</p>
+        <p className="historial-panel__ubicacion">Reubicada el {reubicaciones.map((f) => fechaCorta(f)).join(', ')}. Conserva su historial y su aura.</p>
       ) : null}
 
       <section className="historial-panel__lista">
@@ -127,7 +123,7 @@ export function HistorialEstacionPanel({
             {ultimasTres.map((insp, i) => (
               <li key={`${insp.fecha}-${i}`}>
                 <div className="historial-panel__fila">
-                  <span className="tabular">{fecha(insp.fecha)}</span>
+                  <span className="tabular">{fechaCorta(insp.fecha)}</span>
                   <span className={insp.huboConsumo ? 'historial-panel__consumo--si' : 'historial-panel__consumo--no'}>
                     {actividad(insp, trampa)}
                   </span>

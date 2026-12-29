@@ -515,6 +515,14 @@ export class EventoAuditoriaResponseDto {
   @ApiProperty({ example: 'hallazgos' })
   entidadId!: string;
 
+  @ApiProperty({
+    example: 'Tipos de hallazgo',
+    nullable: true,
+    required: false,
+    description: 'Nombre legible de la entidad; null si ya no existe. Solo lo entrega GET /auditoria.',
+  })
+  entidadNombre?: string | null;
+
   @ApiProperty({ example: { items: [] }, nullable: true, required: false })
   payloadAnterior?: Record<string, unknown> | null;
 

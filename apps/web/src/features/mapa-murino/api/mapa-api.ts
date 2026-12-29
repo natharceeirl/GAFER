@@ -4,6 +4,7 @@ import type {
   MapaVisita,
   Plano,
   RegistrarVisitaMapa,
+  SedeInicialMapa,
   SolicitarSubidaImagenPlano,
   SubidaImagenPlano,
   UbicarEstacionEnImagen,
@@ -30,6 +31,11 @@ const RUTA = '/mapa-murino';
 
 export async function listarPlanos(proyectoId: string): Promise<PlanoVista[]> {
   return (await apiFetch<Plano[]>(`${RUTA}/proyectos/${proyectoId}/planos`)).map(planoDeApi);
+}
+
+/** Primera sede con un plano que tiene estaciones, para abrir el mapa con algo que mostrar. */
+export async function obtenerSedeInicial(): Promise<SedeInicialMapa['sede']> {
+  return (await apiFetch<SedeInicialMapa>(`${RUTA}/sede-inicial`)).sede;
 }
 
 export async function crearPlano(proyectoId: string, datos: DatosPlano): Promise<PlanoVista> {

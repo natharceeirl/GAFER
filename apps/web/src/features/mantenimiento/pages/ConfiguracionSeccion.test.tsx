@@ -160,9 +160,9 @@ describe('ConfiguracionSeccion', () => {
 
     escribir('Nombre completo', 'Ing. Ana Paz Soto');
     escribir('N° de CIP', '12345');
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar firma y resolución' }));
 
-    await esperarToast(/Configuración actualizada/);
+    await esperarToast(/Firma y resolución guardadas/);
     expect(llamadasA(fetchMock, 'PATCH')[0].cuerpo).toEqual({
       director: { nombre: 'Ing. Ana Paz Soto', cip: '12345', firma: null },
       resolucionSanitaria: '0023-2024-DESA/MINSA',
@@ -175,7 +175,7 @@ describe('ConfiguracionSeccion', () => {
 
     escribir('N° de CIP', 'ab12');
     expect(screen.getByLabelText('N° de CIP', { normalizer: sinMarcaObligatoria })).toHaveValue('12');
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar firma y resolución' }));
 
     expect(screen.getByText('El CIP debe contener entre 4 y 7 dígitos numéricos')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
@@ -190,7 +190,7 @@ describe('ConfiguracionSeccion', () => {
     expect(await screen.findByAltText('Firma cargada del Director Técnico')).toBeInTheDocument();
     expect(screen.getByText('firma.png')).toBeInTheDocument();
     expect(screen.getByText('Reemplazar firma')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar firma y resolución' }));
     await waitFor(() => expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(1));
     expect((llamadasA(fetchMock, 'PATCH')[0].cuerpo as { director: { firma: string } }).director.firma).toMatch(/^data:image\/png;base64,/);
   });
@@ -211,7 +211,7 @@ describe('ConfiguracionSeccion', () => {
     expect(screen.getByText('Firma guardada')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Quitar firma' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar firma y resolución' }));
 
     await waitFor(() => expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(1));
     expect((llamadasA(fetchMock, 'PATCH')[0].cuerpo as { director: { firma: null } }).director.firma).toBeNull();
@@ -227,7 +227,7 @@ describe('ConfiguracionSeccion', () => {
     );
     await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar firma y resolución' }));
 
     expect(await screen.findByText('Resolución no válida')).toBeInTheDocument();
   });
@@ -239,7 +239,7 @@ describe('ConfiguracionSeccion', () => {
     expect(screen.getByText('84512')).toBeInTheDocument();
     expect(screen.getByText('0023-2024-DESA/MINSA')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Guardar configuración' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Guardar firma y resolución' })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Licencia sanitaria' })).toBeNull();
     expect(screen.getByText(/Solo el Administrador puede modificarla/)).toBeInTheDocument();
   });

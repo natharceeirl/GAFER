@@ -132,6 +132,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['POST /api/documentos/:id/certificado', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
   // Mapa Murino por proyecto (GAF-62): el Técnico titular de una visita activa del proyecto también gestiona planos e imágenes desde la app
+  ['GET /api/mapa-murino/sede-inicial', 'AS'],
   ['POST /api/mapa-murino/proyectos/:proyectoId/planos', 'AST'],
   ['GET /api/mapa-murino/proyectos/:proyectoId/planos', 'AST'],
   ['GET /api/mapa-murino/planos/:planoId/visitas', 'AST'],

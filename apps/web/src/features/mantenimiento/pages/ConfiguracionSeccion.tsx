@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { ConfiguracionSistema } from '@gafer/contracts';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { Bloque, Campo, LeyendaObligatorios, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { SelectorArchivo } from '../../../shared/ui/molecules/SelectorArchivo';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
@@ -69,13 +69,12 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
       return;
     }
     guardar.mutate(actualizacionDeConfiguracion(datos), {
-      onSuccess: () => toast.exito('Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.'),
+      onSuccess: () => toast.exito('Firma y resolución guardadas. El Director Técnico se estampará en los próximos documentos que se aprueben.'),
     });
   }
 
   return (
     <form className="mant-director" onSubmit={enviar} noValidate>
-      <LeyendaObligatorios />
       {errorServidor?.general ? (
         <p className="mant-aviso mant-aviso--error" role="alert">
           {errorServidor.general}
@@ -136,7 +135,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
       <p className="mant-director__nota">{NOTA_ANEXOS}</p>
       <div className="mant-director__acciones">
         <Button type="submit" variant="primary" disabled={guardar.isPending}>
-          {guardar.isPending ? 'Guardando…' : 'Guardar configuración'}
+          {guardar.isPending ? 'Guardando…' : 'Guardar firma y resolución'}
         </Button>
       </div>
     </form>

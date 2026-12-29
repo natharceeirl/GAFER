@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ConteoEstacionesDrt, EstadisticasDrtResponse } from '@gafer/contracts';
+import { diaMes } from '../../../shared/lib/fecha';
 import { useEstadisticasDrt, useSedesDeCliente } from '../api/use-estadisticas';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
@@ -33,11 +34,6 @@ const SERIES_CEBO: Serie[] = [
 
 function periodoPorDefecto(hoy: string): Periodo {
   return { desde: periodosMensuales(hoy, MESES_POR_DEFECTO)[0].desde, hasta: hoy };
-}
-
-/** "2026-11-12" → "12/11". */
-function diaMes(fecha: string): string {
-  return `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
 }
 
 const gramos = (n: number) => `${numero(n)} g`;

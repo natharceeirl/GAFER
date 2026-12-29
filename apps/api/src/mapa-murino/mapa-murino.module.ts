@@ -12,6 +12,7 @@ import { AlmacenImagenPlanoS3 } from './infrastructure/almacen-imagen-plano.s3';
 import { CrearPlanoUseCase } from './application/crear-plano.usecase';
 import { ListarPlanosUseCase } from './application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from './application/listar-visitas-plano.usecase';
+import { ObtenerSedeInicialUseCase } from './application/obtener-sede-inicial.usecase';
 import { ObtenerMapaVisitaUseCase } from './application/obtener-mapa-visita.usecase';
 import { ObtenerDatosReporteRoedoresUseCase } from './application/obtener-datos-reporte-roedores.usecase';
 import { RegistrarVisitaMapaUseCase } from './application/registrar-visita-mapa.usecase';
@@ -28,6 +29,7 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     CrearPlanoUseCase,
     ListarPlanosUseCase,
     ListarVisitasPlanoUseCase,
+    ObtenerSedeInicialUseCase,
     ObtenerMapaVisitaUseCase,
     ObtenerDatosReporteRoedoresUseCase,
     RegistrarVisitaMapaUseCase,

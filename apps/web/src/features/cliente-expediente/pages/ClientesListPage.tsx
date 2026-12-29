@@ -7,6 +7,7 @@ import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import type { ClienteListado } from '../model/cliente-mapper';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { ETIQUETA_ESTADO } from '../model/catalogos-servicio';
 import './clientes-list-page.css';
 
@@ -16,8 +17,7 @@ function diasHasta(fecha: string | null): number | null {
 }
 
 function formatearFecha(fecha: string | null): string {
-  if (!fecha) return '—';
-  return new Date(`${fecha}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
+  return fecha ? fechaCorta(fecha) : '—';
 }
 
 interface Props {

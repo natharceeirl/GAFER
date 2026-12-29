@@ -170,10 +170,10 @@ export function EstadisticasPanel({ hoy }: Props) {
                 <span title={c.razonSocial}>
                   <strong>{c.codigoCorto}</strong> ·{' '}
                   {c.ultimoServicio
-                    ? `sin servicio desde ${fechaCorta(c.ultimoServicio, hoy)}`
+                    ? `sin servicio desde ${fechaCorta(c.ultimoServicio)}`
                     : tipoSinServicio
-                      ? `nunca tuvo servicio de este tipo (contratado el ${fechaCorta(c.desde, hoy)})`
-                      : `sin servicios desde su alta (${fechaCorta(c.desde, hoy)})`}
+                      ? `nunca tuvo servicio de este tipo (contratado el ${fechaCorta(c.desde)})`
+                      : `sin servicios desde su alta (${fechaCorta(c.desde)})`}
                 </span>
                 <span className="dash-lista__dato tabular">{numero(c.dias)} días</span>
               </li>

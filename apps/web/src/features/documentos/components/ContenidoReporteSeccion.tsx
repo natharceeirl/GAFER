@@ -79,10 +79,10 @@ function filaEstacion(e: Estacion, fechaVisita: string, conAura: boolean): React
   ];
 }
 
-function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento: (iso: string) => string) {
+function contenido(d: ContenidoReporteRoedores, id: string, momento: (iso: string) => string) {
   const v = d.visita;
   const e = d.estadisticas;
-  const fecha = (valor: string) => fechaCorta(valor, hoy);
+  const fecha = (valor: string) => fechaCorta(valor);
   const conAura = d.presentacion?.aura ?? true;
   const variosPlanos = d.planos.length > 1;
   const hora = [v?.servicio.horaInicio, v?.servicio.horaFin].filter(Boolean).map((h) => h!.slice(0, 5)).join(' a ');
@@ -189,7 +189,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
 }
 
 /** Contenido del reporte de roedores, como lo imprimirá su PDF. Es de lectura: los textos se corrigen en el informe de la visita. */
-export function ContenidoReporteSeccion({ id, hoy, momento }: { id: string; hoy: string; momento: (iso: string) => string }) {
+export function ContenidoReporteSeccion({ id, momento }: { id: string; momento: (iso: string) => string }) {
   const consulta = useContenidoReporte(id);
   return (
     <section className="documento-seccion contenido-informe" aria-labelledby="contenido-reporte-titulo">
@@ -198,7 +198,7 @@ export function ContenidoReporteSeccion({ id, hoy, momento }: { id: string; hoy:
       {consulta.isError ? (
         <ErrorLecturaDocumentos error={consulta.error} recurso="el contenido del reporte" onReintentar={() => void consulta.refetch()} />
       ) : null}
-      {consulta.data ? contenido(consulta.data, id, hoy, momento) : null}
+      {consulta.data ? contenido(consulta.data, id, momento) : null}
     </section>
   );
 }

@@ -85,11 +85,11 @@ function controlRoedores(drt: ContenidoInforme['drt'], fecha: (valor: string | n
 
 type Momento = (iso: string) => string;
 
-function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento) {
+function informe(d: ContenidoInforme, id: string, momento: Momento) {
   const s = d.servicio;
   const c = d.conformidad;
   const areaTratada = areaEnM2(s.areaTratadaM2);
-  const fecha = (valor: string | null) => valor && fechaCorta(valor, hoy);
+  const fecha = (valor: string | null) => valor && fechaCorta(valor);
   const galeria = (tipo: 'PHOTO' | 'SIGNATURE') => {
     const imagenes = d.imagenes.filter((imagen) => imagen.tipo === tipo);
     return imagenes.length ? (
@@ -163,14 +163,12 @@ const AVISO_GUARDADO = 'Correcciones guardadas. El PDF las incluirá al aprobar 
  */
 export function ContenidoInformeSeccion({
   id,
-  hoy,
   momento,
   requiereClaveSupervisor,
   editarAlAbrir = false,
   onGuardado,
 }: {
   id: string;
-  hoy: string;
   momento: Momento;
   requiereClaveSupervisor: boolean;
   /** Spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar (si el API lo permite). */
@@ -210,7 +208,7 @@ export function ContenidoInformeSeccion({
           {consulta.isError ? (
             <ErrorLecturaDocumentos error={consulta.error} recurso="el contenido del informe" onReintentar={() => void consulta.refetch()} />
           ) : null}
-          {consulta.data ? informe(consulta.data, id, hoy, momento) : null}
+          {consulta.data ? informe(consulta.data, id, momento) : null}
         </>
       )}
     </section>

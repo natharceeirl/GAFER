@@ -42,7 +42,7 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
     fetchMock.mockImplementation(async () => json(201, { ...creado, codigo: null, numeroCorrelativo: null }));
     montar('SUPERVISOR');
     fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
-    await esperarToast('Reporte de la visita del 15/10/2026 creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.');
+    await esperarToast('Reporte de la visita del 15 oct 2026 creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.');
     expect(screen.queryByRole('status')).toBeNull();
   });
 
@@ -52,7 +52,7 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
       fetchMock.mockClear();
       montar(rol);
       fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
-      await esperarToast('Reporte REPORTE-KAPPA-003-2026 (visita del 15/10/2026) creado y enviado a revisión. Su PDF se genera al aprobarlo.');
+      await esperarToast('Reporte REPORTE-KAPPA-003-2026 (visita del 15 oct 2026) creado y enviado a revisión. Su PDF se genera al aprobarlo.');
       const [url, init] = fetchMock.mock.calls[0];
       expect(new URL(String(url)).pathname).toBe('/api/documentos/reportes-roedores');
       expect(init.method).toBe('POST');
@@ -69,7 +69,7 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (visita del 15/10/2026)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (visita del 15 oct 2026)' }));
 
     await esperarToast(/creado y enviado a revisión/);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_2 });

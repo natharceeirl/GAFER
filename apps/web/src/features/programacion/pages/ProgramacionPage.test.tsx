@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProgramacionPage } from './ProgramacionPage';
 import { useSesion } from '../../../shared/api/sesion';
-import { fechaLocal } from '../../../shared/lib/fecha';
+import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { useToasts } from '../../../shared/lib/toast';
 import { servicioEjemplo } from '../../cliente-expediente/pruebas/api-expediente-simulada';
 import {
@@ -186,7 +186,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     fireEvent.change(hasta, { target: { value: `${FEBRERO}-28` } });
     const [fecha] = previstas.getAllByRole('checkbox');
     expect(previstas.getAllByRole('checkbox')).toHaveLength(1);
-    expect(previstas.getByText(/solo cabe la visita de inicio: la siguiente sería el .*marzo/)).toBeInTheDocument();
+    expect(previstas.getByText(/solo cabe la visita de inicio: la siguiente sería el .* mar /)).toBeInTheDocument();
     fireEvent.click(fecha);
     expect(previstas.getByRole('status')).toHaveTextContent('0 de 1 fechas por confirmar. Marque al menos una fecha para continuar.');
     expect(screen.getByRole('button', { name: 'Confirmar visitas' })).toBeDisabled();
@@ -219,7 +219,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     const hora = screen.getByLabelText(/^Hora/);
     fireEvent.change(hora, { target: { value: '10:00' } });
     const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
-    const repetida = await previstas.findByRole('checkbox', { name: /7 de febrero.*ya tiene una visita ese día a las 10:00/ });
+    const repetida = await previstas.findByRole('checkbox', { name: /, 7 feb .*ya tiene una visita ese día a las 10:00/ });
     expect(repetida).toBeDisabled();
     expect(repetida).not.toBeChecked();
     expect(previstas.getByRole('status')).toHaveTextContent('3 de 4 fechas por confirmar. Se omitirá 1 fecha ya programada.');
@@ -255,7 +255,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
     expect(previstas.getAllByRole('checkbox').map((c) => (c as HTMLInputElement).value))
       .toEqual(['03-31', '04-30', '05-31', '06-30'].map((dia) => `${ANIO_SIGUIENTE}-${dia}`));
-    expect(await previstas.findByRole('checkbox', { name: /30 de abril.*No disponible/ })).toBeDisabled();
+    expect(await previstas.findByRole('checkbox', { name: /, 30 abr .*No disponible/ })).toBeDisabled();
     const consulta = new URL(String(llamadasApi(fetchMock, 'GET', '/operaciones/visitas').at(-1)?.[0])).searchParams;
     expect(Object.fromEntries(consulta)).toMatchObject({ servicioId: SERVICIO_ID, desde: `${ANIO_SIGUIENTE}-03-31`, hasta: `${ANIO_SIGUIENTE}-06-30` });
   });
@@ -529,7 +529,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
-      await esperarToast(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 10:00.`);
+      await esperarToast(`Visita programada: KAPPA · PLANTA_NORTE, ${fechaCorta(MANANA)} a las 10:00.`);
       expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')[0])).toMatchObject({ servicioId: SERVICIO_ID });
     });
 
@@ -544,7 +544,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: '  Traer EPP  ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
-      await esperarToast(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 09:15.`);
+      await esperarToast(`Visita programada: KAPPA · PLANTA_NORTE, ${fechaCorta(MANANA)} a las 09:15.`);
       expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: expect.stringContaining('Visita programada') }));
       const [alta] = llamadasApi(fetchMock, 'POST', '/operaciones/visitas');
       expect(cuerpoDe(alta)).toEqual({ servicioId: SERVICIO_ID, fecha: MANANA, hora: '09:15', tecnicoTitularId: TECNICO_ID, observaciones: 'Traer EPP' });

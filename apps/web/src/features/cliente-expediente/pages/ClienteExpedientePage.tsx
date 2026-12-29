@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Pencil, Power, PowerOff } from 'lucide-react';
 import type { DocumentoCarpeta, EstadoTrabajo } from '@gafer/contracts';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { camposAdicionalesDe, contactosAdicionalesDe } from '../model/campos-adicionales';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
@@ -107,9 +108,6 @@ const PESTANAS = [
 ] as const;
 
 type Pestana = (typeof PESTANAS)[number]['id'];
-
-const fechaLarga = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
-const fechaCorta = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 
 function etiquetaMedidas(total: number | null, aTratar: number | null): string {
   if (total != null && aTratar != null) return `${aTratar} de ${total} m²`;
@@ -286,8 +284,8 @@ export function ClienteExpedientePage({
         {alerta && cliente.proximoVencimiento ? (
           <p className={`expediente-alerta${alerta.vencido ? ' expediente-alerta--vencido' : ''}`} role="alert">
             {alerta.vencido
-              ? `El certificado venció el ${fechaLarga(cliente.proximoVencimiento)}.`
-              : `El certificado vence el ${fechaLarga(cliente.proximoVencimiento)} (en ${alerta.dias} ${alerta.dias === 1 ? 'día' : 'días'}).`}
+              ? `El certificado venció el ${fechaCorta(cliente.proximoVencimiento)}.`
+              : `El certificado vence el ${fechaCorta(cliente.proximoVencimiento)} (en ${alerta.dias} ${alerta.dias === 1 ? 'día' : 'días'}).`}
           </p>
         ) : null}
 

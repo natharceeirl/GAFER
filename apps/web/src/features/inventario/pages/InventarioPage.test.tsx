@@ -102,7 +102,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     const celdaConLotes = within(await filaDe('Producto Demo A')).getAllByRole('cell')[indiceColumna];
     const [conVencimiento, sinVencimiento] = within(celdaConLotes).getAllByRole('listitem');
     expect(conVencimiento).toHaveTextContent('L-1 · 1.25 L');
-    expect(within(conVencimiento).getByText('vence 2099-02-28')).toBeInTheDocument();
+    expect(within(conVencimiento).getByText('vence 28 feb 2099')).toBeInTheDocument();
     expect(sinVencimiento).toHaveTextContent(/^L-2 · 2\.75 L$/);
 
     const celdaSinLotes = within(await filaDe('Producto Demo B')).getAllByRole('cell')[indiceColumna];
@@ -274,7 +274,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Movimientos recientes' }));
     const movimientos = within(await screen.findByRole('table', { name: 'Movimientos recientes' }));
     fireEvent.change(screen.getByPlaceholderText('Buscar movimientos…'), { target: { value: '2099-02-28' } });
-    const vencimiento = await movimientos.findByText('Vence 2099-02-28');
+    const vencimiento = await movimientos.findByText('Vence 28 feb 2099');
     expect(vencimiento.closest('td')).toHaveTextContent('L-2700');
   });
 

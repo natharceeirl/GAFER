@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import type { VisitaElegida } from './GenerarReporteRoedores';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO, EstadoVisitaEstacionSchema } from '@gafer/contracts';
 import type { TipoDispositivo } from '@gafer/contracts';
@@ -30,8 +31,6 @@ interface Props {
   onCambiarAura?: (aura: boolean) => void;
 }
 
-const fechaCorta = (f: string) =>
-  new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 
 const AURAS = [
   { clave: 'SIN_COLOR', texto: 'sin aura' },

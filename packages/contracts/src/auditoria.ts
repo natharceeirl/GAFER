@@ -100,6 +100,8 @@ export const EventoAuditoriaListadoSchema = z.object({
   accion: z.string(),
   entidad: z.string(),
   entidadId: z.string(),
+  /** Nombre legible de la entidad (cliente, insumo, código del documento…); `null` si ya no existe o no tiene nombre. */
+  entidadNombre: z.string().nullable().optional(),
   payloadAnterior: z.record(z.unknown()).nullable(),
   payloadNuevo: z.record(z.unknown()).nullable(),
   detalles: z.record(z.unknown()),

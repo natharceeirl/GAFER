@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import type { Equipo, Insumo, Personal, Proveedor } from '@gafer/contracts';
-import { BookOpen, Building2, FlaskConical, Settings, SlidersHorizontal, Tags, Truck, Users, Wrench } from 'lucide-react';
+import { BookOpen, Building2, FlaskConical, SlidersHorizontal, Tags, Truck, Users, Wrench } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import type { Rol } from '../../auth/model/roles';
 import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
 import { CamposFormularioSeccion } from './CamposFormularioSeccion';
 import { EtiquetasCatalogoSeccion } from './EtiquetasCatalogoSeccion';
 import { useEtiquetasCatalogo } from '../api/use-formulario-configurable';
-import { ConfiguracionSeccion } from './ConfiguracionSeccion';
-import { EmpresaSeccion } from './EmpresaSeccion';
+import { EmpresaFirmaSeccion } from './EmpresaFirmaSeccion';
 import { EquipoFormulario } from './EquipoFormulario';
 import { EquiposSeccion } from './EquiposSeccion';
 import { InsumoFormulario } from './InsumoFormulario';
@@ -24,8 +23,7 @@ const SECCIONES = {
   equipos: { etiqueta: 'Equipos', Icono: Wrench },
   proveedores: { etiqueta: 'Proveedores', Icono: Truck },
   personal: { etiqueta: 'Personal', Icono: Users },
-  configuracion: { etiqueta: 'Configuración', Icono: Settings },
-  empresa: { etiqueta: 'Datos de la empresa', Icono: Building2 },
+  empresa: { etiqueta: 'Empresa y firma', Icono: Building2 },
   catalogos: { etiqueta: 'Catálogos de texto', Icono: BookOpen },
   etiquetas: { etiqueta: 'Etiquetas de códigos', Icono: Tags },
   campos: { etiqueta: 'Campos del formulario', Icono: SlidersHorizontal },
@@ -35,14 +33,14 @@ type SeccionId = keyof typeof SECCIONES;
 
 /**
  * Administrador tiene acceso completo a Mantenimiento; Supervisor solo edita catálogos de texto
- * (observaciones, recomendaciones) y lee la configuración — spec §7 y tabla de roles §12.
+ * (observaciones, recomendaciones) y lee la firma y la resolución de los PDF — spec §7 y tabla de roles §12.
  * El orden es el de la navegación: cada rol abre en su primera sección.
  */
 const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
-  ADMINISTRADOR: ['insumos', 'equipos', 'proveedores', 'personal', 'configuracion', 'empresa', 'catalogos', 'etiquetas', 'campos'],
+  ADMINISTRADOR: ['insumos', 'equipos', 'proveedores', 'personal', 'empresa', 'catalogos', 'etiquetas', 'campos'],
   // §7.7 y §12: el Supervisor edita los catálogos de texto (hallazgos, acciones, observaciones, recomendaciones, giros…).
   // Las etiquetas de códigos de insumos y equipos y los campos de cada bloque (§4) son del Administrador.
-  SUPERVISOR: ['catalogos', 'configuracion'],
+  SUPERVISOR: ['catalogos', 'empresa'],
 };
 
 interface MantenimientoPageProps {
@@ -136,8 +134,7 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
           {seccion === 'equipos' && <EquiposSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'equipo' })} onEditar={(equipo) => setFormulario({ tipo: 'equipo', equipo })} />}
           {seccion === 'proveedores' && <ProveedoresSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'proveedor' })} onEditar={(proveedor) => setFormulario({ tipo: 'proveedor', proveedor })} />}
           {seccion === 'personal' && <PersonalSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'persona' })} onEditar={(persona) => setFormulario({ tipo: 'persona', persona })} />}
-          {seccion === 'configuracion' && <ConfiguracionSeccion soloLectura={rol !== 'ADMINISTRADOR'} />}
-          {seccion === 'empresa' && rol === 'ADMINISTRADOR' && <EmpresaSeccion />}
+          {seccion === 'empresa' && <EmpresaFirmaSeccion soloLectura={rol !== 'ADMINISTRADOR'} />}
           {seccion === 'etiquetas' && <EtiquetasCatalogoSeccion />}
           {seccion === 'campos' && rol === 'ADMINISTRADOR' && <CamposFormularioSeccion />}
           {seccion === 'catalogos' && <CatalogosTextoSeccion />}

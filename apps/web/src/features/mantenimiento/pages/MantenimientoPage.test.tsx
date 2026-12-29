@@ -60,7 +60,7 @@ describe('MantenimientoPage', () => {
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
       expect(nav.closest('.ticket-header-wrap')).toContainElement(screen.getByRole('heading', { name: 'Mantenimiento' }));
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Proveedores', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto', 'Etiquetas de códigos', 'Campos del formulario']);
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Proveedores', 'Personal', 'Empresa y firma', 'Catálogos de texto', 'Etiquetas de códigos', 'Campos del formulario']);
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
     });
 
@@ -109,12 +109,14 @@ describe('MantenimientoPage', () => {
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
       // §12: las etiquetas de códigos (presentaciones, tipos de equipo y de cebo) son del Administrador.
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Configuración']);
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Empresa y firma']);
       expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
 
-      irA('Configuración');
+      irA('Empresa y firma');
       expect(await screen.findByText(/Solo el Administrador puede modificarla/)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Guardar configuración' })).toBeNull();
+      // Solo lee la firma y la resolución: ni guarda ni ve el formulario de la empresa.
+      expect(screen.queryByRole('button', { name: /^Guardar/ })).toBeNull();
+      expect(screen.queryByLabelText(/Razón social/)).toBeNull();
       expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContainEqual(expect.stringMatching(/insumos|equipos|personal|catalogos-personalizados/));
     });
 
@@ -124,16 +126,40 @@ describe('MantenimientoPage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('No tiene permiso para ver los insumos.');
       irA('Equipos');
       expect(await screen.findByText(/No tiene permiso para ver los equipos/)).toBeInTheDocument();
-      irA('Configuración');
+      irA('Empresa y firma');
       expect(await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria })).toBeInTheDocument();
     });
   });
 
-  describe('datos de la empresa', () => {
+  describe('empresa y firma', () => {
+    it('reúne los tres formularios y cada botón dice qué guarda', async () => {
+      montar('ADMINISTRADOR');
+      irA('Empresa y firma');
+      expect(await screen.findByRole('button', { name: 'Guardar datos de la empresa' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Guardar firma y resolución' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Guardar licencia sanitaria' })).toBeInTheDocument();
+      expect(screen.getAllByText('Los campos con * son obligatorios.')).toHaveLength(1);
+    });
+
+    it('guardar la firma no envía ni pierde lo escrito en los datos de la empresa', async () => {
+      montar('ADMINISTRADOR');
+      irA('Empresa y firma');
+      await screen.findByLabelText('Razón social', { normalizer: sinMarcaObligatoria });
+      escribir('Razón social', 'Sin guardar todavía');
+      escribir('Nombre completo', 'Ing. Ana Torres');
+      escribir('N° de CIP', '12345');
+      escribir('Resolución sanitaria de GAFER', '0001-2026-DESA');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar firma y resolución' }));
+
+      await esperarToast(/Firma y resolución guardadas/);
+      expect(JSON.stringify(llamadasA(fetchMock, 'PATCH', '/configuracion')[0].cuerpo)).not.toContain('Sin guardar todavía');
+      expect(screen.getByLabelText('Razón social', { normalizer: sinMarcaObligatoria })).toHaveValue('Sin guardar todavía');
+    });
+
     it('carga los datos que se imprimen en los PDF', async () => {
       const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' };
       montar('ADMINISTRADOR', crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa } }) }));
-      irA('Datos de la empresa');
+      irA('Empresa y firma');
 
       expect(await screen.findByLabelText('Razón social', { normalizer: sinMarcaObligatoria })).toHaveValue(empresa.razonSocial);
       expect(screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria })).toHaveValue(empresa.ruc);
@@ -143,7 +169,7 @@ describe('MantenimientoPage', () => {
 
     it('permite cargar la empresa desde cero y exige un RUC de 11 dígitos', async () => {
       montar('ADMINISTRADOR');
-      irA('Datos de la empresa');
+      irA('Empresa y firma');
       expect(await screen.findByLabelText('Razón social', { normalizer: sinMarcaObligatoria })).toHaveValue('');
       const ruc = screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria });
       expect(ruc).toHaveValue('');

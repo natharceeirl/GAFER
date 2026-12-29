@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { vigenciaRegistro, type Insumo } from '@gafer/contracts';
 import { FileCheck, FileText, FileWarning, Pencil, Power, PowerOff } from 'lucide-react';
-import { fechaLocal } from '../../../shared/lib/fecha';
+import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -35,7 +35,7 @@ function AvisoVigencia({ insumo, hoy }: { insumo: Insumo; hoy: string }) {
   if (estado === 'SIN_FECHA') return null;
   const v = VIGENCIA[estado];
   return (
-    <span className={`mant-vigencia mant-estado mant-estado--${v.clase}`} title={`${v.titulo} ${insumo.fechaVencimientoRegistro}`}>
+    <span className={`mant-vigencia mant-estado mant-estado--${v.clase}`} title={`${v.titulo} ${fechaCorta(insumo.fechaVencimientoRegistro ?? '')}`}>
       {v.texto}
     </span>
   );
@@ -128,7 +128,7 @@ export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fec
             render: (i) => (
               <span className="mant-digesa">
                 <span className="mant-tabla__mono">{i.registroDigesa}</span>
-                {i.fechaVencimientoRegistro ? <small className="mant-tabla__detalle">Vence el {i.fechaVencimientoRegistro}</small> : null}
+                {i.fechaVencimientoRegistro ? <small className="mant-tabla__detalle">Vence el {fechaCorta(i.fechaVencimientoRegistro)}</small> : null}
                 <AvisoVigencia insumo={i} hoy={hoy} />
                 {!i.resolucionKey ? (
                   <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.">

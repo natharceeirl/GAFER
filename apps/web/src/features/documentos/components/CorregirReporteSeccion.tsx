@@ -26,7 +26,7 @@ interface Props {
 export function CorregirReporteSeccion({ correccion, observado, hoy, regenerando, onCorregirInforme, onAbrirInforme, onRegenerar }: Props) {
   const [confirmando, setConfirmando] = useState(false);
   const fecha = fechaCorta(correccion.fechaVisita, hoy);
-  // "visita de hoy", "visita del 15/10/2026".
+  // "visita de hoy", "visita del 15 oct 2026".
   const deLaFecha = fecha === 'Hoy' || fecha === 'Ayer' ? `de ${fecha.toLowerCase()}` : `del ${fecha}`;
   const informe = correccion.informeVisita;
 

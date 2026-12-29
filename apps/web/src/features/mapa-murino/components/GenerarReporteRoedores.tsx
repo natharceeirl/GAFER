@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { ErrorApi } from '../../../shared/api/errores';
 import { useCrearReporteRoedores } from '../../documentos/api/use-documentos';
@@ -20,7 +21,6 @@ interface Props {
   incluirAura?: boolean;
 }
 
-const fechaCorta = (f: string) => f.split('-').reverse().join('/');
 
 
 /**

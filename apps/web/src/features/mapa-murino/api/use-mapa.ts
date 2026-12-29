@@ -7,6 +7,7 @@ import {
   listarPlanos,
   listarVisitasPlano,
   obtenerMapaVisita,
+  obtenerSedeInicial,
   registrarVisitaMapa,
   subirImagenPlano,
   ubicarEstacionEnImagen,
@@ -14,6 +15,7 @@ import {
 
 export const mapaKeys = {
   todos: ['mapa-murino'] as const,
+  sedeInicial: ['mapa-murino', 'sede-inicial'] as const,
   planos: (proyectoId: string) => ['mapa-murino', 'planos', proyectoId] as const,
   visitas: (planoId: string) => ['mapa-murino', 'visitas', planoId] as const,
   mapa: (planoId: string, visitaId: string) => ['mapa-murino', 'mapa', planoId, visitaId] as const,
@@ -26,6 +28,11 @@ export function usePlanos(proyectoId: string | null) {
     queryFn: () => listarPlanos(proyectoId as string),
     enabled: proyectoId !== null,
   });
+}
+
+/** Sede con que se abre el mapa si nadie eligió una. No se vuelve a leer con la pantalla abierta: el mapa no debe cambiar solo de sede. */
+export function useSedeInicial(habilitado: boolean) {
+  return useQuery({ queryKey: mapaKeys.sedeInicial, queryFn: obtenerSedeInicial, enabled: habilitado, staleTime: Infinity, retry: false });
 }
 
 export function useCrearPlano() {

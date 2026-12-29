@@ -187,3 +187,9 @@ export const VisitaDelPlanoSchema = z.object({
   estaciones: z.number().int().nonnegative(),
 });
 export type VisitaDelPlano = z.infer<typeof VisitaDelPlanoSchema>;
+
+/** GET /mapa-murino/sede-inicial — primera sede (en el orden de las listas) con un plano que tiene estaciones; `null` si no hay. */
+export const SedeInicialMapaSchema = z.object({
+  sede: z.object({ clienteId: z.string().uuid(), proyectoId: z.string().uuid() }).nullable(),
+});
+export type SedeInicialMapa = z.infer<typeof SedeInicialMapaSchema>;

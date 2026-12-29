@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import type { EventoAuditoriaListado } from '@gafer/contracts';
-import { Eye } from 'lucide-react';
+import { ChevronDown, Eye } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -9,21 +9,35 @@ import { guardarArchivo as guardarArchivoNavegador } from '../../documentos/mode
 import { POR_PAGINA, type FiltrosAuditoria } from '../api/auditoria-api';
 import { useExportarAuditoria, useRegistroAuditoria } from '../api/use-auditoria';
 import { DetalleEventoDrawer } from '../components/DetalleEventoDrawer';
-import { fechaHoraLima, NOMBRE_MODULO, NOMBRE_ROL_AUDITORIA, nombreDe } from '../model/etiquetas';
+import {
+  describirAccion,
+  identidadEntidad,
+  legible,
+  NOMBRE_ACCION,
+  NOMBRE_ENTIDAD,
+  NOMBRE_MODULO,
+  NOMBRE_ROL_AUDITORIA,
+  nombreAccion,
+  nombreDe,
+  nombreEntidad,
+} from '../model/etiquetas';
 import './auditoria-page.css';
 import { RangoFechas } from '../../../shared/ui/molecules/CampoFecha';
+import { fechaHoraCorta } from '../../../shared/lib/fecha';
 import { toast } from '../../../shared/lib/toast';
 
-const CAMPOS_TEXTO: Array<{ id: keyof FiltrosAuditoria; etiqueta: string; placeholder: string }> = [
-  { id: 'actorUsuario', etiqueta: 'Usuario', placeholder: 'p. ej. SUP.UNO' },
-  { id: 'accion', etiqueta: 'Acción', placeholder: 'p. ej. TRANSICION' },
-  { id: 'entidad', etiqueta: 'Entidad', placeholder: 'p. ej. documento' },
-  { id: 'entidadId', etiqueta: 'ID de la entidad', placeholder: 'UUID o código' },
-];
+/** Filtros que se usan menos: quedan detrás de «Más filtros», con la cuenta de los que tienen valor. */
+const FILTROS_EXTRA = ['actorRol', 'actorUsuario', 'accion', 'entidad', 'entidadId'] as const satisfies ReadonlyArray<keyof FiltrosAuditoria>;
+
+/** Opciones por nombre, más los códigos sin nombre que haya en la página (eventos de versiones anteriores). */
+function opcionesDe(nombres: Record<string, string>, enPagina: string[], nombrar: (codigo: string) => string): Array<[string, string]> {
+  const codigos = new Set([...Object.keys(nombres), ...enPagina]);
+  return [...codigos].map((c): [string, string] => [c, nombrar(c)]).sort((a, b) => a[1].localeCompare(b[1], 'es'));
+}
 
 const rolEvento = (e: EventoAuditoriaListado) => nombreDe(NOMBRE_ROL_AUDITORIA, e.actorRol);
 const moduloEvento = (e: EventoAuditoriaListado) => nombreDe(NOMBRE_MODULO, e.modulo);
-const entidadEvento = (e: EventoAuditoriaListado) => `${e.entidad} · ${e.entidadId}`;
+const entidadEvento = (e: EventoAuditoriaListado) => [nombreEntidad(e.entidad), identidadEntidad(e)].filter(Boolean).join(' · ');
 
 const dos = (n: number) => String(n).padStart(2, '0');
 
@@ -42,6 +56,32 @@ function limpiar(filtros: FiltrosAuditoria): FiltrosAuditoria {
   return limpios;
 }
 
+interface SeleccionProps {
+  etiqueta: string;
+  valor: string | undefined;
+  todos: string;
+  opciones: Array<[string, string]>;
+  onCambiar: (valor: string) => void;
+}
+
+function Seleccion({ etiqueta, valor = '', todos, opciones, onCambiar }: SeleccionProps) {
+  return (
+    <label>
+      <span>{etiqueta}</span>
+      <select value={valor} onChange={(e) => onCambiar(e.target.value)}>
+        <option value="">{todos}</option>
+        {/* Lo elegido no desaparece de la lista aunque la página nueva ya no lo traiga. */}
+        {valor && !opciones.some(([codigo]) => codigo === valor) ? <option value={valor}>{legible(valor)}</option> : null}
+        {opciones.map(([codigo, nombre]) => (
+          <option key={codigo} value={codigo}>
+            {nombre}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 interface Props {
   /** Entrega el CSV al navegador; se puede reemplazar en las pruebas. */
   guardarArchivo?: (archivo: Blob, nombre: string) => void;
@@ -55,6 +95,8 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
   const [borrador, setBorrador] = useState<FiltrosAuditoria>({});
   const [filtros, setFiltros] = useState<FiltrosAuditoria>({});
   const [offset, setOffset] = useState(0);
+  const [masFiltros, setMasFiltros] = useState(false);
+  const idExtra = useId();
   const [abierto, setAbierto] = useState<EventoAuditoriaListado | null>(null);
 
   const consulta = useRegistroAuditoria(filtros, offset);
@@ -85,12 +127,14 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
     });
   }
 
+  const extraActivos = FILTROS_EXTRA.filter((campo) => borrador[campo]?.trim()).length;
   const pagina = consulta.data;
   const total = pagina?.total ?? 0;
+  const eventos = pagina?.items ?? [];
   const columnas: ColumnaTabla<EventoAuditoriaListado>[] = [
     {
       id: 'fecha', etiqueta: 'Fecha (Lima)', valorOrden: (e) => Date.parse(e.createdAt),
-      render: (e) => <time className="aud-tabla__mono" dateTime={e.createdAt}>{fechaHoraLima(e.createdAt)}</time>,
+      render: (e) => <time className="aud-tabla__fecha tabular" dateTime={e.createdAt}>{fechaHoraCorta(e.createdAt)}</time>,
     },
     {
       id: 'usuario', etiqueta: 'Usuario', valorOrden: (e) => e.actorUsuario,
@@ -99,24 +143,32 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
     { id: 'rol', etiqueta: 'Rol', render: rolEvento, valorOrden: rolEvento },
     { id: 'modulo', etiqueta: 'Módulo', render: moduloEvento, valorOrden: moduloEvento },
     {
-      id: 'accion', etiqueta: 'Acción', valorOrden: (e) => e.accion,
+      id: 'accion', etiqueta: 'Acción', valorOrden: describirAccion,
       render: (e) => (
         <div className="dt-acciones">
           <button
             type="button"
             className="aud-tabla__accion"
-            aria-label={`Ver detalle de ${e.accion}`}
+            aria-label={`Ver detalle: ${describirAccion(e)}`}
             onClick={() => setAbierto(e)}
           >
             <Eye size={16} aria-hidden="true" />
-            {e.accion}
+            {describirAccion(e)}
           </button>
         </div>
       ),
     },
     {
       id: 'entidad', etiqueta: 'Entidad', valorOrden: entidadEvento,
-      render: (e) => <span className="aud-tabla__mono">{entidadEvento(e)}</span>,
+      render: (e) => {
+        const identidad = identidadEntidad(e);
+        return (
+          <span title={e.entidadId}>
+            {identidad ? <span className="aud-tabla__tipo">{nombreEntidad(e.entidad)} · </span> : nombreEntidad(e.entidad)}
+            {identidad}
+          </span>
+        );
+      },
     },
   ];
 
@@ -140,53 +192,38 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
             hasta={borrador.hasta ?? ''}
             onCambiar={(rango) => setBorrador((prev) => ({ ...prev, ...rango }))}
           />
-          <label>
-            <span>Rol</span>
-            <select value={borrador.actorRol ?? ''} onChange={(e) => cambiar('actorRol', e.target.value)}>
-              <option value="">Todos</option>
-              {Object.entries(NOMBRE_ROL_AUDITORIA).map(([valor, nombre]) => (
-                <option key={valor} value={valor}>
-                  {nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Módulo</span>
-            <select value={borrador.modulo ?? ''} onChange={(e) => cambiar('modulo', e.target.value)}>
-              <option value="">Todos</option>
-              {Object.entries(NOMBRE_MODULO).map(([valor, nombre]) => (
-                <option key={valor} value={valor}>
-                  {nombre}
-                </option>
-              ))}
-            </select>
-          </label>
-          {CAMPOS_TEXTO.map((campo) => (
-            <label key={campo.id}>
-              <span>{campo.etiqueta}</span>
-              <input
-                type="text"
-                value={borrador[campo.id] ?? ''}
-                placeholder={campo.placeholder}
-                onChange={(e) => cambiar(campo.id, e.target.value)}
-              />
-            </label>
-          ))}
+          <Seleccion etiqueta="Módulo" valor={borrador.modulo} todos="Todos" opciones={Object.entries(NOMBRE_MODULO)} onCambiar={(v) => cambiar('modulo', v)} />
           <label className="aud-filtros__busqueda">
             <span>Buscar texto</span>
             <input
               type="search"
               value={borrador.texto ?? ''}
-              placeholder="En usuario, acción, entidad o valores…"
+              placeholder="Usuario, lote, código u otro valor registrado…"
               onChange={(e) => cambiar('texto', e.target.value)}
             />
           </label>
           <div className="aud-filtros__acciones">
-            <Button type="submit">Buscar</Button>
-            <Button type="button" variant="secondary" onClick={limpiarFiltros}>
+            <Button type="submit" tamano="chico">Buscar</Button>
+            <Button type="button" variant="secondary" tamano="chico" aria-expanded={masFiltros} aria-controls={idExtra} onClick={() => setMasFiltros((v) => !v)}>
+              {extraActivos ? `Más filtros (${extraActivos})` : 'Más filtros'}
+              <ChevronDown size={16} aria-hidden="true" className="aud-filtros__flecha" />
+            </Button>
+            <Button type="button" variant="secondary" tamano="chico" onClick={limpiarFiltros}>
               Limpiar
             </Button>
+          </div>
+          <div id={idExtra} className="aud-filtros__extra" role="group" aria-label="Más filtros" hidden={!masFiltros}>
+            <Seleccion etiqueta="Rol" valor={borrador.actorRol} todos="Todos" opciones={Object.entries(NOMBRE_ROL_AUDITORIA)} onCambiar={(v) => cambiar('actorRol', v)} />
+            <label>
+              <span>Usuario</span>
+              <input type="text" value={borrador.actorUsuario ?? ''} placeholder="Usuario exacto" onChange={(e) => cambiar('actorUsuario', e.target.value)} />
+            </label>
+            <Seleccion etiqueta="Acción" valor={borrador.accion} todos="Todas" opciones={opcionesDe(NOMBRE_ACCION, eventos.map((e) => e.accion), nombreAccion)} onCambiar={(v) => cambiar('accion', v)} />
+            <Seleccion etiqueta="Entidad" valor={borrador.entidad} todos="Todas" opciones={opcionesDe(NOMBRE_ENTIDAD, eventos.map((e) => e.entidad.toLowerCase()), nombreEntidad)} onCambiar={(v) => cambiar('entidad', v)} />
+            <label className="aud-filtros__id">
+              <span>ID de la entidad</span>
+              <input type="text" value={borrador.entidadId ?? ''} placeholder="Está en el detalle de cada evento" onChange={(e) => cambiar('entidadId', e.target.value)} />
+            </label>
           </div>
         </form>
 
@@ -224,15 +261,11 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
             <DataTable
               ariaLabel="Eventos de auditoría"
               paginacion={false}
-              filas={pagina?.items ?? []}
+              filas={eventos}
               clave={(e) => e.id}
               columnas={columnas}
               ordenInicial={{ columnaId: 'fecha', direccion: 'desc' }}
-              busqueda={{
-                placeholder: 'Buscar en esta página…',
-                textoBusqueda: (e) => [fechaHoraLima(e.createdAt), e.actorUsuario, rolEvento(e), e.actorRol, moduloEvento(e), e.modulo, e.accion, e.entidad, e.entidadId].join(' '),
-              }}
-              mensajeVacio={total === 0 ? 'Ningún evento coincide con los filtros.' : 'Ningún evento de esta página coincide con la búsqueda.'}
+              mensajeVacio="Ningún evento coincide con los filtros."
             />
             <nav className="aud-paginacion" aria-label="Páginas del registro">
               <Button
