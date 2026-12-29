@@ -80,6 +80,11 @@ describe('insumo-mapper', () => {
     expect(general).toBeNull();
   });
 
+  it('un 409 por cambiar la unidad de un insumo con movimientos se muestra en ese campo', () => {
+    const mensaje = 'No se puede cambiar la unidad de medida: el insumo ya tiene movimientos de inventario.';
+    expect(camposDeErrorInsumo(new ErrorApi({ tipo: 'conflicto', mensaje }))).toMatchObject({ campos: { unidadMedida: mensaje }, general: null });
+  });
+
   describe('ficha técnica (datos ficticios)', () => {
     const conFicha: Insumo = {
       ...insumo,

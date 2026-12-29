@@ -119,6 +119,20 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       expect((await http.get('/inventario/stock', tecnico)).status).toBe(403);
     });
 
+    it('un insumo con movimientos no cambia de unidad (409); sin movimientos, sí', async () => {
+      const insumo = `/mantenimiento/insumos/${esc.insumoId}`;
+      expect((await http.patch(insumo, { unidadMedida: 'ML' }, admin)).status).toBe(200);
+      expect((await http.patch(insumo, { unidadMedida: 'L' }, admin)).status).toBe(200);
+      expect((await entrada(10)).status).toBe(201);
+
+      const cambio = await http.patch(insumo, { unidadMedida: 'ML' }, admin);
+      expect(cambio.status).toBe(409);
+      expect(cambio.body.message).toContain('movimientos de inventario');
+      expect((await http.get(insumo, admin)).body.unidadMedida).toBe('L');
+      // El formulario reenvía la unidad sin cambios junto con lo que sí se editó.
+      expect((await http.patch(insumo, { unidadMedida: 'L', dosisEstandar: '7 ml/L' }, admin)).status).toBe(200);
+    });
+
     it('valida la entrada (400) y un insumo inexistente responde 404', async () => {
       expect((await entrada(0)).status).toBe(400);
       const res = await http.post(

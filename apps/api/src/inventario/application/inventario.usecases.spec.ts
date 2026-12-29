@@ -71,6 +71,17 @@ describe('DescontarConsumoInspeccionUseCase (GAF-78)', () => {
     );
   });
 
+  it('fecha el consumo con el día de Lima, no con el del servidor en UTC', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-29T02:30:00Z') }); // 21:30 del 28 en Lima
+    try {
+      const repo = repoFalso();
+      await new DescontarConsumoInspeccionUseCase(repo).descontarConsumosDeInspeccion('insp-1', [{ insumoId: INSUMO, lote: 'L-1', cantidad: 1, unidad: null }], ACTOR_CIERRE, CONTEXTO);
+      expect(repo.agregarMovimientos).toHaveBeenCalledWith([expect.objectContaining({ fecha: '2026-12-28' })], CONTEXTO);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('sin diferencias no agrega movimientos', async () => {
     const repo = repoFalso({ consumoNetoDeInspeccion: jest.fn(async () => new Map([[claveConsumo(INSUMO, 'L-1'), -1]])) });
     await new DescontarConsumoInspeccionUseCase(repo).descontarConsumosDeInspeccion('insp-1', [{ insumoId: INSUMO, lote: 'L-1', cantidad: 1, unidad: null }], undefined, CONTEXTO);

@@ -171,7 +171,8 @@ export function campoDeRutaInsumo(ruta: string): keyof DatosInsumo | null {
 
 /** Reparte un error del API entre los campos del formulario del insumo y un mensaje general. */
 export function camposDeErrorInsumo(error: unknown): ErroresDeServidor<keyof DatosInsumo> {
-  return repartirError(error, campoDeRutaInsumo, (mensaje) =>
-    /digesa/i.test(mensaje) ? { registroDigesa: 'Ya existe un insumo con ese registro DIGESA.' } : null,
-  );
+  return repartirError(error, campoDeRutaInsumo, (mensaje) => {
+    if (/digesa/i.test(mensaje)) return { registroDigesa: 'Ya existe un insumo con ese registro DIGESA.' };
+    return /unidad de medida/i.test(mensaje) ? { unidadMedida: mensaje } : null;
+  });
 }
