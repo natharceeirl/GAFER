@@ -21,13 +21,22 @@ interface Props {
    * pide uno nuevo sin esperar a que el Supervisor lo pida.
    */
   actualizar?: number;
+  /** E1: cambia al guardar una corrección del contenido; si la vista previa ya estaba abierta se pide de nuevo. */
+  refrescarSiAbierta?: number;
 }
 
 /**
  * Vista previa del informe o reporte en revisión u observado. Se pide a demanda y el worker la dibuja con el mismo
  * generador del PDF final y la marca "BORRADOR".
  */
-export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = TIEMPO_MAXIMO_VISTA_PREVIA_MS + MARGEN_ESPERA_MS, actualizar = 0 }: Props) {
+export function VistaPreviaBorrador({
+  id,
+  codigo,
+  intervaloMs,
+  tiempoMaximoMs = TIEMPO_MAXIMO_VISTA_PREVIA_MS + MARGEN_ESPERA_MS,
+  actualizar = 0,
+  refrescarSiAbierta = 0,
+}: Props) {
   const solicitar = useSolicitarVistaPrevia();
   const [solicitudId, setSolicitudId] = useState<string | null>(null);
   const [agotada, setAgotada] = useState(false);
@@ -49,7 +58,14 @@ export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = 
     if (actualizar > 0) void pedirAlActualizar.current();
   }, [actualizar]);
 
+  // Tras guardar una corrección, la vista previa abierta muestra el cambio sin volver a pedirla a mano.
+  const abierta = useRef(false);
+  useEffect(() => {
+    if (refrescarSiAbierta > 0 && abierta.current) void pedirAlActualizar.current();
+  }, [refrescarSiAbierta]);
+
   async function pedir() {
+    abierta.current = true;
     setSolicitudId(null);
     setAgotada(false);
     try {

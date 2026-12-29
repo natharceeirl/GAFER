@@ -223,6 +223,20 @@ describe('Fecha de la última reposición de la estación (requisito 11)', () =>
   });
 });
 
+describe('Cebo sugerido desde la visita anterior', () => {
+  it('la formulación que se ve marcada llega al acta sin que el técnico la toque', () => {
+    const f = formulario({
+      drtLocal: { ceboVisita: { ...CEBO_VISITA_VACIO, tipoCebo: 'BLOQUE_10G', lote: 'L-1' }, ceboPropio: [], resultadosManual: [] },
+    });
+    expect(sincronizarActaConFormulario(acta({ tipoCebo: undefined }), f).tipoCebo).toBe('BLOQUE_10G');
+  });
+
+  it('sin formulación en la visita se conserva la que ya tenía el acta', () => {
+    const f = formulario({ drtLocal: { ceboVisita: CEBO_VISITA_VACIO, ceboPropio: [], resultadosManual: [] } });
+    expect(sincronizarActaConFormulario(acta({ tipoCebo: 'PELLETS' }), f).tipoCebo).toBe('PELLETS');
+  });
+});
+
 describe('El acta resultante sigue validando con el contrato', () => {
   it('acta con lotes, componente, capturas, áreas y firmadoEn es válida', () => {
     const f = formulario({

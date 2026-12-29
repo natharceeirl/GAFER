@@ -15,6 +15,7 @@ import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge, Icono, estilo
 import { claveEstacion, erroresPorCampoEstacion, esTrampa, tipoDispositivoEnPlanilla } from '../../model/estaciones-drt';
 import type { EstacionMapa } from '../../model/mapa-estaciones';
 import { CampoDecimal } from './CampoDecimal';
+import { fechaHoy } from '../../../../shared/ui/tiempo';
 
 /** Operaciones sobre una estación. El padre las entrega estables (no cambian entre renders). */
 export interface AccionesEstacion {
@@ -327,6 +328,7 @@ export const EstacionCard = React.memo(function EstacionCard({
               valor={est.vencimiento}
               error={erroresCampos.vencimiento}
               mostrarHoy={false}
+              minimo={fechaHoy()}
               deshabilitado={bloqueada}
               onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
               onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}

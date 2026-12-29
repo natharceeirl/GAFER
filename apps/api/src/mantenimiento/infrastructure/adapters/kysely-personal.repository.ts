@@ -112,6 +112,7 @@ export class KyselyPersonalRepository implements PersonalRepository {
       telefono: row.telefono,
       usuario: row.usuario,
       estado: row.estado as EstadoGeneral,
+      creadoEn: row.created_at ? new Date(row.created_at) : null,
     });
   }
 }

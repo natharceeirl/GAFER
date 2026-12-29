@@ -8,15 +8,35 @@ import {
   MontoSchema,
   PaginacionQuerySchema,
   RucSchema,
+  esRucValido,
   TelefonoSchema,
   tieneComoMuchoDosDecimales,
 } from './comun';
 
 describe('RucSchema', () => {
-  it('acepta 11 dígitos', () => expect(RucSchema.safeParse('20508565434').success).toBe(true));
-  it.each(['2050856543', '205085654345', '2050856543A', ' 20508565434', ''])('rechaza %j', (v) =>
+  it.each(['20991070011', '20601234565', '10456789124', '20100070970'])('acepta el RUC válido %j', (v) =>
+    expect(RucSchema.safeParse(v).success).toBe(true),
+  );
+  it.each(['2050856543', '205085654345', '2050856543A', ' 20991070011', ''])('rechaza el formato %j', (v) =>
     expect(RucSchema.safeParse(v).success).toBe(false),
   );
+  it('rechaza un dígito verificador incorrecto con un mensaje claro', () => {
+    const resultado = RucSchema.safeParse('20601234560');
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]?.message).toMatch(/dígito verificador/);
+  });
+  it('rechaza un prefijo distinto de 10 o 20', () => {
+    const resultado = RucSchema.safeParse('30601234565');
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]?.message).toMatch(/empieza con 10 .* o 20/);
+  });
+});
+
+describe('esRucValido', () => {
+  it('calcula el dígito verificador con módulo 11', () => {
+    expect(esRucValido('20991070011')).toBe(true);
+    expect(esRucValido('20991070012')).toBe(false);
+  });
 });
 
 describe('DniSchema', () => {

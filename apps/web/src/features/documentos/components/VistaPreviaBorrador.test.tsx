@@ -52,6 +52,25 @@ describe('VistaPreviaBorrador', () => {
     await waitFor(() => expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(2));
   });
 
+  it('E1: tras guardar una corrección se actualiza sola si la vista previa estaba abierta', async () => {
+    simularApiDocumentos(fetchMock, { vistaPrevia: { estados: ['LISTA'] } });
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const vista = (refrescar: number) => (
+      <QueryClientProvider client={cliente}>
+        <VistaPreviaBorrador id={ID_DOC} codigo={CODIGO} intervaloMs={10} refrescarSiAbierta={refrescar} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(vista(0));
+    rerender(vista(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver vista previa (borrador)' }));
+    await screen.findByTitle(`Vista previa (borrador) de ${CODIGO}`);
+    rerender(vista(2));
+    await waitFor(() => expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(2));
+  });
+
   it('si el worker falla lo dice, deja de consultar y permite intentarlo de nuevo', async () => {
     simularApiDocumentos(fetchMock, { vistaPrevia: { estados: ['ERROR'] } });
     montar();

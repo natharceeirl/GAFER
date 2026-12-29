@@ -10,6 +10,7 @@ import { validarServicio, type DatosServicio, type Errores } from '../model/vali
 import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import { etiquetaEstadoOperativo, etiquetaTipoEquipo } from '../../mantenimiento/model/catalogos-etiquetas';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 type GuardarServicio = (datos: DatosServicio) => void;
 
@@ -41,6 +42,9 @@ type Props = {
 
 const SIN_ERRORES: Errores<keyof DatosServicio> = {};
 const DIA_MS = 24 * 60 * 60 * 1000;
+
+/** B2: de dónde sale la dosis referencial y para qué la usa el técnico. */
+const AYUDA_DOSIS = 'Se toma del catálogo del insumo; ajústela si este servicio usa otra. El técnico la ve como referencia.';
 
 const INICIAL: DatosServicio = {
   tipo: '',
@@ -314,11 +318,16 @@ export function NuevoServicioPage({
                   </label>
                   {insumo ? <span className="ff-check__detalle">{detalleInsumo(insumo)}</span> : null}
                   <div className="ff-check__dosis">
-                    <Campo id={`ser-dosis-${id}`} label="Dosis referencial para este servicio" obligatorio>
+                    <Campo
+                      id={`ser-dosis-${id}`}
+                      label="Dosis referencial para este servicio"
+                      ayuda={AYUDA_DOSIS}
+                      obligatorio
+                    >
                       <input
                         id={`ser-dosis-${id}`}
                         aria-invalid={Boolean(visibles.dosis && !datos.dosis[id]?.trim()) || undefined}
-                        aria-describedby={visibles.dosis ? 'ser-dosis-error' : undefined}
+                        aria-describedby={visibles.dosis ? 'ser-dosis-error' : `ser-dosis-${id}-ayuda`}
                         type="text"
                         required
                         value={datos.dosis[id] ?? ''}
@@ -391,15 +400,15 @@ export function NuevoServicioPage({
         {datos.requiereCertificado ? (
           <div className="alta-servicio__vigencia ff-campo--completo">
             <Campo id="ser-vencimiento" label="Fecha de vencimiento del certificado" obligatorio error={visibles.vigenciaDias}>
-              <input
+              <CampoFecha
                 {...ariaError('ser-vencimiento', visibles.vigenciaDias)}
                 aria-describedby={visibles.vigenciaDias ? 'ser-vencimiento-error' : 'ser-vigencia-resumen'}
-                type="date"
                 required
                 min={fechaLocal(1)}
-                value={fechaVencimiento}
-                onChange={(e) => {
-                  const fechaUtc = e.target.valueAsNumber;
+                valor={fechaVencimiento}
+                atajos={['mas30', 'mas1Anio']}
+                onCambiar={(valor) => {
+                  const fechaUtc = /^\d{4}-\d{2}-\d{2}$/.test(valor) ? Date.parse(`${valor}T00:00:00Z`) : Number.NaN;
                   set('vigenciaDias', Number.isFinite(fechaUtc) ? String((fechaUtc - hoyUtc) / DIA_MS) : '');
                 }}
               />

@@ -17,6 +17,7 @@ import {
   VISITA_2,
   visitaApi,
 } from '../pruebas/api-mapa-simulada';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
@@ -24,7 +25,7 @@ const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
 const cliente = {
   id: CLIENTE_ID,
   razonSocial: 'Kappa Renovación S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
@@ -208,7 +209,7 @@ describe('MapaMurinoPage', () => {
     expect(within(barra).getByRole('button', { name: '+ Plano' })).toBeInTheDocument();
     fireEvent.click(await within(barra).findByRole('button', { name: 'Generar reporte de roedores (visita del 01/10/2026)' }));
 
-    await screen.findByText(/Reporte REPORTE-DEMO-001-2026/);
+    await esperarToast(/Reporte REPORTE-DEMO-001-2026/);
     const [, init] = llamadasApi(fetchMock, 'POST', '/documentos/reportes-roedores')[0];
     expect(JSON.parse(String(init.body))).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_1 });
   });
@@ -609,7 +610,7 @@ describe('MapaMurinoPage', () => {
       expect(screen.queryByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeNull();
     });
 
-    it('el interruptor de la barra quita y restaura los gradientes del mapa de calor', async () => {
+    it('el interruptor de la barra quita y restaura el mapa de calor', async () => {
       simular({
         ...conImagen,
         mapas: { [VISITA_1]: mapaVisitaApi({ imagen, estaciones: [estacionApi({ colorAura: 'ROJO' })] }) },
@@ -619,17 +620,14 @@ describe('MapaMurinoPage', () => {
       const area = await screen.findByTestId('plano-imagen-area');
       const estacion = within(area).getByRole('button', { name: /^Estación 1 ·/ });
       const interruptor = screen.getByRole('checkbox', { name: 'Mostrar aura' });
-      expect(area.querySelectorAll('radialGradient')).toHaveLength(4);
-      expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
+      expect(area.querySelector('canvas[data-capa="aura"]')).toBeInTheDocument();
 
       fireEvent.click(interruptor);
-      expect(area.querySelector('radialGradient')).toBeNull();
       expect(area.querySelector('[data-capa="aura"]')).toBeNull();
       expect(estacion).toBeInTheDocument();
 
       fireEvent.click(interruptor);
-      expect(area.querySelectorAll('radialGradient')).toHaveLength(4);
-      expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
+      expect(area.querySelector('canvas[data-capa="aura"]')).toBeInTheDocument();
     });
 
     it('al elegir estaciones del mapa, el inspector cambia al instante y la imagen sigue montada', async () => {
@@ -694,7 +692,7 @@ describe('MapaMurinoPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
 
       await waitFor(() => expect(screen.getByRole('img', { name: 'Imagen de fondo de Planta baja' })).toHaveAttribute('src', primera.url));
-      expect(document.querySelector('canvas')).toBeNull();
+      expect(document.querySelector('canvas.terreno-canvas__lienzo')).toBeNull();
       expect(screen.getByRole('button', { name: /^Estación 1 ·/ })).not.toHaveAttribute('title');
       const heredada = screen.getByRole('button', { name: /^Estación 2 ·/ });
       expect(heredada).toHaveStyle({ left: '70%', top: '30%' });
@@ -730,7 +728,7 @@ describe('MapaMurinoPage', () => {
       montar('TECNICO_OPERADOR');
       expect(await screen.findByRole('button', { name: /^Estación 1 ·/ })).toHaveStyle({ left: '25%', top: '50%' });
       expect(screen.getByRole('img', { name: 'Imagen de fondo de Planta baja' })).toBeInTheDocument();
-      expect(document.querySelector('canvas')).toBeNull();
+      expect(document.querySelector('canvas.terreno-canvas__lienzo')).toBeNull();
     });
 
     it('un plano sin imagen sigue mostrando la cuadrícula', async () => {

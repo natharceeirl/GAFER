@@ -38,9 +38,30 @@ describe('InsumosSeccion', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando insumos…');
     const fila = (await screen.findByText('Cipermetrina 25% EC')).closest('tr') as HTMLElement;
-    expect(within(fila).getByText('Líquido')).toBeInTheDocument();
     expect(within(fila).getByText('Activo')).toBeInTheDocument();
     expect(within(fila).getByText('DIG-1')).toBeInTheDocument();
+    // A4: la presentación, el principio activo, la dosis y los anexos van en el detalle desplegable.
+    expect(within(fila).queryByText('Líquido')).toBeNull();
+    fireEvent.click(within(fila).getByRole('button', { name: 'Ver detalle de Cipermetrina 25% EC' }));
+    expect(screen.getByText('Líquido')).toBeInTheDocument();
+  });
+
+  it('A4: deja visibles producto, registro DIGESA con su vigencia, estado y acciones; el resto en el detalle', async () => {
+    simularApiMantenimiento(fetchMock, crearEstadoApi({ insumos: [insumoApi(1, { nombreComercial: 'Fipromax 5 SC', principioActivo: 'Fipronil', concentracion: '5 %', dosisEstandar: '10 ml/L', fechaVencimientoRegistro: '2029-06-20' })] }));
+    montar('2026-12-27');
+
+    const tabla = await screen.findByRole('table', { name: 'Insumos' });
+    expect(within(tabla).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Detalle', 'Producto', 'Registro DIGESA', 'Estado', 'Acciones']);
+    const fila = screen.getByText('Fipromax 5 SC').closest('tr') as HTMLElement;
+    expect(within(fila).getByText('Vence el 2029-06-20')).toBeInTheDocument();
+    expect(within(fila).queryByText('Fipronil')).toBeNull();
+
+    fireEvent.click(within(fila).getByRole('button', { name: 'Ver detalle de Fipromax 5 SC' }));
+    const detalle = fila.nextElementSibling as HTMLElement;
+    expect(within(detalle).getByText('Fipronil')).toBeInTheDocument();
+    expect(within(detalle).getByText('5 %')).toBeInTheDocument();
+    expect(within(detalle).getByText('10 ml/L')).toBeInTheDocument();
+    expect(within(detalle).getByRole('button', { name: 'Ver ficha técnica de Fipromax 5 SC' })).toBeInTheDocument();
   });
 
   it('marca el registro sanitario vencido o por vencer junto al N° DIGESA, con su fecha', async () => {
@@ -78,7 +99,8 @@ describe('InsumosSeccion', () => {
     montar();
 
     const con = (await screen.findByText('Producto Con Resolución')).closest('tr') as HTMLElement;
-    expect(within(con).getByRole('button', { name: 'Ver autorización DIGESA de Producto Con Resolución' })).toBeInTheDocument();
+    fireEvent.click(within(con).getByRole('button', { name: 'Ver detalle de Producto Con Resolución' }));
+    expect(within(con.nextElementSibling as HTMLElement).getByRole('button', { name: 'Ver autorización DIGESA de Producto Con Resolución' })).toBeInTheDocument();
     expect(within(con).queryByText('Sin autorización DIGESA')).toBeNull();
     const sin = screen.getByText('Producto Antiguo').closest('tr') as HTMLElement;
     expect(within(sin).getByText('Sin autorización DIGESA')).toHaveAttribute('title', 'Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.');
@@ -188,6 +210,7 @@ describe('InsumosSeccion', () => {
     });
     montar();
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de Insumo 1' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ver ficha técnica de Insumo 1' }));
     await waitFor(() => expect(abiertos).toHaveLength(1));
     fireEvent.click(screen.getByRole('button', { name: 'Ver hoja MSDS de Insumo 1' }));
@@ -208,6 +231,7 @@ describe('InsumosSeccion', () => {
     );
     montar();
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de Insumo 1' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ver ficha técnica de Insumo 1' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Archivo no encontrado');

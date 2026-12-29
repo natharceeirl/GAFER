@@ -36,6 +36,7 @@ export class CerrarInspeccionDto extends createZodDtoDocumentado(CerrarInspeccio
   equiposIds: ['e1111111-1111-4111-8111-111111111111'],
   personalIds: ['b1111111-1111-4111-8111-111111111111'],
   personalDetalle: [{ nombre: 'Técnico Demo', cargo: 'Técnico', dni: '12345678', rol: 'OPERADOR_TECNICO' }],
+  sinAplicacion: false,
 }) {}
 
 export class CrearInspeccionDto extends createZodDtoDocumentado(CrearInspeccionSchema, {

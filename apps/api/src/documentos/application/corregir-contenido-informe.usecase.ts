@@ -1,4 +1,14 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import type { CorreccionContenidoInforme, EdicionContenidoInforme } from '@gafer/contracts';
 import {
   aplicarCorrecciones,
@@ -22,6 +32,8 @@ import {
 } from '../domain/ports/correccion-contenido.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { VERIFICADOR_CLAVE_SUPERVISOR, type VerificadorClaveSupervisor } from '../domain/ports/verificador-clave-supervisor.port';
+import { LIMITE_CONFIRMACION_CLAVE, type LimiteConfirmacionClave } from '../domain/ports/limite-confirmacion-clave.port';
+import { minutosDeBloqueo } from '../../auth/domain/intentos-login';
 
 function conInspeccion(documento: DocumentoCorregible | null): DocumentoCorregible & { inspeccionId: string } {
   if (!documento) throw new NotFoundException('Documento no encontrado');
@@ -77,17 +89,11 @@ export class CorregirContenidoInformeUseCase {
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     private readonly lectura: LeerEdicionContenidoUseCase,
     @Optional() @Inject(VERIFICADOR_CLAVE_SUPERVISOR) private readonly verificador?: VerificadorClaveSupervisor,
+    @Optional() @Inject(LIMITE_CONFIRMACION_CLAVE) private readonly limite?: LimiteConfirmacionClave,
   ) {}
 
   async ejecutar(id: string, actor: ActorDocumento, solicitud: CorreccionContenidoInforme): Promise<EdicionContenidoInforme> {
-    if (actor.rol === 'SUPERVISOR' && this.verificador) {
-      if (!solicitud.claveConfirmacion) {
-        throw new ForbiddenException('Confirme su contraseña de Supervisor para guardar correcciones.');
-      }
-      if (!actor.id || !(await this.verificador.verificar(actor.id, solicitud.claveConfirmacion))) {
-        throw new ForbiddenException('La contraseña de Supervisor es incorrecta.');
-      }
-    }
+    if (actor.rol === 'SUPERVISOR' && this.verificador) await this.confirmarClave(id, actor, solicitud.claveConfirmacion);
     await this.transaccion.ejecutar(async (contexto) => {
       const documento = conInspeccion(await this.repo.documento(id, contexto));
       traducir(() => exigirCorreccionPermitida(documento, actor.rol));
@@ -120,6 +126,33 @@ export class CorregirContenidoInformeUseCase {
     });
     return this.lectura.ejecutar(id);
   }
+
+  /**
+   * El Supervisor confirma su contraseña para guardar (spec §12). Como en el inicio de sesión, 5 fallos seguidos lo
+   * bloquean 15 minutos (429) y cada fallo queda en la auditoría: la confirmación no sirve para adivinar contraseñas.
+   */
+  private async confirmarClave(documentoId: string, actor: ActorDocumento, clave: string | undefined): Promise<void> {
+    if (!clave) throw new ForbiddenException('Confirme su contraseña de Supervisor para guardar correcciones.');
+    const usuarioId = actor.id;
+    if (!usuarioId) throw new ForbiddenException('La contraseña de Supervisor es incorrecta.');
+    // El intento se cuenta antes de verificar: con solicitudes simultáneas no se prueban más contraseñas que el límite.
+    const reserva = await this.limite?.reservar(usuarioId);
+    const minutos = minutosDeBloqueo(reserva?.bloqueadoHasta ?? null);
+    if (reserva && !reserva.permitida) throw errorDeBloqueo(minutos);
+    const correcta = await this.verificador!.verificar(usuarioId, clave);
+    if (reserva) await this.limite!.resolver({ ...actor, id: usuarioId }, correcta, documentoId, reserva);
+    if (correcta) return;
+    if (minutos > 0) throw errorDeBloqueo(minutos);
+    throw new ForbiddenException('La contraseña de Supervisor es incorrecta.');
+  }
+}
+
+function errorDeBloqueo(minutos: number): HttpException {
+  const unidad = minutos === 1 ? 'minuto' : 'minutos';
+  return new HttpException(
+    `Demasiadas confirmaciones de contraseña incorrectas. Vuelva a intentar en ${minutos} ${unidad}.`,
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
 }
 
 function opcionesDeTexto(textos: CatalogoCorreccion['textos']): Partial<EdicionContenidoInforme['opciones']> {

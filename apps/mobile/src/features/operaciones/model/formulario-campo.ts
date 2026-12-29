@@ -17,6 +17,8 @@ import {
   type UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
+import { claveLote, loteSugerido } from './lotes-inventario';
+import { numeroOVacio, textoConPuntoDecimal } from './numeros';
 import { erroresCamposPersonalizados } from './campos-personalizados';
 import type { DrtLocal } from './drt-visita';
 import { detalleServicioVacio, errorDetalleCierre, validarDetalleCampos, type DetalleServicio } from './detalle-servicio';
@@ -49,6 +51,16 @@ export function estadoAvancePaso({ titulo, estado, faltan }: ResumenPaso): Estad
   return estado === 'completo' ? 'completo' : 'prellenado';
 }
 
+/** Otro lote del mismo insumo usado en la visita: el inventario descuenta cada lote por separado. */
+export interface LoteAdicionalInsumo {
+  lote: string;
+  vencimiento: string;
+  cantidad: string;
+  unidad: string;
+  /** El técnico corrigió la cantidad: ya no sigue a las estaciones. */
+  cantidadManual?: boolean;
+}
+
 export interface InsumoAplicado {
   insumoId: string;
   nombreComercial?: string;
@@ -58,6 +70,7 @@ export interface InsumoAplicado {
   /** Registro sanitario DIGESA y concentración del catálogo (solo se muestran). */
   registroDigesa?: string;
   concentracion?: string;
+  /** Vacía: el inventario no tiene lotes con stock. Ausente: el inventario no se descargó. */
   lotesDisponibles?: LoteDisponibleAgenda[];
   aplicado: boolean;
   lote: string;
@@ -67,6 +80,8 @@ export interface InsumoAplicado {
   /** `true` cuando la unidad proviene del catálogo del insumo y no debe cambiarse a mano. */
   unidadFija?: boolean;
   zonas: string;
+  /** DRT: los demás lotes del cebo usados en las estaciones (la línea principal lleva uno). */
+  lotesAdicionales?: LoteAdicionalInsumo[];
 }
 
 export type FotoCampo = FotoEvidenciaDrt;
@@ -104,6 +119,11 @@ export interface FormularioCampo {
   /** Catálogo de equipos autorizados del servicio (permite mostrar equipos fuera de la semilla). */
   equiposCatalogo?: EquipoCatalogoItem[];
   insumos: InsumoAplicado[]; // Insumos autorizados con dosis y datos aplicados
+  /**
+   * D2b: la visita se cierra sin aplicar productos (monitoreo sin consumo, DSS/DSF sin producto). Cumple el bloque de
+   * insumos sin inventar cantidades. Ausente en borradores anteriores.
+   */
+  sinAplicacion?: boolean;
   metodos: string[]; // Métodos de aplicación seleccionados
   /** Detalle propio de DSS, DSF, LRA y LTG. Ausente en otros servicios y en borradores anteriores. */
   detalleServicio?: DetalleServicio;
@@ -374,6 +394,8 @@ export interface ConfigServicioBorrador {
   dosisReferencial?: Record<string, string>;
   equiposAutorizados?: Array<string | EquipoCatalogoItem>;
   ultimaVisita?: UltimaVisitaServicio | null;
+  /** Superficie a tratar del contrato (§7.3), en m²: precarga «Área tratada (m²)» del acta DRT. */
+  areaTratarM2?: number | null;
 }
 
 export interface CrearFormularioCampoArgs {
@@ -453,9 +475,20 @@ export function clasificarTipoServicio(
 }
 
 function numeroEntre(v: string, min: number, max: number): boolean {
-  if (vacio(v)) return false;
-  const n = Number(v);
-  return Number.isFinite(n) && n >= min && n <= max;
+  const n = numeroOVacio(v);
+  return n !== undefined && n >= min && n <= max;
+}
+
+function cantidadPositiva(v: string): boolean {
+  return (numeroOVacio(v) ?? 0) > 0;
+}
+
+/** Qué le falta a un lote adicional para descontarlo; undefined si está completo. */
+function faltaEnLoteAdicional(l: LoteAdicionalInsumo): string | undefined {
+  if (vacio(l.lote)) return 'Falta el número de lote: complételo en la estación.';
+  if (!cantidadPositiva(l.cantidad)) return 'Ingrese una cantidad mayor a 0.';
+  if (!esFechaIsoValida(l.vencimiento)) return 'Falta el vencimiento del lote: complételo en la estación.';
+  return undefined;
 }
 
 function hoyFechaIso(): string {
@@ -564,8 +597,10 @@ export function crearFormularioCampo({
   const insumosConfig = servicio.insumosAutorizados || [];
   const insumosAplicados: InsumoAplicado[] = [];
 
-  // Solo se listan los insumos que el servicio tiene autorizados. Nada se precarga como aplicado ni con una
-  // dosis real copiada de la referencia: el técnico declara qué aplicó, cuánto y de qué lote.
+  // Solo se listan los insumos que el servicio tiene autorizados. La dosis real no se copia de la referencia ni se
+  // inventa la cantidad: el técnico declara cuánto aplicó. El lote se propone del inventario (lote único vigente) o, sin
+  // inventario descargado, el de la última visita (D2a-2).
+  const lotesPrevios = new Map((servicio.ultimaVisita?.insumos ?? []).map((i) => [i.insumoId, i]));
   for (const item of insumosConfig) {
     const insumoId = typeof item === 'string' ? item : item.insumoId;
     const catalogoItem = INSUMOS_CATALOGO_SEMILLA.find((i) => i.id === insumoId);
@@ -587,6 +622,8 @@ export function crearFormularioCampo({
     const concentracion = typeof item === 'object' ? item.concentracion?.trim() : undefined;
     const lotesDisponibles = typeof item === 'object' ? item.lotesDisponibles : undefined;
     const unidadConfigurada = typeof item === 'object' ? item.unidadMedida : undefined;
+    // En DRT el lote del raticida sale del cebo de la visita y se propaga al insumo: aquí no se adelanta.
+    const lote = tipoServicio === 'DRT' ? undefined : loteSugerido(lotesDisponibles, lotesPrevios.get(insumoId), fechaEfectiva);
     insumosAplicados.push({
       insumoId,
       nombreComercial,
@@ -594,11 +631,12 @@ export function crearFormularioCampo({
       dosisReferencial: dosisRef,
       ...(registroDigesa ? { registroDigesa } : {}),
       ...(concentracion ? { concentracion } : {}),
-      ...(lotesDisponibles?.length ? { lotesDisponibles } : {}),
+      // Una lista vacía (sin stock) se conserva: no es lo mismo que no haber descargado el inventario.
+      ...(lotesDisponibles ? { lotesDisponibles } : {}),
       dosisReal: '',
       aplicado: false,
-      lote: '',
-      vencimiento: '',
+      lote: lote?.lote ?? '',
+      vencimiento: lote?.vencimiento ?? '',
       cantidad: '',
       unidad: (catalogoItem?.unidadMedida || unidadConfigurada)?.toLowerCase() || '',
       unidadFija: Boolean(catalogoItem?.unidadMedida || unidadConfigurada),
@@ -645,6 +683,13 @@ export function crearFormularioCampo({
   }
 
   const detalleInicial = hidratarDetalleDesdeUltimaVisita(tipoServicio, ultimaVisita?.detalleServicio);
+  const diagnostico = ultimaVisita?.diagnostico;
+  const contacto = ultimaVisita?.contacto;
+
+  // D2a-8: con un solo insumo autorizado viene marcado «Aplicado» (en DRT lo decide el cebo de la visita).
+  const insumosIniciales = tipoServicio !== 'DRT' && insumosAplicados.length === 1
+    ? completarZonasInsumos(insumosAplicados.map((i) => ({ ...i, aplicado: true })), areas)
+    : insumosAplicados;
 
   return {
     id: `${cliente.id || 'cli'}__${sede.id || 'sede'}__${servicio.id}__${fechaEfectiva}`,
@@ -671,29 +716,58 @@ export function crearFormularioCampo({
     })),
     equipos: equiposSugeridos.length ? equiposSugeridos : equiposIds,
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
-    insumos: insumosAplicados,
+    insumos: insumosIniciales,
     metodos: metodosPrevios.length ? metodosPrevios : [metodoPorDefectoParaServicio(tipoServicio)],
     ...(detalleInicial ? { detalleServicio: detalleInicial } : {}),
     temperatura: '',
     humedad: '',
     viento: '',
-    estadoGeneral: '',
+    // §8.2: diagnóstico, acciones, observaciones y recomendaciones casi no cambian entre visitas; todo es editable.
+    // El nivel de infestación sí cambia: no se copia.
+    estadoGeneral: diagnostico?.estadoGeneral ?? '',
     nivelInfestacion: '',
-    hallazgos: [],
-    hallazgosDetalle: '',
-    acciones: [],
-    observaciones: [],
-    observacionesLibre: '',
-    recomendaciones: [],
+    ...(diagnostico?.tipoInfestacion ? { tipoInfestacion: diagnostico.tipoInfestacion } : {}),
+    hallazgos: [...(diagnostico?.hallazgos ?? [])],
+    hallazgosDetalle: diagnostico?.hallazgosDetalle ?? '',
+    acciones: [...(diagnostico?.acciones ?? [])],
+    observaciones: [...(diagnostico?.observaciones ?? [])],
+    observacionesLibre: diagnostico?.observacionesLibre ?? '',
+    recomendaciones: [...(diagnostico?.recomendaciones ?? [])],
     observacionesCliente: '',
     fotos: [],
     firma: null,
-    firmanteNombre: '',
-    firmanteCargo: '',
+    // El contacto del cliente se propone; la firma siempre se vuelve a pedir.
+    firmanteNombre: contacto?.nombre ?? '',
+    firmanteCargo: contacto?.cargo ?? '',
     responsableNoDisponible: false,
     estado: 'BORRADOR',
     guardados: [],
   };
+}
+
+/** Las zonas tratadas de cada insumo aplicado sin zonas son las áreas atendidas (D2a-8). Lo escrito no se toca. */
+export function completarZonasInsumos(insumos: InsumoAplicado[], areas: string | undefined): InsumoAplicado[] {
+  const zonas = areas?.trim();
+  if (!zonas) return insumos;
+  return insumos.map((i) => (i.aplicado && vacio(i.zonas) ? { ...i, zonas } : i));
+}
+
+/** D2b: «Sin aplicación en esta visita». Al marcarla se desmarcan los insumos (sus datos quedan por si se corrige). */
+export function marcarSinAplicacion<F extends Pick<FormularioCampo, 'insumos' | 'sinAplicacion'>>(f: F, sinAplicacion: boolean): F {
+  return {
+    ...f,
+    sinAplicacion,
+    insumos: sinAplicacion ? f.insumos.map((i) => (i.aplicado ? { ...i, aplicado: false } : i)) : f.insumos,
+  };
+}
+
+/** Cambia las áreas atendidas: las zonas de insumos que repetían las áreas anteriores (o vacías) las siguen. */
+export function cambiarAreasAtendidas<F extends Pick<FormularioCampo, 'areas' | 'insumos'>>(f: F, areas: string): F {
+  const anteriores = f.areas?.trim() ?? '';
+  const insumos = f.insumos.map((i) =>
+    i.aplicado && anteriores && i.zonas.trim() === anteriores ? { ...i, zonas: '' } : i,
+  );
+  return { ...f, areas, insumos: completarZonasInsumos(insumos, areas) };
 }
 
 /** Aviso en el bloque de equipos cuando el servicio no tiene ninguno autorizado en el servidor. */
@@ -736,6 +810,12 @@ export function requiereNivelInfestacion(tipo: TipoServicio): boolean {
   return tipo === 'DRT' || tipo === 'DSS';
 }
 
+/** Same rule and wording as the DRT record, which validates its own hours (ActaServicioDrtSchema). */
+export function errorHorario(f: Pick<FormularioCampo, 'tipoServicio' | 'horaInicio' | 'horaFin'>): string | null {
+  if (f.tipoServicio === 'DRT' || !f.horaInicio?.trim() || !f.horaFin?.trim()) return null;
+  return f.horaFin <= f.horaInicio ? 'La hora de término debe ser posterior a la de inicio' : null;
+}
+
 /**
  * Valida los bloques obligatorios requeridos para cerrar una inspección (§4, §8.2).
  * El borrador parcial puede guardarse sin validar; el cierre es estricto.
@@ -750,6 +830,8 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     const problema = problemaDePersonal(integrantesDe(f));
     if (problema) errores.personal = problema;
   }
+  const horario = errorHorario(f);
+  if (horario) errores.personal ??= horario;
 
   // Bloque 2: Herramientas y equipos
   if (f.equipos.length === 0 && !sinEquiposAutorizados(f)) {
@@ -758,14 +840,16 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
 
   // Bloque 3: Insumos químicos
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
-    errores.insumos = 'Marque al menos un insumo aplicado en la inspección.';
+  if (f.sinAplicacion && aplicados.length > 0) {
+    errores.insumos = 'Marcó «Sin aplicación en esta visita» y también un insumo aplicado: deje solo una de las dos.';
+  } else if (aplicados.length === 0 && !sinInsumosAutorizados(f) && !f.sinAplicacion) {
+    errores.insumos = 'Marque al menos un insumo aplicado o «Sin aplicación en esta visita».';
   } else if (aplicados.length > 0) {
     const tieneCamposIncompletos = aplicados.some(
       (i) =>
         vacio(i.lote) ||
         vacio(i.vencimiento) ||
-        !(Number(i.cantidad) > 0) ||
+        !cantidadPositiva(i.cantidad) ||
         vacio(i.zonas),
     );
     if (tieneCamposIncompletos) {
@@ -774,6 +858,11 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     } else if (aplicados.some((i) => !esFechaIsoValida(i.vencimiento))) {
       errores.insumos =
         'La fecha de vencimiento de cada insumo aplicado debe ser una fecha válida. Elija la fecha con el selector.';
+    } else {
+      const incompletos = aplicados.flatMap((i) => (i.lotesAdicionales ?? []).filter(faltaEnLoteAdicional));
+      if (incompletos.length > 0) {
+        errores.insumos = `Complete la cantidad y el vencimiento de cada lote de cebo usado. Revise: ${incompletos.map((l) => l.lote || 'lote sin número').join(', ')}.`;
+      }
     }
   }
 
@@ -858,14 +947,18 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
       if (!esDniValido(i.dni)) campos[`personal.${idx}.dni`] = 'El DNI debe tener 8 dígitos.';
     });
   }
+  const horario = errorHorario(f);
+  if (horario) campos.horaFin = horario;
 
   if (f.equipos.length === 0 && !sinEquiposAutorizados(f)) {
     campos.equipos = 'Seleccione al menos un equipo o herramienta.';
   }
 
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
-    campos.insumos = 'Marque al menos un insumo aplicado en el servicio.';
+  if (f.sinAplicacion && aplicados.length > 0) {
+    campos.insumos = 'Deje solo «Sin aplicación en esta visita» o los insumos aplicados.';
+  } else if (aplicados.length === 0 && !sinInsumosAutorizados(f) && !f.sinAplicacion) {
+    campos.insumos = 'Marque al menos un insumo aplicado o «Sin aplicación en esta visita».';
   } else if (aplicados.length > 0) {
     for (const ins of aplicados) {
       if (vacio(ins.lote)) {
@@ -876,11 +969,15 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
       } else if (!esFechaIsoValida(ins.vencimiento)) {
         campos[`insumos.${ins.insumoId}.vencimiento`] = 'Elija una fecha válida con el selector.';
       }
-      if (!(Number(ins.cantidad) > 0)) {
+      if (!cantidadPositiva(ins.cantidad)) {
         campos[`insumos.${ins.insumoId}.cantidad`] = 'Ingrese una cantidad mayor a 0.';
       }
       if (vacio(ins.zonas)) {
         campos[`insumos.${ins.insumoId}.zonas`] = 'Indique las zonas tratadas.';
+      }
+      for (const l of ins.lotesAdicionales ?? []) {
+        const falta = faltaEnLoteAdicional(l);
+        if (falta) campos[`insumos.${ins.insumoId}.lotes.${l.lote}`] = falta;
       }
     }
   }
@@ -954,6 +1051,23 @@ export function registrarGuardado(
   };
 }
 
+/** Los números escritos con coma («2,5») se envían con punto, que es lo que leen el servidor y la web. */
+export function conNumerosNormalizados<F extends Pick<FormularioCampo, 'temperatura' | 'humedad' | 'viento' | 'insumos'>>(f: F): F {
+  return {
+    ...f,
+    temperatura: textoConPuntoDecimal(f.temperatura),
+    humedad: textoConPuntoDecimal(f.humedad),
+    viento: textoConPuntoDecimal(f.viento),
+    insumos: f.insumos.map((i) => ({
+      ...i,
+      cantidad: textoConPuntoDecimal(i.cantidad),
+      ...(i.lotesAdicionales
+        ? { lotesAdicionales: i.lotesAdicionales.map((l) => ({ ...l, cantidad: textoConPuntoDecimal(l.cantidad) })) }
+        : {}),
+    })),
+  };
+}
+
 /**
  * Cierra la inspección: valida todos los bloques obligatorios, pasa a ENVIADO_A_REVISION
  * y registra los eventos de cierre.
@@ -970,7 +1084,7 @@ export function cerrarFormulario(
   }
 
   // Los datos locales de la visita DRT no viajan en el cierre.
-  const { drtLocal: _soloLocal, ...paraEnviar } = f;
+  const { drtLocal: _soloLocal, ...paraEnviar } = conNumerosNormalizados(f);
   return {
     ...paraEnviar,
     estado: 'ENVIADO_A_REVISION',
@@ -982,25 +1096,43 @@ export function cerrarFormulario(
   };
 }
 
+type LineaConsumo = Pick<InsumoAplicado, 'lote' | 'vencimiento' | 'cantidad' | 'unidad'>;
+
+/** Lotes de un insumo aplicado, uno por línea; el mismo lote en la misma unidad se suma en una sola. */
+function lineasPorLote(insumo: InsumoAplicado): Array<Omit<LineaConsumo, 'cantidad'> & { cantidad: number }> {
+  const lineas = new Map<string, Omit<LineaConsumo, 'cantidad'> & { cantidad: number }>();
+  for (const l of [insumo, ...(insumo.lotesAdicionales ?? [])] as LineaConsumo[]) {
+    if (!cantidadPositiva(l.cantidad)) continue;
+    const cantidad = numeroOVacio(l.cantidad)!;
+    const clave = `${claveLote(l.lote)}|${l.unidad?.trim().toLowerCase() ?? ''}`;
+    const previa = lineas.get(clave);
+    if (previa) previa.cantidad = Number((previa.cantidad + cantidad).toPrecision(12));
+    else lineas.set(clave, { lote: l.lote, vencimiento: l.vencimiento, unidad: l.unidad, cantidad });
+  }
+  return [...lineas.values()];
+}
+
 /**
  * Mapea el formulario de campo al contrato estándar CerrarInspeccion de @gafer/contracts.
  */
 export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
   const consumos: ConsumoInsumo[] = f.insumos
-    .filter((i) => i.aplicado && Number(i.cantidad) > 0)
-    .map((i) => ({
+    .filter((i) => i.aplicado)
+    .flatMap((i) => lineasPorLote(i).map((l) => ({
       insumoId: i.insumoId,
       dosisAplicada: i.dosisReal || i.dosisReferencial || 'Dosis aplicada en campo',
-      lote: i.lote,
-      cantidadUtilizada: Number(i.cantidad),
+      lote: l.lote,
+      cantidadUtilizada: l.cantidad,
       // Lo registrado en campo que el informe muestra (GAF-108); un campo vacío no se envía.
-      ...(FechaSchema.safeParse(i.vencimiento).success ? { vencimiento: i.vencimiento } : {}),
-      ...(i.unidad?.trim() ? { unidad: i.unidad.trim() } : {}),
+      ...(FechaSchema.safeParse(l.vencimiento).success ? { vencimiento: l.vencimiento } : {}),
+      ...(l.unidad?.trim() ? { unidad: l.unidad.trim() } : {}),
       ...(i.zonas?.trim() ? { zonas: i.zonas.trim() } : {}),
-    }));
+    })));
 
   const personalDetalle = personalDelCierre(f);
+  const sinAplicacion = Boolean(f.sinAplicacion) && consumos.length === 0;
   return {
+    ...(sinAplicacion ? { sinAplicacion: true } : {}),
     consumos,
     equiposIds: f.equipos,
     personalIds: undefined,

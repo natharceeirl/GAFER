@@ -2,6 +2,8 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { ErrorApi } from '../../../shared/api/errores';
 import { useCrearReporteRoedores } from '../../documentos/api/use-documentos';
 import { puedeCrearPlanos } from '../model/mapa-mapper';
+import { toast } from '../../../shared/lib/toast';
+import { AYUDA_REPORTE_ROEDORES } from '../../documentos/model/documento-mapper';
 
 /** Visita que se está viendo en el mapa. */
 export interface VisitaElegida {
@@ -20,6 +22,7 @@ interface Props {
 
 const fechaCorta = (f: string) => f.split('-').reverse().join('/');
 
+
 /**
  * GAF-63: genera el Reporte de Inspección de Roedores de la sede con la visita que se ve en el mapa o, si no hay una
  * elegida, con su última visita registrada. Lo hacen
@@ -37,7 +40,17 @@ export function GenerarReporteRoedores({ proyectoId, rol, visita = null, incluir
         variant="secondary"
         disabled={generar.isPending}
         onClick={() =>
-          generar.mutate({ proyectoId, ...(visita ? { visitaId: visita.id } : {}), ...(incluirAura ? {} : { incluirAura: false }) })
+          generar.mutate(
+            { proyectoId, ...(visita ? { visitaId: visita.id } : {}), ...(incluirAura ? {} : { incluirAura: false }) },
+            {
+              onSuccess: (creado) =>
+                toast.exito(
+                  creado.codigo
+                    ? `Reporte ${creado.codigo} (visita del ${fechaCorta(creado.fechaVisita)}) creado y enviado a revisión. Su PDF se genera al aprobarlo.`
+                    : `Reporte de la visita del ${fechaCorta(creado.fechaVisita)} creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.`,
+                ),
+            },
+          )
         }
       >
         {generar.isPending
@@ -49,13 +62,7 @@ export function GenerarReporteRoedores({ proyectoId, rol, visita = null, incluir
                 .join(', ')
             }`}
       </Button>
-      {generar.isSuccess ? (
-        <p className="mapa-aviso" role="status">
-          {generar.data.codigo
-            ? `Reporte ${generar.data.codigo} (visita del ${fechaCorta(generar.data.fechaVisita)}) creado y enviado a revisión. Su PDF se genera al aprobarlo.`
-            : `Reporte de la visita del ${fechaCorta(generar.data.fechaVisita)} creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.`}
-        </p>
-      ) : null}
+      <p className="mapa-reporte__ayuda">{AYUDA_REPORTE_ROEDORES}</p>
       {generar.isError ? (
         <p className="mapa-aviso mapa-aviso--error" role="alert">
           {generar.error instanceof ErrorApi ? generar.error.message : 'No se pudo generar el reporte de roedores.'}

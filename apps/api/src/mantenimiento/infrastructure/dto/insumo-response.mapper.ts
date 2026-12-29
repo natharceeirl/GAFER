@@ -29,5 +29,6 @@ export function insumoAResponse(insumo: Insumo): InsumoResponseDto {
     titularRegistro: insumo.titularRegistro,
     presentacionesComerciales: [...insumo.presentacionesComerciales],
     estado: insumo.getEstado(),
+    createdAt: insumo.creadoEn?.toISOString() ?? null,
   };
 }

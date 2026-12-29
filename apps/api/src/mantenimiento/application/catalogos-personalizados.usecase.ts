@@ -1,5 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { ETIQUETAS_CODIFICADAS_DEFECTO, type CatalogoEtiquetasId, type OpcionEtiquetada } from '@gafer/contracts';
+import {
+  CatalogoConOpcionesPersonalizadasIdSchema,
+  CodigoCatalogoMantenimientoSchema,
+  ETIQUETAS_CODIFICADAS_DEFECTO,
+  type CatalogoEtiquetasId,
+  type OpcionEtiquetada,
+} from '@gafer/contracts';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { leerCatalogosPersonalizados, type OpcionPersonalizada } from '../domain/catalogos-personalizados';
 import { CONFIGURACION_REPOSITORY, type ConfiguracionCatalogosRepository } from '../domain/ports/configuracion.repository';
@@ -24,9 +30,13 @@ export class CatalogosPersonalizadosUseCase {
 
   async agregar(id: CatalogoEtiquetasId, datos: OpcionEtiquetada, actor: Actor): Promise<OpcionPersonalizada> {
     this.exigirAdministrador(actor);
+    if (!CatalogoConOpcionesPersonalizadasIdSchema.safeParse(id).success) {
+      throw new BadRequestException('La app usa una lista fija de tipos de cebo: solo se puede cambiar el texto de cada uno.');
+    }
     const codigo = datos.codigo.trim().toUpperCase();
-    if (!/^[A-Z0-9_]{1,60}$/.test(codigo)) {
-      throw new BadRequestException('Use hasta 60 letras sin tilde, números o guiones bajos en el código.');
+    // La misma regla con que insumos y equipos aceptan el código. Las opciones ya guardadas no se vuelven a validar.
+    if (!CodigoCatalogoMantenimientoSchema.safeParse(codigo).success) {
+      throw new BadRequestException('Use de 2 a 40 letras sin tilde, números o guiones bajos en el código.');
     }
     const nuevo = { codigo, etiqueta: datos.etiqueta.trim(), activo: true };
     const reservados = ETIQUETAS_CODIFICADAS_DEFECTO[id].opciones;

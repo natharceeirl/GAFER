@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
 import { useSesion } from '../../../shared/api/sesion';
 import { catalogoApi, crearEstadoApi, json, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
 
@@ -26,6 +27,7 @@ const tarjeta = (titulo: string) => screen.getByRole('heading', { name: titulo }
 describe('CatalogosTextoSeccion', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    limpiarToasts();
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
@@ -82,6 +84,40 @@ describe('CatalogosTextoSeccion', () => {
     expect(await within(giros).findByText('Minería')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'POST')[0]).toMatchObject({ url: expect.stringMatching(/\/catalogos-texto\/giros\/items$/), cuerpo: { item: 'Minería' } });
     expect(within(giros).getByLabelText('Nuevo texto en Giros de negocio')).toHaveValue('');
+  });
+
+  it('A3: «Agregar» está arriba de la lista; lo agregado se confirma con un toast y se ve primero y resaltado', async () => {
+    const giros = ['Agroindustria', 'Alimentos', 'Banca', 'Comercio', 'Construcción', 'Educación', 'Energía', 'Hotelería', 'Minería', 'Pesca', 'Salud', 'Transporte'];
+    montar(crearEstadoApi({ catalogos: [catalogoApi('giros', 'Giros de negocio', giros)] }));
+    await screen.findByRole('heading', { name: 'Giros de negocio' });
+    const tarjetaGiros = tarjeta('Giros de negocio');
+    const campo = within(tarjetaGiros).getByLabelText('Nuevo texto en Giros de negocio');
+    const tabla = within(tarjetaGiros).getByRole('table', { name: 'Giros de negocio' });
+    expect(campo.compareDocumentPosition(tabla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Catálogo largo: tiene buscador.
+    expect(within(tarjetaGiros).getByRole('searchbox', { name: 'Buscar en la tabla' })).toBeInTheDocument();
+
+    fireEvent.change(campo, { target: { value: 'Logística fría' } });
+    fireEvent.click(within(tarjetaGiros).getByRole('button', { name: 'Agregar' }));
+
+    await esperarToast('«Logística fría» agregado a Giros de negocio.');
+    const fila = (await within(tarjetaGiros).findByText('Logística fría')).closest('tr')!;
+    expect(fila).toHaveClass('dt__fila--nueva');
+    expect(within(tabla).getAllByRole('row')[1]).toBe(fila);
+  });
+
+  it('A3: editar y quitar también se confirman con un toast', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }));
+    await screen.findByRole('heading', { name: 'Giros de negocio' });
+    const giros = tarjeta('Giros de negocio');
+    fireEvent.click(within(giros).getByRole('button', { name: 'Editar Energía' }));
+    fireEvent.change(within(giros).getByLabelText('Texto de Energía'), { target: { value: 'Energía y minería' } });
+    fireEvent.click(within(giros).getByRole('button', { name: 'Guardar' }));
+    await esperarToast('Texto actualizado: «Energía y minería».');
+
+    fireEvent.click(await within(giros).findByRole('button', { name: 'Quitar Alimentos' }));
+    fireEvent.click(within(giros).getByRole('button', { name: 'Sí, quitar' }));
+    await esperarToast('«Alimentos» se quitó de Giros de negocio.');
   });
 
   it('agregar con Enter también funciona', async () => {

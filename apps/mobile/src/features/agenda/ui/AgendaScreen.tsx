@@ -23,6 +23,7 @@ import {
   agruparSedesPorCliente,
   extraerTiposServicioSedes,
   construirListaAgendaHoy,
+  envioCorrespondeAVisita,
   estadosVisitasAgenda,
   ItemAgenda,
   SedeActiva,
@@ -41,7 +42,8 @@ import {
 import { MobileApiClient, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
-import { SedesCacheRepository } from '../model/sedes-cache.repository';
+import { SedesCacheRepository, UltimaVisitaCacheRepository } from '../model/sedes-cache.repository';
+import { avisar } from '../../../shared/ui/AvisoBreve';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
@@ -231,6 +233,15 @@ export const AgendaScreen: React.FC = () => {
     }
   }, [vistaActiva, cargarServiciosCerrados]);
 
+  // A closing confirmed while this tab is open changes the list: a resent service must stop showing as "Observado".
+  const resultadosVistosRef = useRef(resultadosSync);
+  useEffect(() => {
+    const vistos = resultadosVistosRef.current;
+    resultadosVistosRef.current = resultadosSync;
+    const hayCierreNuevo = Object.values(resultadosSync).some((r) => r.estado === 'CERRADO' && vistos[r.servicioId] !== r);
+    if (vistaActiva === 'CERRADOS' && hayCierreNuevo) void cargarServiciosCerrados();
+  }, [resultadosSync, vistaActiva, cargarServiciosCerrados]);
+
   // Botón atrás de Android: desde otra pestaña vuelve a "Agenda"; en "Agenda" deja el comportamiento normal.
   // Con un formulario abierto o el detalle de un cerrado, esas pantallas manejan su propio "atrás".
   useEffect(() => {
@@ -316,7 +327,11 @@ export const AgendaScreen: React.FC = () => {
     if (iniciandoAtencionRef.current) return;
     iniciandoAtencionRef.current = true;
     try {
-      const iniciado = await iniciarAtencionEnSede(sede, servicio);
+      const cliente = new MobileApiClient();
+      const iniciado = await iniciarAtencionEnSede(sede, servicio, {
+        obtener: (servicioId) => cliente.obtenerUltimaVisitaServicio(servicioId, token || undefined),
+        cache: new UltimaVisitaCacheRepository(),
+      });
       if (iniciado) {
         setModoFormularioCampo(true);
       }
@@ -396,7 +411,7 @@ export const AgendaScreen: React.FC = () => {
     try {
       await useSincronizacionStore.getState().reintentarFallidas({ token, usuarioId: usuario.id }, servicioId);
     } catch {
-      Alert.alert('No se pudo reintentar el envío', 'Inténtelo de nuevo.');
+      avisar('No se pudo reintentar el envío. Inténtelo de nuevo.', { tipo: 'error' });
     }
   };
 
@@ -414,7 +429,7 @@ export const AgendaScreen: React.FC = () => {
           try {
             await useSincronizacionStore.getState().descartarRechazo(servicioId, usuarioId);
           } catch {
-            Alert.alert('No se pudo descartar el envío', 'Inténtelo de nuevo.');
+            avisar('No se pudo descartar el envío. Inténtelo de nuevo.', { tipo: 'error' });
           }
         },
       },
@@ -524,7 +539,14 @@ export const AgendaScreen: React.FC = () => {
         <Text style={styles.direccionTexto} numberOfLines={2}>{item.sedeDireccion}</Text>
         <Text style={styles.servicioTexto} numberOfLines={2}>{item.servicioTipo}</Text>
         {(() => {
-          const sync = describirSincronizacion(resultadosSync[item.servicioId]);
+          const atencion = atenciones[item.servicioId];
+          // Send results live in memory; after reopening the app the confirmed closing is read from the phone's storage.
+          const confirmado = estaCerrado && atencion?.cierre === 'CERRADO'
+            ? { servicioId: item.servicioId, estado: 'CERRADO' as const, aviso: atencion.aviso }
+            : undefined;
+          const sync = envioCorrespondeAVisita(item, items, estadosVisitas, atenciones)
+            ? describirSincronizacion(resultadosSync[item.servicioId]) ?? describirSincronizacion(confirmado)
+            : null;
           if (!sync && estaCerrado) {
             return (
               <Text testID={`estado-sync-${item.id}`} style={styles.estadoSyncTexto}>

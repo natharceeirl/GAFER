@@ -1,12 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { DatosCliente } from '../model/validaciones';
 import { actualizarCliente, cambiarEstadoCliente, crearCliente, listarClientes, obtenerCliente } from './clientes-api';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 
 export const clientesKeys = {
   todos: ['clientes'] as const,
   lista: ['clientes', 'lista'] as const,
   detalle: (id: string) => ['clientes', 'detalle', id] as const,
 };
+
+/** Los clientes y su anticipación de alertas alimentan las alertas del panel: se refrescan al guardar (E-3). */
+function invalidarConAlertas(queryClient: QueryClient, queryKey: readonly unknown[]) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey }),
+    queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+  ]);
+}
 
 /** Cartera completa de clientes del API. */
 export function useClientes() {
@@ -27,7 +36,7 @@ export function useCrearCliente() {
   return useMutation({
     mutationFn: ({ datos, anticipacionAlertaDias }: { datos: DatosCliente; anticipacionAlertaDias: number }) =>
       crearCliente(datos, anticipacionAlertaDias),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clientesKeys.lista }),
+    onSuccess: () => invalidarConAlertas(queryClient, clientesKeys.lista),
   });
 }
 
@@ -38,7 +47,7 @@ export function useActualizarCliente() {
       actualizarCliente(id, datos, anticipacionAlertaDias),
     onSuccess: (cliente) => {
       queryClient.setQueryData(clientesKeys.detalle(cliente.id), cliente);
-      return queryClient.invalidateQueries({ queryKey: clientesKeys.lista });
+      return invalidarConAlertas(queryClient, clientesKeys.lista);
     },
   });
 }
@@ -47,7 +56,7 @@ function useCambiarEstado(accion: 'activar' | 'desactivar') {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => cambiarEstadoCliente(id, accion),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clientesKeys.todos }),
+    onSuccess: () => invalidarConAlertas(queryClient, clientesKeys.todos),
   });
 }
 

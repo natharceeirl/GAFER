@@ -8,6 +8,8 @@ import { estadoConServicios, simularApiExpediente } from '../pruebas/api-expedie
 import { json, llamadasApi, tecnicos, visitaApi } from '../../programacion/pruebas/api-programacion-simulada';
 import type { VisitaProgramacion } from '@gafer/contracts';
 
+const AYUDA_VISTA = 'Muestra cómo verá el técnico esta cartera en su teléfono; sirve para revisar antes de salir a campo y no cambia datos.';
+
 const fetchMock = vi.fn();
 
 /** Expediente simulado más las visitas del día y los técnicos de `/operaciones/visitas`. */
@@ -62,8 +64,9 @@ describe('expediente: vista del técnico con las visitas de hoy del API', () => 
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
-    const vista = screen.getByRole('button', { name: 'Vista del técnico (app)' });
-    expect(vista).toHaveAttribute('title', 'Previsualizar cómo ve esta cartera el técnico en la app');
+    const vista = screen.getByRole('button', { name: 'Previsualizar la app del técnico' });
+    expect(vista).toHaveAccessibleDescription(AYUDA_VISTA);
+    expect(screen.getByText(AYUDA_VISTA)).toBeInTheDocument();
     fireEvent.click(vista);
 
     const telefono = screen.getByLabelText('Pantalla de la app del técnico');

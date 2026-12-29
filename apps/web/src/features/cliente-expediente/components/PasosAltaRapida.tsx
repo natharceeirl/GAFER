@@ -2,11 +2,28 @@ import { useId, useRef, type ReactNode } from 'react';
 import { Button } from '../../../shared/ui/atoms/Button';
 import './pasos-alta-rapida.css';
 
-const PASOS = [[1, 'Cliente'], [2, 'Sede'], [3, 'Servicio'], ['plano', 'Plano (opcional)'], [4, 'Resumen']] as const;
-const TOTAL_PASOS_PRINCIPALES = PASOS.length - 1;
+/**
+ * Pasos del alta rápida. El plano es el paso 4, opcional y solo para desratización: se anuncia desde el inicio para
+ * que no sorprenda. El resumen (valor 4 de `paso`, por compatibilidad) cierra el alta sin número.
+ */
+const PASOS = [
+  { paso: 1, numero: 1, nombre: 'Cliente' },
+  { paso: 2, numero: 2, nombre: 'Sede' },
+  { paso: 3, numero: 3, nombre: 'Servicio' },
+  { paso: 'plano', numero: 4, nombre: 'Plano (opcional, solo desratización)' },
+  { paso: 4, numero: null, nombre: 'Resumen' },
+] as const;
+const TOTAL_PASOS = 4;
+const ORDEN: Record<string, number> = { 1: 1, 2: 2, 3: 3, plano: 4, 4: 5 };
+
+function contador(paso: (typeof PASOS)[number]['paso']) {
+  if (paso === 'plano') return `Paso 4 de ${TOTAL_PASOS} (opcional, solo desratización)`;
+  if (paso === 4) return 'Resumen del alta';
+  return `Paso ${paso} de ${TOTAL_PASOS}`;
+}
 
 interface Props {
-  paso: (typeof PASOS)[number][0];
+  paso: (typeof PASOS)[number]['paso'];
   cambiosPendientes?: boolean;
   onVolverLista?: () => void;
   onVerExpediente?: () => void;
@@ -23,17 +40,20 @@ export function PasosAltaRapida({ paso, cambiosPendientes = false, onVolverLista
     <div className="alta-rapida">
       <header className="alta-rapida__encabezado">
         <nav className="alta-rapida__pasos" aria-label="Alta rápida de cliente">
-          <span className="alta-rapida__contador">
-            {paso === 'plano' ? 'Paso opcional' : `Paso ${paso} de ${TOTAL_PASOS_PRINCIPALES}`}
-          </span>
+          <span className="alta-rapida__contador">{contador(paso)}</span>
           <ol className="alta-rapida__lista" role="list">
-            {PASOS.filter(([numero]) => numero !== 'plano' || paso === 'plano').map(([numero, nombre]) => {
-              const hecho = typeof numero === 'number' && numero < (paso === 'plano' ? 4 : paso);
-              const estado = numero === paso ? 'actual' : hecho ? 'hecho' : 'pendiente';
+            {PASOS.map((p) => {
+              const hecho = p.paso !== 'plano' && ORDEN[String(p.paso)] < ORDEN[String(paso)];
+              const estado = p.paso === paso ? 'actual' : hecho ? 'hecho' : 'pendiente';
+              const opcional = p.paso === 'plano';
               return (
-                <li key={nombre} className={`alta-rapida__paso alta-rapida__paso--${estado}`} aria-current={estado === 'actual' ? 'step' : undefined}>
-                  {numero !== 'plano' ? <span aria-hidden="true">{numero}. </span> : null}
-                  {nombre}
+                <li
+                  key={p.nombre}
+                  className={`alta-rapida__paso alta-rapida__paso--${estado}${opcional ? ' alta-rapida__paso--opcional' : ''}`}
+                  aria-current={estado === 'actual' ? 'step' : undefined}
+                >
+                  {p.numero !== null ? <span aria-hidden="true">{p.numero}. </span> : null}
+                  {p.nombre}
                 </li>
               );
             })}

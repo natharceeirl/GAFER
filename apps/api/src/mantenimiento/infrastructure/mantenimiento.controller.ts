@@ -320,6 +320,7 @@ export class MantenimientoController {
         contactoNombre: c.contactoNombre,
         contactoTelefono: c.contactoTelefono,
         contactoCorreo: c.contactoCorreo,
+        createdAt: c.creadoEn?.toISOString() ?? null,
       })),
     };
   }
@@ -918,6 +919,7 @@ export class MantenimientoController {
         telefono: p.telefono,
         usuario: p.usuario,
         estado: p.getEstado(),
+        createdAt: p.creadoEn?.toISOString() ?? null,
       })),
     };
   }

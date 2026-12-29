@@ -47,6 +47,14 @@ export interface Escenario {
   insumoOriginal: { nombreComercial: string; principioActivo: string; registroDigesa: string; concentracion: string };
 }
 
+/** RUC de prueba con prefijo 20 y dígito verificador módulo 11 válidos (el API los rechaza si no cuadran). */
+export function rucDePrueba(n: number): string {
+  const base = `20${String(n).padStart(8, '0')}`;
+  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  const resto = 11 - (pesos.reduce((total, peso, i) => total + peso * Number(base[i]), 0) % 11);
+  return `${base}${resto === 10 ? 0 : resto === 11 ? 1 : resto}`;
+}
+
 /** Crea cliente, proyecto, servicio, insumo, equipo y técnico. Cada llamada usa datos distintos. */
 export async function crearEscenario(http: Api): Promise<Escenario> {
   contador += 1;
@@ -54,7 +62,7 @@ export async function crearEscenario(http: Api): Promise<Escenario> {
 
   const cliente = await http.post('/mantenimiento/clientes', {
     razonSocial: `Cliente Prueba ${n} S.A.`,
-    ruc: `20${n.padStart(9, '0')}`,
+    ruc: rucDePrueba(Number(n)),
     codigoCorto: `QA${n}`,
     direccionFiscal: 'Av. Las Palmas 123, Mollendo',
     giroNegocio: 'Generación Eléctrica',

@@ -6,7 +6,7 @@ describe('instantaneaAuditable (GAF-75)', () => {
     const cliente = new Cliente({
       id: 'c-1',
       razonSocial: 'Kappa',
-      ruc: '20508565434',
+      ruc: '20508565446',
       codigoCorto: 'KAPPA',
       direccionFiscal: 'Mollendo',
       giroNegocio: 'Energia',

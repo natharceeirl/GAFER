@@ -17,17 +17,18 @@ import { nombreCompleto } from '../model/personal-mapper';
 interface Props {
   onNuevo: () => void;
   onEditar: (persona: Personal) => void;
+  /** Registro recién guardado: va primero y resaltado. */
+  resaltarId?: string | null;
 }
 
 /** Personal técnico y de supervisión (§7.6): consulta, alta, edición y activación. Solo el Administrador accede. */
-export function PersonalSeccion({ onNuevo, onEditar }: Props) {
+export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props) {
   const personal = usePersonal();
   const activar = useActivarPersonal();
   const desactivar = useDesactivarPersonal();
   const asignarClave = useAsignarClavePersonal();
   /** Persona cuya clave se está asignando. */
   const [conClave, setConClave] = useState<{ persona: Personal; disparador: HTMLButtonElement } | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
   const [personaPorDesactivar, setPersonaPorDesactivar] = useState<Personal | null>(null);
 
   if (personal.isPending) return <EstadoCargando mensaje="Cargando personal…" />;
@@ -37,7 +38,6 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
 
   function abrirClave(persona: Personal, disparador: HTMLButtonElement) {
     asignarClave.reset();
-    setAviso(null);
     setConClave({ persona, disparador });
   }
 
@@ -45,11 +45,9 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
     try {
       await asignarClave.mutateAsync({ id: persona.id, clave });
       setConClave(null);
-      const mensaje = `Clave de ${nombreCompleto(persona)} actualizada. Ya puede iniciar sesión con ella.`;
-      setAviso(mensaje);
-      toast.exito(mensaje);
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Clave de ${nombreCompleto(persona)} actualizada. Ya puede iniciar sesión con ella.`);
+    } catch {
+      // El error queda en el diálogo de la clave, junto al campo.
     }
   }
 
@@ -79,6 +77,8 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
         </p>
       ) : null}
       <DataTable
+        resaltarId={resaltarId}
+        recientes={{ valor: (p) => p.createdAt }}
         filas={personal.data}
         clave={(p) => p.id}
         columnas={[
@@ -129,7 +129,6 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
         ariaLabel="Personal"
         mensajeVacio={personal.data.length ? 'No hay personal que coincida con la búsqueda.' : 'Todavía no hay personal registrado.'}
       />
-      {aviso ? <p className="mant-aviso" role="status">{aviso}</p> : null}
       {personaPorDesactivar && (
         <ConfirmDialog
           abierto

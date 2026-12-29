@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { NumeracionDocumento } from './numeracion-documento';
 import { ReabrirDocumentoUseCase } from './reabrir-documento.usecase';
@@ -37,7 +37,7 @@ function montar() {
     return doc.id;
   }
 
-  return { repo, numerador, evidencias, crear, transicionar, reabrir, enRevision };
+  return { repo, numerador, evidencias, inspecciones, crear, transicionar, reabrir, enRevision };
 }
 
 const ANIO = /\d{4}$/;
@@ -102,6 +102,60 @@ describe('Numeración al aprobar (spec §2: «asignada automáticamente al momen
     expect([reaprobado.numeroCorrelativo, reaprobado.codigo]).toEqual([1, original.codigo]);
     const siguiente = await transicionar.ejecutar(await enRevision('cli-1'), 'APROBADO', SUPERVISOR);
     expect(siguiente.numeroCorrelativo).toBe(2);
+  });
+
+  it('reaprobar desde la web cierra la inspección observada y registra quién la cerró', async () => {
+    const { transicionar, reabrir, enRevision, inspecciones } = montar();
+    const id = await enRevision('cli-1', 'INFORME', INSP);
+    await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+    await reabrir.ejecutar(id, ADMIN, 'El cliente reporta un error en el lote del cebo');
+    expect((await inspecciones.buscar(INSP))?.estado).toBe('OBSERVADO');
+
+    await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+
+    expect((await inspecciones.buscar(INSP))?.estado).toBe('CERRADO');
+    expect(inspecciones.cierresWeb).toEqual([{ inspeccionId: INSP, actorId: SUPERVISOR.id, documentoId: id }]);
+  });
+
+  it('un informe observado antes de su primera aprobación se aprueba desde la web: recibe número y cierra la inspección', async () => {
+    const { transicionar, enRevision, inspecciones } = montar();
+    const id = await enRevision('cli-1', 'INFORME', INSP);
+    await transicionar.ejecutar(id, 'OBSERVADO', SUPERVISOR, 'Falta la firma del cliente');
+
+    const aprobado = await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+
+    expect(aprobado.numeroCorrelativo).toBe(1);
+    expect(aprobado.codigo).toMatch(/^INFORME-KAPPA-001-\d{4}$/);
+    expect((await inspecciones.buscar(INSP))?.estado).toBe('CERRADO');
+    expect(inspecciones.cierresWeb).toEqual([{ inspeccionId: INSP, actorId: SUPERVISOR.id, documentoId: id }]);
+  });
+
+  it('OBSERVADO → ENVIADO_A_REVISION → APROBADO también cierra la inspección, y después se puede reabrir', async () => {
+    const { transicionar, reabrir, enRevision, inspecciones } = montar();
+    const id = await enRevision('cli-1', 'INFORME', INSP);
+    await transicionar.ejecutar(id, 'OBSERVADO', SUPERVISOR, 'Falta la firma del cliente');
+    await transicionar.ejecutar(id, 'ENVIADO_A_REVISION', SUPERVISOR);
+    await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+    expect((await inspecciones.buscar(INSP))?.estado).toBe('CERRADO');
+    await expect(reabrir.ejecutar(id, ADMIN, 'El cliente reporta un error en el lote del cebo')).resolves.toBeDefined();
+  });
+
+  it('solo el Administrador o el Supervisor aprueba un observado sin número, y el rechazo no consume correlativo', async () => {
+    const { transicionar, enRevision, repo } = montar();
+    const id = await enRevision('cli-1');
+    await transicionar.ejecutar(id, 'OBSERVADO', SUPERVISOR, 'Falta la firma del cliente');
+    const tecnico = { id: '33333333-3333-4333-8333-333333333333', usuario: 'TEC.UNO', rol: 'TECNICO_OPERADOR' };
+    await expect(transicionar.ejecutar(id, 'APROBADO', tecnico)).rejects.toThrow(ForbiddenException);
+    expect((await repo.buscarPorId(id))?.numeroCorrelativo).toBeNull();
+    const otro = await transicionar.ejecutar(await enRevision('cli-1'), 'APROBADO', SUPERVISOR);
+    expect(otro.numeroCorrelativo).toBe(1);
+  });
+
+  it('un reporte observado no se aprueba directamente', async () => {
+    const { transicionar, enRevision } = montar();
+    const id = await enRevision('cli-1', 'REPORTE');
+    await transicionar.ejecutar(id, 'OBSERVADO', SUPERVISOR, 'Faltan estaciones por registrar');
+    await expect(transicionar.ejecutar(id, 'APROBADO', SUPERVISOR)).rejects.toThrow('No se puede pasar de OBSERVADO a APROBADO');
   });
 
   it('una aprobación rechazada por evidencia pendiente (409) no consume número', async () => {

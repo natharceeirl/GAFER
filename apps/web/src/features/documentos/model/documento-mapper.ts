@@ -315,3 +315,7 @@ export function motivoAprobacionBloqueada(evidencias: EvidenciasVista): string |
   const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}` : partes[0];
   return `${evidencias.pendientes === 1 ? 'Falta' : 'Faltan'} ${lista} por llegar`;
 }
+
+/** E5: qué es el borrador del reporte de roedores (§6.2); se muestra en Mapa murino y en el documento. */
+export const AYUDA_REPORTE_ROEDORES =
+  'Es el Reporte de Inspección de Roedores de la §6.2. Revíselo con la vista previa; recibe número y PDF al aprobarlo.';

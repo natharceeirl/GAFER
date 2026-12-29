@@ -59,7 +59,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
     it('guarda, busca por ID, RUC y código corto con camposExtra en PostgreSQL', async () => {
       const cliente = new Cliente({
         razonSocial: 'Consorcio Energetico del Sur S.A.',
-        ruc: '20601234567',
+        ruc: '20601234581',
         codigoCorto: 'CESUR',
         direccionFiscal: 'Av. Costanera 100, Islay',
         giroNegocio: 'Energía',
@@ -75,11 +75,11 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
       const porId = await clienteRepo.buscarPorId(cliente.id);
       expect(porId).not.toBeNull();
       expect(porId?.razonSocial).toBe('Consorcio Energetico del Sur S.A.');
-      expect(porId?.ruc).toBe('20601234567');
+      expect(porId?.ruc).toBe('20601234581');
       expect(porId?.codigoCorto).toBe('CESUR');
       expect(porId?.camposExtra).toEqual({ sector: 'Privado', iso14001: true });
 
-      const porRuc = await clienteRepo.buscarPorRuc('20601234567');
+      const porRuc = await clienteRepo.buscarPorRuc('20601234581');
       expect(porRuc?.id).toBe(cliente.id);
 
       const porCodigo = await clienteRepo.buscarPorCodigoCorto('CESUR');
@@ -106,7 +106,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
     it('lista todos los clientes ordenados por razón social', async () => {
       const c1 = new Cliente({
         razonSocial: 'Beta Mining S.A.',
-        ruc: '20600000001',
+        ruc: '20600000005',
         codigoCorto: 'BETA_M',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Minería',
@@ -117,7 +117,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
       });
       const c2 = new Cliente({
         razonSocial: 'Alfa Generación S.A.',
-        ruc: '20600000002',
+        ruc: '20600000013',
         codigoCorto: 'ALFA_G',
         direccionFiscal: 'Arequipa',
         giroNegocio: 'Electricidad',
@@ -141,7 +141,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
     it('guarda y consulta proyectos por ID, clienteId y cliente+nombre', async () => {
       const cliente = new Cliente({
         razonSocial: 'Terminal Portuario Mollendo S.A.',
-        ruc: '20509876543',
+        ruc: '20509876542',
         codigoCorto: 'TPM',
         direccionFiscal: 'Puerto Mollendo',
         giroNegocio: 'Portuario',
@@ -199,7 +199,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
     it('guarda servicio con insumos, dosis y equipos y los recupera correctamente', async () => {
       const cliente = new Cliente({
         razonSocial: 'Planta Industrial Islay S.A.',
-        ruc: '20501112223',
+        ruc: '20501112225',
         codigoCorto: 'PLAIS',
         direccionFiscal: 'Carretera Matarani Km 5',
         giroNegocio: 'Industrial',

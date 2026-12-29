@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { Moneda } from '@gafer/contracts';
 export * from '../../../shared/infrastructure/dto/error-response.dto';
 import { BadRequestErrorDto } from '../../../shared/infrastructure/dto/error-response.dto';
@@ -12,7 +12,7 @@ export class ClienteResponseDto {
   @ApiProperty({ example: 'Kappa Renovacion S.A.', description: 'Razón social legal' })
   razonSocial!: string;
 
-  @ApiProperty({ example: '20508565434', description: 'RUC exacto de 11 dígitos' })
+  @ApiProperty({ example: '20508565446', description: 'RUC exacto de 11 dígitos' })
   ruc!: string;
 
   @ApiProperty({ example: 'VET-INSTAL', description: 'Código corto de 3 a 20 caracteres con letras mayúsculas, números, guiones y guiones bajos' })
@@ -32,6 +32,13 @@ export class ClienteResponseDto {
 
   @ApiProperty({ example: 'cramos@kappa.pe' })
   contactoCorreo!: string;
+
+  @ApiPropertyOptional({
+    description: 'Fecha y hora de alta (ISO 8601); null si no se conoce. Permite ordenar por «Más recientes».',
+    example: '2026-12-20T15:00:00.000Z',
+    nullable: true,
+  })
+  createdAt?: string | null;
 }
 
 export class ClienteDetalleResponseDto extends ClienteResponseDto {
@@ -258,6 +265,13 @@ export class InsumoResponseDto {
 
   @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'] })
   estado!: 'ACTIVO' | 'INACTIVO';
+
+  @ApiPropertyOptional({
+    description: 'Fecha y hora de alta (ISO 8601); null si no se conoce. Permite ordenar por «Más recientes».',
+    example: '2026-12-20T15:00:00.000Z',
+    nullable: true,
+  })
+  createdAt?: string | null;
 }
 
 export class InsumoPaginadoResponseDto {
@@ -344,6 +358,13 @@ export class PersonalResponseDto {
 
   @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'] })
   estado!: 'ACTIVO' | 'INACTIVO';
+
+  @ApiPropertyOptional({
+    description: 'Fecha y hora de alta (ISO 8601); null si no se conoce. Permite ordenar por «Más recientes».',
+    example: '2026-12-20T15:00:00.000Z',
+    nullable: true,
+  })
+  createdAt?: string | null;
 }
 
 export class PersonalPaginadoResponseDto {

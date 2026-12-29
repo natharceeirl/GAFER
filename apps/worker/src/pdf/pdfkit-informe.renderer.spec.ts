@@ -327,6 +327,35 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(seccion).toContain('Producto Demo Sin Campo RD-DEMO-0002 5% — — — — —');
   });
 
+  it('imprime una fila por cada lote del mismo producto y su ficha de seguridad una sola vez', async () => {
+    const producto = { producto: 'Raticida Demo', principioActivo: 'Raticida Demo', registroDigesa: 'RD-DEMO-0003', concentracion: '0.005%', presentacion: 'BLOQUE', antidoto: 'Vitamina K1' };
+    const datos = datosBase({
+      insumos: [
+        { ...producto, lote: 'L-A', vencimiento: '2027-06-30', cantidad: '2 bloque' },
+        { ...producto, lote: 'L-B', vencimiento: '2028-01-31', cantidad: '4 bloque' },
+      ],
+    });
+    const seccion = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), '3. Productos utilizados', '4. Equipos');
+    expect(seccion).toContain('L-A 30/06/2027 2 bloque');
+    expect(seccion).toContain('L-B 31/01/2028 4 bloque');
+    expect(seccion.match(/Vitamina K1/g)).toHaveLength(1);
+  });
+
+  it('D2b: la visita declarada «sin aplicación» lo dice, sin tabla vacía', async () => {
+    const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ insumos: [], sinAplicacion: true })))).texto), '3. Productos utilizados', '4. Equipos');
+    expect(seccion).toContain('Sin aplicación de productos en esta visita.');
+    expect(seccion).not.toContain('Sin información registrada');
+    expect(seccion).not.toContain('Reg. DIGESA');
+  });
+
+  it('sin insumos y sin declaración del técnico no afirma que no se aplicó producto: «Sin información registrada»', async () => {
+    for (const extra of [{}, { sinAplicacion: false }]) {
+      const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ insumos: [], ...extra })))).texto), '3. Productos utilizados', '4. Equipos');
+      expect(seccion).toContain('Sin información registrada');
+      expect(seccion).not.toContain('Sin aplicación de productos');
+    }
+  });
+
   it('muestra el principio activo bajo el nombre del producto cuando difiere', async () => {
     const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase()))).texto), '3. Productos utilizados', '4. Equipos');
     expect(seccion).toMatch(/Cipermetrina 25% Cipermetrina RD-1425-2024\/ ?DIGESA\/SA 25% p\/v/);

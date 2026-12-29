@@ -40,6 +40,12 @@ function conUnidad(valor: string | number | null, unidad: string): string | null
   return `${valor} ${unidad}`;
 }
 
+/** Older reports may hold words ("Leve"): only a plain number takes the unit. */
+function vientoConUnidad(valor: string | number | null): string | null {
+  if (valor === null) return null;
+  return /^\d+([.,]\d+)?$/.test(String(valor).trim()) ? conUnidad(valor, 'km/h') : String(valor);
+}
+
 function areaEnM2(valor: number | null | undefined): string | null {
   return valor != null && valor > 0 ? conUnidad(valor, 'm²') : null;
 }
@@ -186,7 +192,7 @@ function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento)
       d.detalleServicio && <DetalleServicio detalle={d.detalleServicio} />, camposPersonalizados(d, 'EQUIPOS', 'METODOS')),
     bloque('Condiciones ambientales', campos([
       ['Temperatura', conUnidad(d.condicionesAmbientales.temperatura, '°C')],
-      ['Humedad relativa', conUnidad(d.condicionesAmbientales.humedad, '%')], ['Viento', d.condicionesAmbientales.viento],
+      ['Humedad relativa', conUnidad(d.condicionesAmbientales.humedad, '%')], ['Viento', vientoConUnidad(d.condicionesAmbientales.viento)],
     ]), camposPersonalizados(d, 'CONDICIONES')),
     bloque('Acciones correctivas', lista(d.accionesCorrectivas), camposPersonalizados(d, 'ACCIONES')),
     bloque('Observaciones y recomendaciones', lista(d.observaciones, 'Observaciones'), lista(d.recomendaciones, 'Recomendaciones'),
@@ -226,6 +232,7 @@ export function ContenidoInformeSeccion({
   momento,
   requiereClaveSupervisor,
   editarAlAbrir = false,
+  onGuardado,
 }: {
   id: string;
   hoy: string;
@@ -233,23 +240,23 @@ export function ContenidoInformeSeccion({
   requiereClaveSupervisor: boolean;
   /** Spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar (si el API lo permite). */
   editarAlAbrir?: boolean;
+  /** E1: avisa que se guardó una corrección, para actualizar la vista previa abierta. */
+  onGuardado?: () => void;
 }) {
   const consulta = useContenidoInforme(id);
   const edicion = useEdicionContenido(id);
   const [editando, setEditando] = useState(editarAlAbrir);
-  const [aviso, setAviso] = useState<string | null>(null);
   const datosEdicion = edicion.data?.editable ? edicion.data : null;
   return (
     <section className="documento-seccion contenido-informe" aria-labelledby="contenido-informe-titulo">
       <div className="contenido-informe__cabecera">
         <h2 id="contenido-informe-titulo">Contenido del informe</h2>
         {datosEdicion && !editando ? (
-          <Button type="button" variant="secondary" onClick={() => { setAviso(null); setEditando(true); }}>
+          <Button type="button" variant="secondary" onClick={() => setEditando(true)}>
             Editar contenido
           </Button>
         ) : null}
       </div>
-      {aviso ? <p className="documento-aviso" role="status">{aviso}</p> : null}
       {editando && datosEdicion ? (
         <EdicionContenidoFormulario
           documentoId={id}
@@ -258,8 +265,8 @@ export function ContenidoInformeSeccion({
           onCancelar={() => setEditando(false)}
           onGuardado={() => {
             setEditando(false);
-            setAviso(AVISO_GUARDADO);
             toast.exito(AVISO_GUARDADO);
+            onGuardado?.();
           }}
         />
       ) : (

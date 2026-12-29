@@ -37,11 +37,6 @@ export function serviciosPorTipoPorMes(respuesta: ServiciosPorTipoResponse): {
   return { series, grupos };
 }
 
-/** Los `n` insumos más usados: el API ya los ordena por las inspecciones que los usaron. */
-export function insumosMasUsados(insumos: readonly ConsumoMensualInsumo[], n: number): ConsumoMensualInsumo[] {
-  return insumos.slice(0, n);
-}
-
 /** El insumo elegido; si ya no figura (cambió el filtro), el más usado. */
 export function consumoDelInsumo(insumos: readonly ConsumoMensualInsumo[], insumoId: string): ConsumoMensualInsumo | undefined {
   return insumos.find((i) => i.insumoId === insumoId) ?? insumos[0];

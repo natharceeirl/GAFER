@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 
@@ -14,7 +15,7 @@ const EQUIPO = '22222222-2222-4222-8222-222222222222';
 const cliente = {
   id: CLIENTE,
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
@@ -326,7 +327,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Teléfono', '054 223344');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
 
-      expect(await screen.findByText(/Sede PLANTA_NORTE registrada/)).toBeInTheDocument();
+      await esperarToast(/Sede PLANTA_NORTE registrada/);
       expect(cuerpoDe(llamadas('POST', '/proyectos')[0])).toEqual({
         clienteId: CLIENTE,
         nombre: 'PLANTA_NORTE',
@@ -365,7 +366,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       const aviso = await screen.findByRole('alert');
       expect(aviso).toBeVisible();
       expect(aviso).toHaveTextContent('Este cliente ya tiene una sede con ese nombre.');
-      expect(aviso).toHaveFocus();
+      await waitFor(() => expect(aviso).toHaveFocus());
       const nombre = screen.getByLabelText('Nombre de la sede o local');
       expect(nombre).toHaveAttribute('aria-invalid', 'true');
       expect(nombre).toHaveAccessibleDescription('Este cliente ya tiene una sede con ese nombre.');
@@ -396,7 +397,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       const aviso = await screen.findByRole('alert');
       expect(aviso).toBeVisible();
       expect(aviso).toHaveTextContent(mensaje);
-      expect(aviso).toHaveFocus();
+      await waitFor(() => expect(aviso).toHaveFocus());
       expect(cuerpoDe(llamadas('POST', '/proyectos')[0])).toMatchObject({ dniPersona: '45891234' });
       expect(screen.getByRole('button', { name: 'Registrar sede' })).toBeEnabled();
     });
@@ -423,7 +424,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
 
       expect(await screen.findByRole('button', { name: 'Guardando…' })).toBeDisabled();
       liberar();
-      expect(await screen.findByText(/Sede PLANTA_SUR registrada/)).toBeInTheDocument();
+      await esperarToast(/Sede PLANTA_SUR registrada/);
     });
 
     it('edita una sede sin tocar el cliente', async () => {
@@ -439,7 +440,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Distrito', 'Yanahuara');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));
 
-      expect(await screen.findByText(/Sede PLANTA_NORTE actualizada/)).toBeInTheDocument();
+      await esperarToast(/Sede PLANTA_NORTE actualizada/);
       const cuerpo = cuerpoDe(llamadas('PATCH', estado.sedes[0].id)[0]);
       expect(cuerpo).not.toHaveProperty('clienteId');
       expect(cuerpo).toMatchObject({ distrito: 'Yanahuara' });
@@ -507,7 +508,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Días', '90');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
 
-      expect(await screen.findByText(/Servicio DSF \(mensual\) registrado en PLANTA_NORTE/)).toBeInTheDocument();
+      await esperarToast(/Servicio DSF \(mensual\) registrado en PLANTA_NORTE/);
       expect(cuerpoDe(llamadas('POST', '/servicios-contratados')[0])).toEqual({
         proyectoId: estado.sedes[0].id,
         tipoServicio: 'DSF',
@@ -578,7 +579,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Frecuencia', 'MENSUAL');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar servicio' }));
 
-      expect(await screen.findByText(/Servicio DRT actualizado/)).toBeInTheDocument();
+      await esperarToast(/Servicio DRT actualizado/);
       const cuerpo = cuerpoDe(llamadas('PATCH', estado.servicios[0].id as string)[0]);
       expect(cuerpo).toMatchObject({ frecuencia: 'MENSUAL', areaTotalM2: 1200, vigenciaDias: 180 });
       expect(cuerpo).not.toHaveProperty('tipoServicio');

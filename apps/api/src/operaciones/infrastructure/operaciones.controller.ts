@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   BadRequestException,
   Get,
   Inject,
@@ -35,7 +34,8 @@ import {
   SincronizarLoteDto,
   SolicitudCorreccionDto,
 } from './dto/operaciones.dto';
-import type { ObservacionInspeccion } from '@gafer/contracts';
+import { CODIGOS_RECHAZO_OPERACION, type ObservacionInspeccion } from '@gafer/contracts';
+import { rechazoOperacion } from '../application/rechazos-operacion';
 import { Inspeccion } from '../domain/inspeccion';
 import { OBSERVACION_INSPECCION, ObservacionInspeccionPort } from '../domain/ports/observacion-inspeccion.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
@@ -128,7 +128,7 @@ export class OperacionesController {
         (t) => t.id === user.id,
       );
       if (!esParticipante) {
-        throw new ForbiddenException(mensaje);
+        throw rechazoOperacion(403, CODIGOS_RECHAZO_OPERACION.NO_PARTICIPA, mensaje);
       }
     }
   }
@@ -300,6 +300,7 @@ export class OperacionesController {
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
       personalDetalle: dto?.personalDetalle,
+      sinAplicacion: dto?.sinAplicacion,
       ...(actor ? { actor } : {}),
     });
     const snapshot = inspeccion.getSnapshot();

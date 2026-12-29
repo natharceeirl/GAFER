@@ -12,6 +12,7 @@ import { etiquetaFrecuencia, etiquetaTipoServicio } from '../../cliente-expedien
 import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia, useVisitasDelMes } from '../api/use-programacion';
 import { etiquetaDia, etiquetaMes, fechasPorFrecuencia, primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
 import { fechasYaProgramadas, registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 const VACIO: Omit<DatosVisita, 'fecha'> = {
   clienteId: '',
@@ -157,7 +158,6 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
     if (nuevas.length === 0) {
       const mensaje = duplicadas === 1 ? VISITA_DUPLICADA : 'Ya existen visitas para todos los servicios seleccionados en la fecha y hora elegidas.';
       setErrorLocal({ fecha, mensaje });
-      toast.error(mensaje);
       return;
     }
 
@@ -172,10 +172,8 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       } catch (error) {
         const { campos, general } = erroresDelServidor(error);
         const detalle = general ?? Object.values(campos).join(' ');
-        if (serviciosSeleccionados.length === 1) {
-          toast.error(detalle);
-          return;
-        }
+        // Con un solo servicio, el error queda en el formulario (junto al campo o en el resumen).
+        if (serviciosSeleccionados.length === 1) return;
         fallos.push(`${etiqueta}. ${detalle}`);
       }
     }
@@ -193,7 +191,6 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       programar.reset();
       const mensaje = `No se pudieron programar estos servicios. ${fallos.join(' ')}`;
       setErrorLocal({ fecha, mensaje });
-      toast.error(mensaje);
       return;
     }
     setCampos((prev) => ({ ...prev, hora: '', observaciones: '' }));
@@ -352,14 +349,13 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           </div>
         )}
         <Campo id="prog-fecha" label={porFrecuencia ? 'Fecha de inicio' : 'Fecha'} error={errores.fecha} obligatorio>
-          <input
+          <CampoFecha
             {...ariaError('prog-fecha', errores.fecha)}
-            type="date"
             min={hoy}
-            value={fecha}
+            valor={fecha}
             disabled={guardando}
-            onChange={(e) => {
-              onCambiarFecha(e.target.value);
+            onCambiar={(valor) => {
+              onCambiarFecha(valor);
               reiniciarVistaPrevia();
               programar.reset();
             }}

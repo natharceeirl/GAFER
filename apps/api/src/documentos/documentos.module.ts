@@ -48,6 +48,8 @@ import { BASE_CONTENIDO_INFORME, CORRECCION_CONTENIDO_REPOSITORY } from './domai
 import { KyselyCorreccionContenido } from './infrastructure/adapters/kysely-correccion-contenido';
 import { VERIFICADOR_CLAVE_SUPERVISOR } from './domain/ports/verificador-clave-supervisor.port';
 import { KyselyVerificadorClaveSupervisor } from './infrastructure/adapters/kysely-verificador-clave-supervisor';
+import { KyselyLimiteConfirmacionClave } from './infrastructure/adapters/kysely-limite-confirmacion-clave';
+import { LIMITE_CONFIRMACION_CLAVE } from './domain/ports/limite-confirmacion-clave.port';
 import { CorreccionContenidoController } from './infrastructure/correccion-contenido.controller';
 import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './application/corregir-contenido-informe.usecase';
 import { ANEXOS_INFORME, SELECCION_PDF_REPOSITORY } from './domain/ports/seleccion-pdf.port';
@@ -100,6 +102,7 @@ import { AlmacenVistaPreviaS3 } from './infrastructure/adapters/almacen-vista-pr
     { provide: BASE_CONTENIDO_INFORME, useExisting: DOCUMENTO_PDF_DATOS },
     { provide: CORRECCION_CONTENIDO_REPOSITORY, useClass: KyselyCorreccionContenido },
     { provide: VERIFICADOR_CLAVE_SUPERVISOR, useClass: KyselyVerificadorClaveSupervisor },
+    { provide: LIMITE_CONFIRMACION_CLAVE, useClass: KyselyLimiteConfirmacionClave },
     LeerEdicionContenidoUseCase,
     CorregirContenidoInformeUseCase,
     // Spec §4, §6.1, §9: el Administrador o el Supervisor elige los anexos y las fotografías del PDF antes de aprobar.

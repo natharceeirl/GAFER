@@ -8,6 +8,7 @@ import { CampoPdf } from '../components/CampoPdf';
 import { opcionesCatalogoMantenimiento, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
 import { FICHA_TECNICA_VACIA, type DatosInsumo, type IngredienteFormulario } from '../model/insumo-mapper';
 import { validarInsumo } from '../model/validaciones';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 interface Props {
   /** Con `inicial` el formulario edita un insumo ya registrado. */
@@ -216,11 +217,11 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
       <Bloque titulo="Registro sanitario y seguridad (opcional)">
         {texto('resolucionRegistro', 'ins-resolucion', 'Resolución de registro', { placeholder: 'R.D. N° 0000-2026/DCEA/DIGESA/SA' })}
         <Campo id="ins-vencimiento" label="Vencimiento del registro" error={visibles.fechaVencimientoRegistro} ayuda="La autorización sanitaria vale tres años desde su notificación.">
-          <input
+          <CampoFecha
             {...ariaError('ins-vencimiento', visibles.fechaVencimientoRegistro)}
-            type="date"
-            value={datos.fechaVencimientoRegistro}
-            onChange={(e) => set('fechaVencimientoRegistro', e.target.value)}
+            valor={datos.fechaVencimientoRegistro}
+            atajos={['mas1Anio']}
+            onCambiar={(fecha) => set('fechaVencimientoRegistro', fecha)}
           />
         </Campo>
         <Campo id="ins-categoria" label="Categoría toxicológica (OMS)" error={visibles.categoriaToxicologica} ayuda="Se imprime en el informe del servicio.">

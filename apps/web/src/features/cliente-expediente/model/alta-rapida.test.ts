@@ -7,7 +7,7 @@ const cliente: ClienteFila = {
   id: '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11',
   codigoCorto: 'MUESTRA',
   razonSocial: 'Muestra Alimentos S.A.C.',
-  ruc: '20611122233',
+  ruc: '20611122242',
   giro: 'Alimentos',
   direccionFiscal: '  Av. Ejército 101 ',
   contacto: { nombre: 'Carla Pinto', cargo: 'Jefa de Calidad', telefono: '959 123 456', correo: 'cpinto@muestra.pe' },

@@ -327,7 +327,8 @@ export function actualizarCantidadGramosEstacion(
 }
 
 /**
- * Actualiza el estado físico de la estación (BUENAS_CONDICIONES / MALAS_CONDICIONES).
+ * Actualiza el estado físico de la estación (BUENAS_CONDICIONES / MALAS_CONDICIONES). Al volver a buenas condiciones
+ * sin consumo se borra lo repuesto por el mal estado: su control deja de mostrarse y no debe seguir descontando.
  */
 export function actualizarEstadoFisicoEstacion(
   estacion: ItemEstacionPlanilla,
@@ -336,11 +337,14 @@ export function actualizarEstadoFisicoEstacion(
   meta?: MetadataActualizacionEstacion,
 ): ItemEstacionPlanilla {
   const { causaEstadoFisico: _causa, ...sinCausa } = estacion;
+  const quitarRepuesto =
+    estacion.estadoFisico === 'MALAS_CONDICIONES' && estadoFisico === 'BUENAS_CONDICIONES' && estacion.estado !== 'CON_CONSUMO';
   return sellarActualizacionEstacion(
     {
       // La causa (agua, polvo, calor...) solo acompaña a las malas condiciones (§5.1).
       ...(estadoFisico === 'MALAS_CONDICIONES' ? estacion : sinCausa),
       estadoFisico,
+      ...(quitarRepuesto ? { repuestoGramos: 0, cantidadReposicion: 0 } : {}),
       ...(observaciones !== undefined ? { observaciones } : {}),
     },
     meta,

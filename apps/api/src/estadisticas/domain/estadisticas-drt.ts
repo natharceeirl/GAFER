@@ -18,6 +18,8 @@ export interface RegistroDrt {
   inspeccionId: string;
   codigoInspeccion: string;
   fecha: string;
+  /** Start time (HH:mm:ss), so that two visits on the same day keep their real order. */
+  hora?: string;
   proyectoId: string;
   proyectoNombre: string;
   clienteCodigoCorto: string;
@@ -130,6 +132,7 @@ function sumarConteos(conteos: ConteoEstacionesDrt[]): ConteoEstacionesDrt {
 function cronologico(a: InspeccionLeida, b: InspeccionLeida): number {
   return (
     a.registro.fecha.localeCompare(b.registro.fecha) ||
+    (a.registro.hora ?? '').localeCompare(b.registro.hora ?? '') ||
     a.registro.codigoInspeccion.localeCompare(b.registro.codigoInspeccion) ||
     a.registro.inspeccionId.localeCompare(b.registro.inspeccionId)
   );

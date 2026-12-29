@@ -37,8 +37,9 @@ type SeccionId = keyof typeof SECCIONES;
  */
 const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
   ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'empresa', 'catalogos', 'etiquetas', 'campos'],
-  // §7.7: el Supervisor edita catálogos y sus etiquetas; los campos de cada bloque los define el Administrador (§4).
-  SUPERVISOR: ['catalogos', 'etiquetas', 'configuracion'],
+  // §7.7 y §12: el Supervisor edita los catálogos de texto (hallazgos, acciones, observaciones, recomendaciones, giros…).
+  // Las etiquetas de códigos de insumos y equipos y los campos de cada bloque (§4) son del Administrador.
+  SUPERVISOR: ['catalogos', 'configuracion'],
 };
 
 interface MantenimientoPageProps {
@@ -60,17 +61,18 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
   const [formulario, setFormulario] = useState<Formulario | null>(
     nuevoInsumo && seccionesVisibles.includes('insumos') ? { tipo: 'insumo' } : null,
   );
-  const [aviso, setAviso] = useState<string | null>(null);
+  /** Registro recién guardado: su lista lo muestra primero y resaltado (0.4). El éxito ya se confirmó con un toast. */
+  const [resaltado, setResaltado] = useState<string | null>(null);
   // §13: etiquetas editadas de tipos de equipo y presentaciones, para listados y formularios de esta pantalla.
   useEtiquetasCatalogo();
 
-  function cerrarFormulario(mensaje: string | null) {
+  function cerrarFormulario(id: string | null) {
     setFormulario(null);
-    setAviso(mensaje);
+    setResaltado(id);
   }
 
   function cambiarSeccion(id: SeccionId) {
-    setAviso(null);
+    setResaltado(null);
     if (id === seccion) return;
 
     setSeccion(id);
@@ -82,13 +84,13 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
   }
 
   if (formulario?.tipo === 'insumo') {
-    return <InsumoFormulario insumo={formulario.insumo} onTerminar={cerrarFormulario} onCancelar={() => cerrarFormulario(null)} />;
+    return <InsumoFormulario insumo={formulario.insumo} onTerminar={(_, id) => cerrarFormulario(id)} onCancelar={() => cerrarFormulario(null)} />;
   }
   if (formulario?.tipo === 'equipo') {
-    return <EquipoFormulario equipo={formulario.equipo} onTerminar={cerrarFormulario} onCancelar={() => cerrarFormulario(null)} />;
+    return <EquipoFormulario equipo={formulario.equipo} onTerminar={(_, id) => cerrarFormulario(id)} onCancelar={() => cerrarFormulario(null)} />;
   }
   if (formulario?.tipo === 'persona') {
-    return <PersonalFormulario persona={formulario.persona} onTerminar={cerrarFormulario} onCancelar={() => cerrarFormulario(null)} />;
+    return <PersonalFormulario persona={formulario.persona} onTerminar={(_, id) => cerrarFormulario(id)} onCancelar={() => cerrarFormulario(null)} />;
   }
 
   return (
@@ -120,14 +122,9 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
 
       <div className="mant-page__body">
         <div className="mant-contenido">
-          {aviso ? (
-            <p className="mant-aviso mant-aviso--ok" role="status">
-              {aviso}
-            </p>
-          ) : null}
-          {seccion === 'insumos' && <InsumosSeccion onNuevo={() => setFormulario({ tipo: 'insumo' })} onEditar={(insumo) => setFormulario({ tipo: 'insumo', insumo })} />}
-          {seccion === 'equipos' && <EquiposSeccion onNuevo={() => setFormulario({ tipo: 'equipo' })} onEditar={(equipo) => setFormulario({ tipo: 'equipo', equipo })} />}
-          {seccion === 'personal' && <PersonalSeccion onNuevo={() => setFormulario({ tipo: 'persona' })} onEditar={(persona) => setFormulario({ tipo: 'persona', persona })} />}
+          {seccion === 'insumos' && <InsumosSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'insumo' })} onEditar={(insumo) => setFormulario({ tipo: 'insumo', insumo })} />}
+          {seccion === 'equipos' && <EquiposSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'equipo' })} onEditar={(equipo) => setFormulario({ tipo: 'equipo', equipo })} />}
+          {seccion === 'personal' && <PersonalSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'persona' })} onEditar={(persona) => setFormulario({ tipo: 'persona', persona })} />}
           {seccion === 'configuracion' && <ConfiguracionSeccion soloLectura={rol !== 'ADMINISTRADOR'} />}
           {seccion === 'empresa' && rol === 'ADMINISTRADOR' && <EmpresaSeccion />}
           {seccion === 'etiquetas' && <EtiquetasCatalogoSeccion />}

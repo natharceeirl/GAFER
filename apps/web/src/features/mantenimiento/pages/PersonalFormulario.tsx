@@ -1,5 +1,4 @@
 import type { Personal } from '@gafer/contracts';
-import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { useActualizarPersonal, useCrearPersonal, usePersonal } from '../api/use-personal';
 import { camposDeErrorPersonal, datosDePersonal, type DatosPersonal } from '../model/personal-mapper';
@@ -8,7 +7,8 @@ import { NuevoPersonalPage } from './NuevoPersonalPage';
 interface Props {
   /** Persona que se edita; sin ella, el formulario da de alta una nueva. */
   persona?: Personal;
-  onTerminar: (aviso: string) => void;
+  /** Vuelve a la lista con el id guardado, para mostrarlo primero y resaltado. */
+  onTerminar: (aviso: string, id: string) => void;
   onCancelar: () => void;
 }
 
@@ -22,16 +22,21 @@ export function PersonalFormulario({ persona, onTerminar, onCancelar }: Props) {
   const otros = (lista.data ?? []).filter((p) => p.id !== persona?.id);
 
   async function guardar(datos: DatosPersonal) {
+    let id: string;
     try {
-      if (persona) await actualizar.mutateAsync({ id: persona.id, datos });
-      else await crear.mutateAsync(datos);
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      if (persona) {
+        await actualizar.mutateAsync({ id: persona.id, datos });
+        id = persona.id;
+      } else {
+        id = (await crear.mutateAsync(datos)).id;
+      }
+    } catch {
+      // El error queda en el formulario (junto al campo o en el resumen): no se repite en un toast.
       return;
     }
     const aviso = persona ? 'Datos de la persona actualizados.' : 'Persona registrada.';
     toast.exito(aviso);
-    onTerminar(aviso);
+    onTerminar(aviso, id);
   }
 
   return (

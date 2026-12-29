@@ -2,6 +2,7 @@ import { HISTORIAL_REPORTE_ROEDORES } from '@gafer/contracts';
 import type { ImagenPlanoReporteRoedores, PlanoAnteriorReporteRoedores, PlanoReporteRoedores, ReporteRoedores } from '@gafer/contracts';
 import {
   actividadPorZona,
+  consumoPorEstacion,
   estadoActualDeEstaciones,
   evolucionDelPrograma,
   historialDeConsumo,
@@ -154,6 +155,7 @@ export function reporteRoedores(datos: {
   }
   if (conRegistro.length === 0) return null;
   const desde = conRegistro.map((p) => p.resumen.desde).sort()[0];
+  const porEstacion = consumoPorEstacion(conRegistro);
   return {
     version: 1,
     proyectoId: datos.proyectoId,
@@ -169,6 +171,7 @@ export function reporteRoedores(datos: {
       ),
       historialConsumo: historiales,
       porZona: actividadPorZona(conRegistro),
+      ...(porEstacion ? { consumoPorEstacion: porEstacion } : {}),
       estadoActual: estadoActualDeEstaciones(conRegistro),
       insumos: insumosDeLaVisita(estacionesDeLaVisita, datos.visita.fecha),
       cumplimiento: null,

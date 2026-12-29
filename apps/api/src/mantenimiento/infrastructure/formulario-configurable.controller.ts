@@ -53,6 +53,8 @@ export function catalogoTextoAResponse(c: CatalogoTexto): CatalogoTextoContrato 
 /**
  * Spec §4, §7.7 y §13 — lo editable del formulario de campo: vínculos de hallazgos y acciones, etiquetas de códigos
  * fijos y campos personalizados por bloque. Los catálogos de texto se editan en `MantenimientoController`.
+ * §12: el Supervisor edita los catálogos de texto (y sus vínculos); etiquetas de códigos, opciones personalizadas y
+ * campos del formulario son del Administrador.
  */
 @ApiTags('Mantenimiento — Formulario de campo')
 @ApiBearerAuth()
@@ -91,9 +93,11 @@ export class FormularioConfigurableController {
   }
 
   @Put('etiquetas-catalogo/:id')
-  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  // Presentaciones de insumo, tipos de equipo y de cebo son catálogos de códigos de insumos y equipos, no catálogos de
+  // texto: los edita solo el Administrador (§12, «Supervisor: solo catálogos de texto»), como sus opciones personalizadas.
+  @Roles('ADMINISTRADOR')
   @ApiOperation({
-    summary: 'Cambiar el texto y el orden de los códigos de un catálogo',
+    summary: 'Cambiar el texto y el orden de los códigos de un catálogo (solo Administrador)',
     description: 'Los códigos no se agregan ni se quitan. Los documentos ya cerrados conservan la etiqueta de entonces.',
   })
   async editarEtiquetas(
@@ -113,7 +117,10 @@ export class FormularioConfigurableController {
 
   @Post('catalogos-personalizados/:id')
   @Roles('ADMINISTRADOR')
-  @ApiOperation({ summary: 'Agregar una opción personalizada a un catálogo' })
+  @ApiOperation({
+    summary: 'Agregar una opción personalizada a un catálogo',
+    description: 'Presentaciones de insumo y tipos de equipo; los tipos de cebo son una lista fija. Código de 2 a 40 letras, números o guiones bajos.',
+  })
   agregarOpcionPersonalizada(
     @Param('id') id: string,
     @Body() dto: AgregarOpcionPersonalizadaDto,

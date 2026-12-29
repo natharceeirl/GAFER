@@ -95,6 +95,46 @@ describe('Selección de anexos y fotografías del PDF del informe (Spec §4, §6
     for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
   });
 
+  it('la licencia sanitaria se guarda en su propia columna, no como clave reservada del JSONB de anexos', async () => {
+    const { documentoId } = await informeConFotos(1);
+    const ruta = `/documentos/${documentoId}/seleccion-pdf`;
+    const guardada = await http.put(ruta, { version: 0, incluirLicenciaSanitaria: false }, supervisor);
+    expect(guardada.status).toBe(200);
+    expect(guardada.body.incluirLicenciaSanitaria).toBe(false);
+
+    const { rows: [fila] } = await t.db.query(
+      'SELECT incluir_licencia_sanitaria, anexos_excluidos FROM documentos_seleccion_pdf WHERE documento_id = $1', [documentoId]);
+    expect(fila).toEqual({ incluir_licencia_sanitaria: false, anexos_excluidos: {} });
+
+    expect((await http.put(ruta, { version: 1, incluirLicenciaSanitaria: true }, supervisor)).body.incluirLicenciaSanitaria).toBe(true);
+    const { rows: [otra] } = await t.db.query(
+      'SELECT incluir_licencia_sanitaria FROM documentos_seleccion_pdf WHERE documento_id = $1', [documentoId]);
+    expect(otra.incluir_licencia_sanitaria).toBe(true);
+  });
+
+  it('la migración 041 pasa la clave antigua a la columna (también en informes aprobados) y sigue leyéndola', async () => {
+    const { documentoId } = await informeConFotos(1);
+    // Fila guardada antes de la 041: la licencia excluida solo como clave reservada del JSONB.
+    await t.db.query(
+      `INSERT INTO documentos_seleccion_pdf (documento_id, anexos_excluidos, version, actualizado_por_usuario)
+       VALUES ($1, '{"incluirLicenciaSanitaria": false}'::jsonb, 1, 'SUP.SEL')`, [documentoId]);
+    // Mientras no se migre, la clave antigua se sigue leyendo.
+    const leida = EdicionSeleccionPdfInformeSchema.parse((await http.get(`/documentos/${documentoId}/seleccion-pdf`, supervisor)).body);
+    expect(leida.incluirLicenciaSanitaria).toBe(false);
+    expect((await aprobar(documentoId)).status).toBe(201);
+
+    const migraciones = await leerMigraciones('up');
+    expect(migraciones.map((m) => m.nombre)).toContain('041_seleccion_pdf_licencia_columna.up.sql');
+    for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
+
+    const { rows: [fila] } = await t.db.query(
+      'SELECT incluir_licencia_sanitaria FROM documentos_seleccion_pdf WHERE documento_id = $1', [documentoId]);
+    expect(fila.incluir_licencia_sanitaria).toBe(false);
+    // El informe aprobado sigue protegido.
+    await expect(t.db.query('UPDATE documentos_seleccion_pdf SET incluir_licencia_sanitaria = TRUE WHERE documento_id = $1', [documentoId]))
+      .rejects.toThrow(/no se puede cambiar/);
+  });
+
   it('sin selección, el PDF aprobado lleva todos los anexos y las primeras 20 fotografías por orden de captura', async () => {
     const { documentoId, fotos } = await informeConFotos(22);
     const leida = EdicionSeleccionPdfInformeSchema.parse((await http.get(`/documentos/${documentoId}/seleccion-pdf`, supervisor)).body);

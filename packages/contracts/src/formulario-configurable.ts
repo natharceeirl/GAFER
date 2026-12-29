@@ -132,6 +132,12 @@ export function accionesParaServicio(
 export const CatalogoEtiquetasIdSchema = z.enum(['presentaciones-insumo', 'tipos-equipo', 'tipos-cebo']);
 export type CatalogoEtiquetasId = z.infer<typeof CatalogoEtiquetasIdSchema>;
 
+/**
+ * Catálogos que admiten opciones agregadas por el Administrador. Los tipos de cebo no: la app y el acta validan una
+ * lista fija, así que una opción nueva no se podría elegir (para otros cebos está OTRO con su descripción).
+ */
+export const CatalogoConOpcionesPersonalizadasIdSchema = CatalogoEtiquetasIdSchema.exclude(['tipos-cebo']);
+
 export const OpcionEtiquetadaSchema = z.object({
   codigo: z.string().min(1).describe('Código fijo que guarda la base'),
   etiqueta: z.string().trim().min(1, 'La etiqueta no puede quedar vacía').max(120, 'Máximo 120 caracteres'),

@@ -11,6 +11,8 @@ import {
   type ConfiguracionFormulario,
   SedesActivasResponse,
   SedesActivasResponseSchema,
+  UltimaVisitaServicioResponse,
+  UltimaVisitaServicioResponseSchema,
   CrearPlano,
   MapaVisita,
   MapaVisitaSchema,
@@ -748,6 +750,33 @@ export class MobileApiClient {
     }
     const parsed = SedesActivasResponseSchema.safeParse(await response.json());
     if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar las sedes', 502);
+    return parsed.data;
+  }
+
+  /** Última visita del servicio que se abre (GET /api/operaciones/agenda/servicios/:id/ultima-visita), para precargar (§8.2). */
+  async obtenerUltimaVisitaServicio(servicioId: string, token?: string): Promise<UltimaVisitaServicioResponse> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.activeBaseUrl}/api/operaciones/agenda/servicios/${encodeURIComponent(servicioId)}/ultima-visita`,
+        { method: 'GET', headers, signal: controller.signal as any },
+      );
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cargar la última visita en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      throw new ApiError(`Error al cargar la última visita (${response.status})`, response.status);
+    }
+    const parsed = UltimaVisitaServicioResponseSchema.safeParse(await response.json());
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar la última visita', 502);
     return parsed.data;
   }
 

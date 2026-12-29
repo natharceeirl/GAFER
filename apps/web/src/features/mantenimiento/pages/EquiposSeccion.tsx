@@ -15,6 +15,8 @@ import { ESTADOS_OPERATIVOS, etiquetaEstadoOperativo, etiquetaTipoEquipo } from 
 interface Props {
   onNuevo: () => void;
   onEditar: (equipo: Equipo) => void;
+  /** Registro recién guardado: va primero y resaltado. */
+  resaltarId?: string | null;
 }
 
 const CLASE_ESTADO: Record<EstadoOperativoEquipo, string> = {
@@ -24,7 +26,7 @@ const CLASE_ESTADO: Record<EstadoOperativoEquipo, string> = {
 };
 
 /** Catálogo de equipos (§7.5): consulta, alta, edición y cambio del estado operativo. */
-export function EquiposSeccion({ onNuevo, onEditar }: Props) {
+export function EquiposSeccion({ onNuevo, onEditar, resaltarId = null }: Props) {
   const equipos = useEquipos();
   const cambiarEstado = useCambiarEstadoEquipo();
   const [equipoPorDesactivar, setEquipoPorDesactivar] = useState<Equipo | null>(null);
@@ -53,6 +55,7 @@ export function EquiposSeccion({ onNuevo, onEditar }: Props) {
         </p>
       ) : null}
       <DataTable
+        resaltarId={resaltarId}
         filas={equipos.data}
         clave={(e) => e.id}
         columnas={[

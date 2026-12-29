@@ -31,6 +31,8 @@ import { BarraSincronizacion } from './BarraSincronizacion';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { fechaHoy } from '../../../shared/ui/tiempo';
+import { avisar } from '../../../shared/ui/AvisoBreve';
 import { CampoDecimal } from './drt/CampoDecimal';
 import { calcularFaltantes, claveEstacionDeFaltante, type Faltante } from '../model/acta-faltantes';
 import { prellenarActaDesdeFormulario } from '../model/acta-prellenado';
@@ -327,10 +329,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
   const handleGuardarBorradorManual = async () => {
     if (estaBloqueadaRef.current) {
-      Alert.alert(
-        'Inspección cerrada',
-        'Esta inspección ya fue finalizada y enviada a revisión. Está en modo de solo lectura.',
-      );
+      avisar('Esta inspección ya fue finalizada y enviada a revisión. Está en modo de solo lectura.');
       return;
     }
     if (finalizandoRef.current || finalizadoRef.current) {
@@ -347,7 +346,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       const hora = horaActualIso();
       setMensajeGuardado(`Borrador guardado · ${hora}`);
     } catch {
-      Alert.alert('Error al guardar', 'No se pudo guardar el borrador en el teléfono. Intente de nuevo.');
+      avisar('No se pudo guardar el borrador en el teléfono. Intente de nuevo.', { tipo: 'error' });
     } finally {
       setGuardando(false);
     }
@@ -355,10 +354,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
   const handleFinalizarServicio = async () => {
     if (estaBloqueadaRef.current) {
-      Alert.alert(
-        'Inspección ya cerrada',
-        'Esta inspección ya fue finalizada previamente y enviada a revisión.',
-      );
+      avisar('Esta inspección ya fue finalizada previamente y enviada a revisión.');
       return;
     }
     if (finalizandoRef.current || finalizadoRef.current) {
@@ -375,13 +371,13 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       const primera = siguienteFaltante(pendientes);
       if (primera) {
         irAFaltante(primera.faltante, primera.paso);
-        Alert.alert(
-          pendientes.length === 1 ? 'Falta 1 dato' : `Faltan ${pendientes.length} datos`,
-          `Lo llevamos al primero: ${primera.faltante.etiqueta} (paso ${primera.paso}, ${tituloDelPaso(primera.paso)}). Lo pendiente está marcado en rojo.`,
+        avisar(
+          `${pendientes.length === 1 ? 'Falta 1 dato' : `Faltan ${pendientes.length} datos`}. Lo llevamos al primero: ${primera.faltante.etiqueta} (paso ${primera.paso}, ${tituloDelPaso(primera.paso)}). Lo pendiente está marcado en rojo.`,
+          { tipo: 'error' },
         );
       } else {
         setErrorValidacion('El acta tiene datos que no cumplen las reglas del formulario. Revise los pasos marcados en rojo.');
-        Alert.alert('Formulario incompleto', 'Hay datos del acta que revisar antes de finalizar.');
+        avisar('Formulario incompleto: hay datos del acta que revisar antes de finalizar.', { tipo: 'error' });
       }
       return;
     }
@@ -392,7 +388,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
         setErrorValidacion(
           `La foto ${foto.nombre} supera 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). Elimínela o tome una más liviana.`,
         );
-        Alert.alert('Foto demasiado grande', `La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`);
+        avisar(`La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`, { tipo: 'error' });
         return;
       }
     }
@@ -400,10 +396,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     // 5. Verificar sesión válida con UUID de técnico antes de encolar en sync_outbox
     const actorIdCheck = OperacionSyncSchema.shape.actorId.safeParse(usuario?.id);
     if (!actorIdCheck.success) {
-      Alert.alert(
-        'Sesión de técnico requerida',
-        'No se pudo identificar al técnico autenticado. Vuelva a iniciar sesión e intente de nuevo.',
-      );
+      avisar('No se pudo identificar al técnico. Vuelva a iniciar sesión e intente de nuevo.', { tipo: 'error' });
       return;
     }
     const userId = actorIdCheck.data;
@@ -440,17 +433,17 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               finalizadoRef.current = true;
               setFinalizado(true);
               setGuardando(false);
-              Alert.alert(
-                'Servicio finalizado',
-                'El acta quedó cerrada y guardada en este teléfono. Se enviará sola cuando haya conexión; verá su estado en la agenda.',
-                [{ text: 'OK', onPress: onVolver }],
+              avisar(
+                'Servicio finalizado. Quedó guardado en este teléfono y se enviará solo cuando haya conexión; verá su estado en la agenda.',
+                { tipo: 'exito' },
               );
+              onVolver();
             } catch (err: unknown) {
               finalizandoRef.current = false;
               setGuardando(false);
               const mensaje =
                 err instanceof Error ? err.message : 'Ocurrió un error al guardar el servicio.';
-              Alert.alert('Error al finalizar', mensaje);
+              avisar(`No se pudo finalizar el servicio. ${mensaje}`, { tipo: 'error' });
             }
           },
         },
@@ -528,7 +521,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     } catch (err: unknown) {
       const mensaje =
         err instanceof Error ? err.message : 'No se pudo guardar la firma en el dispositivo.';
-      Alert.alert('Error al guardar firma', mensaje);
+      avisar(`No se pudo guardar la firma. ${mensaje}`, { tipo: 'error' });
       throw err;
     }
   };
@@ -659,6 +652,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               testID="selector-fecha"
               label="Fecha del servicio"
               valor={acta.fecha}
+              maximo={fechaHoy()}
               deshabilitado={estaBloqueada}
               error={errorDe('fecha')}
               onCambio={(f) => actualizarCampoActa((p) => ({ ...p, fecha: f }))}

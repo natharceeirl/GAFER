@@ -39,6 +39,9 @@ export class SnapshotCatalogosDto {
   @ApiProperty({ type: [InsumoSnapshotItemDto] })
   insumos!: InsumoSnapshotItemDto[];
 
+  @ApiProperty({ example: true, required: false, description: 'Presente solo si el técnico declaró la visita sin aplicación de productos' })
+  sinAplicacion?: boolean;
+
   @ApiProperty({ example: '2026-09-19T19:00:00.000Z' })
   fechaCierre!: string;
 }

@@ -4,6 +4,7 @@ import type { DatosInformePdf as DatosInformePdfApi, FotoPdf, InsumoPdf, Registr
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
 import { anexoCertificado, certificadoDeConformidad, certificadoEntregadoTexto } from './anexo-certificado';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
+import { CEBOS_DRT } from './etiquetas-cebo';
 
 type Doc = InstanceType<typeof PDFDocument>;
 type ServicioPdf = DatosInformePdfApi['servicios'][number];
@@ -77,16 +78,6 @@ const ACTIVIDADES_DRT: Record<string, string> = {
   INSTALACION: 'Instalación',
   MONITOREO: 'Monitoreo',
   EMERGENCIA: 'Emergencia',
-};
-
-const CEBOS_DRT: Record<string, string> = {
-  BLOQUE_5G: 'Bloque de 5 g',
-  BLOQUE_10G: 'Bloque de 10 g',
-  PELLETS: 'Pellets',
-  PASTA: 'Pasta',
-  LIQUIDO: 'Líquido',
-  NINGUNO: 'Ninguno',
-  OTRO: 'Otro',
 };
 
 /** Rol del integrante en el servicio (requisito 17). */
@@ -177,8 +168,11 @@ function dibujar(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
   trabajosRealizados(doc, d, r);
 
   seccion(doc, '3. Productos utilizados');
-  if (d.insumos.length === 0) vacio(doc);
-  else tablaProductos(doc, d.insumos);
+  // D2b: «sin aplicación» solo si el técnico lo declaró al cerrar. La lista también queda vacía cuando se aplicó producto
+  // pero el servidor no pudo registrarlo, y en informes anteriores: ahí no se afirma nada.
+  if (d.insumos.length > 0) tablaProductos(doc, d.insumos);
+  else if (d.sinAplicacion) sinAplicacion(doc);
+  else vacio(doc);
   camposDelBloque(doc, r, 'INSUMOS');
 
   seccion(doc, '4. Equipos y método de aplicación');
@@ -298,8 +292,8 @@ function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | nu
     ['Tipo de servicio', tipos.length ? tipos.join(', ') : SIN_DATO],
     ['Fecha de ejecución', d.inspeccion ? fechaCorta(d.inspeccion.fechaEjecucion) : SIN_DATO],
     ['Frecuencia', d.servicios.length ? [...new Set(d.servicios.map((s) => FRECUENCIAS[s.frecuencia] ?? s.frecuencia))].join(', ') : SIN_DATO],
-    ['Hora de inicio', d.inspeccion?.horaInicio ?? SIN_DATO],
-    ['Hora de término', d.inspeccion?.horaFin ?? SIN_DATO],
+    ['Hora de inicio', d.inspeccion?.horaInicio?.slice(0, 5) ?? SIN_DATO],
+    ['Hora de término', d.inspeccion?.horaFin?.slice(0, 5) ?? SIN_DATO],
     ['Área total', metrosContratados(maximoContratado(d.servicios.map((s) => s.areaTotalM2)))],
     ['Área tratada', areaTratada(d, r)],
     ...(r?.areas ? [['Áreas atendidas', r.areas] as [string, string]] : []),
@@ -405,6 +399,11 @@ function tipoCeboTexto(tipo: string | null, otro: string | undefined, congelada?
   return tipo === 'OTRO' && otro ? `${etiqueta}: ${otro}` : etiqueta;
 }
 
+function sinFichasRepetidas(insumos: InsumoPdf[]): InsumoPdf[] {
+  const clave = (i: InsumoPdf) => JSON.stringify([i.producto, i.registroDigesa, i.categoriaToxicologica, i.antidoto, i.periodoReingreso]);
+  return [...new Map(insumos.map((i) => [clave(i), i])).values()];
+}
+
 function tablaProductos(doc: Doc, insumos: InsumoPdf[]): void {
   // Lo registrado en campo y congelado al cierre (PR #68); lo que no consta se marca con "—".
   tabla(
@@ -442,7 +441,8 @@ function tablaProductos(doc: Doc, insumos: InsumoPdf[]): void {
       { titulo: 'Antídoto', ancho: 0.22 },
       { titulo: 'Período de reingreso', ancho: 0.16 },
     ],
-    insumos.map((i) => [i.producto, oGuion(i.registroDigesa), categoriaDe(i.categoriaToxicologica), oGuion(i.antidoto), oGuion(i.periodoReingreso)]),
+    // Un producto aplicado con varios lotes lleva una sola ficha.
+    sinFichasRepetidas(insumos).map((i) => [i.producto, oGuion(i.registroDigesa), categoriaDe(i.categoriaToxicologica), oGuion(i.antidoto), oGuion(i.periodoReingreso)]),
     7.5,
   );
 }
@@ -493,7 +493,7 @@ function condiciones(doc: Doc, r: RegistroServicioPdf | null): void {
   grilla(doc, [
     ['Temperatura', conUnidad(c.temperatura, '°C')],
     ['Humedad relativa', conUnidad(c.humedad, '%')],
-    ['Viento', c.viento ?? SIN_DATO],
+    ['Viento', conUnidad(c.viento, 'km/h')],
   ]);
 }
 
@@ -779,6 +779,12 @@ function vinetas(doc: Doc, textos: string[]): void {
     doc.text(`•  ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
   }
   doc.moveDown(0.2);
+  doc.x = MARGEN;
+}
+
+function sinAplicacion(doc: Doc): void {
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR_SUAVE);
+  doc.text('Sin aplicación de productos en esta visita.', MARGEN, doc.y, { width: ANCHO_UTIL });
   doc.x = MARGEN;
 }
 

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { avisar } from './AvisoBreve';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
 import { abrirSelectorSistema } from './selector-sistema';
@@ -23,7 +24,7 @@ export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCamb
   const abrir = () => {
     const abierto = abrirSelectorSistema('time', horaADate(valor), (d) => onCambio(dateAHora(d)));
     if (!abierto) {
-      Alert.alert('No se pudo abrir el selector', 'Intente de nuevo. Si sigue fallando, reinicie la app.');
+      avisar('No se pudo abrir el selector. Intente de nuevo; si sigue fallando, reinicie la app.', { tipo: 'error' });
     }
   };
   const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);

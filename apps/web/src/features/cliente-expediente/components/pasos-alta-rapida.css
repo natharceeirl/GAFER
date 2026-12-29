@@ -2,9 +2,12 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  display: grid;
-  gap: 12px;
-  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 20px;
   background: var(--gf-panel-raised);
   border-block-end: 1px solid var(--gf-rule-strong);
   font-family: var(--gf-font-ui);
@@ -43,6 +46,9 @@
 }
 .alta-rapida__paso--hecho {
   color: var(--gf-ink-soft);
+}
+.alta-rapida__paso--opcional {
+  border-style: dashed;
 }
 .alta-rapida__paso--actual {
   border-color: var(--gf-ink);

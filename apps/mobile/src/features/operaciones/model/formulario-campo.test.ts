@@ -4,12 +4,17 @@ import {
   clasificarTipoServicio,
   estadoAvancePaso,
   validarCierre,
+  errorHorario,
   validarCamposCierre,
   sinEquiposAutorizados,
   cerrarFormulario,
   registrarGuardado,
   aCerrarInspeccionPayload,
+  conNumerosNormalizados,
   tipoDocumentoDe,
+  completarZonasInsumos,
+  cambiarAreasAtendidas,
+  marcarSinAplicacion,
   type FormularioCampo,
   type ResumenPaso,
   INSUMOS_CATALOGO_SEMILLA,
@@ -189,6 +194,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         },
       });
 
+      // DRT: «Aplicado» y el lote los toma el insumo del cebo de la visita (ver acta-prellenado).
       expect(f.insumos[0]).toMatchObject({ lotesDisponibles, unidad: 'l', aplicado: false, lote: '' });
       expect(f.areas).toBe('Almacén y patio');
       expect(f.metodos).toEqual(['Estaciones', 'Inspección']);
@@ -287,6 +293,17 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       const cerrado = cerrarFormulario(f, 'Marco Ponce', '2026-04-15T10:00:00.000Z');
       expect('drtLocal' in cerrado).toBe(false);
       expect(cerrado.estado).toBe('ENVIADO_A_REVISION');
+    });
+
+    it.each([['09:30', '10:00'], ['10:00', '10:00']])('no deja cerrar con término %s e inicio %s, salvo en DRT, que valida su propia acta', (horaFin, horaInicio) => {
+      const f = { ...formularioCompleto(), tipoServicio: 'DSS' as const, horaInicio, horaFin };
+      const mensaje = 'La hora de término debe ser posterior a la de inicio';
+      expect(errorHorario(f)).toBe(mensaje);
+      expect(validarCierre(f).personal).toBe(mensaje);
+      expect(validarCamposCierre(f).horaFin).toBe(mensaje);
+      expect(errorHorario({ ...f, horaFin: '10:01' })).toBeNull();
+      expect(errorHorario({ ...f, horaFin: '' })).toBeNull();
+      expect(errorHorario({ ...f, tipoServicio: 'DRT' })).toBeNull();
     });
 
     it('permite cerrar un formulario completo sin errores', () => {
@@ -554,5 +571,222 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       ).toBeDefined();
 
     });
+  });
+
+  describe('precarga de la segunda visita (§8.2, D3) y aplicación por defecto (D2a-8)', () => {
+    const INSUMO = '55555555-5555-4555-8555-555555555555';
+    const servicioDss = (extra: Record<string, unknown> = {}) => ({
+      ...mockServicio,
+      tipo: 'DESINSECTACION',
+      tipoServicio: 'DSS' as const,
+      insumosAutorizados: [{ insumoId: INSUMO, nombreComercial: 'Cipermetrina', unidadMedida: 'L' }],
+      ...extra,
+    });
+
+    it('trae el contacto, el diagnóstico, las acciones, observaciones y recomendaciones de la última visita (editables)', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: servicioDss({
+          ultimaVisita: {
+            fecha: '2026-11-03',
+            metodos: [],
+            equipos: [],
+            contacto: { nombre: 'Rosa Díaz', cargo: 'Jefa de almacén' },
+            diagnostico: {
+              estadoGeneral: 'Bueno',
+              tipoInfestacion: 'Leve',
+              hallazgos: ['Fisuras o hendiduras en paredes'],
+              hallazgosDetalle: 'Fisura en muro norte',
+              acciones: ['Sellado preventivo de accesos'],
+              observaciones: ['Acceso normal a todas las zonas asignadas'],
+              observacionesLibre: 'Sin novedad',
+              recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+            },
+          },
+        }),
+      });
+
+      expect(f).toMatchObject({
+        firmanteNombre: 'Rosa Díaz',
+        firmanteCargo: 'Jefa de almacén',
+        estadoGeneral: 'Bueno',
+        tipoInfestacion: 'Leve',
+        hallazgos: ['Fisuras o hendiduras en paredes'],
+        hallazgosDetalle: 'Fisura en muro norte',
+        acciones: ['Sellado preventivo de accesos'],
+        observaciones: ['Acceso normal a todas las zonas asignadas'],
+        observacionesLibre: 'Sin novedad',
+        recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+        nivelInfestacion: '',
+      });
+      expect(f.firma).toBeNull();
+    });
+
+    it('con un solo insumo lo marca «Aplicado», con las zonas de las áreas atendidas y el lote único del inventario', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        fecha: '2026-12-01',
+        servicio: servicioDss({
+          insumosAutorizados: [{
+            insumoId: INSUMO,
+            nombreComercial: 'Cipermetrina',
+            unidadMedida: 'L',
+            lotesDisponibles: [{ lote: 'L-07', cantidadDisponible: 3, unidadMedida: 'L', fechaVencimiento: '2027-06-30' }],
+          }],
+          ultimaVisita: { fecha: '2026-11-03', areas: 'Cocina y almacén', metodos: [], equipos: [] },
+        }),
+      });
+      expect(f.insumos[0]).toMatchObject({ aplicado: true, zonas: 'Cocina y almacén', lote: 'L-07', vencimiento: '2027-06-30', cantidad: '' });
+    });
+
+    it('con varios insumos no marca ninguno; un lote vencido o varios lotes no se eligen solos', () => {
+      const lotes = [
+        { lote: 'L-01', cantidadDisponible: 3, unidadMedida: 'L', fechaVencimiento: '2026-11-30' },
+      ];
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        fecha: '2026-12-01',
+        servicio: servicioDss({
+          insumosAutorizados: [
+            { insumoId: INSUMO, unidadMedida: 'L', lotesDisponibles: lotes },
+            { insumoId: '66666666-6666-4666-8666-666666666666', unidadMedida: 'L', lotesDisponibles: [
+              { lote: 'A', cantidadDisponible: 1, unidadMedida: 'L' }, { lote: 'B', cantidadDisponible: 1, unidadMedida: 'L' },
+            ] },
+          ],
+        }),
+      });
+      expect(f.insumos.map((i) => [i.aplicado, i.lote])).toEqual([[false, ''], [false, '']]);
+    });
+
+    it('sin inventario descargado propone el lote de la última visita; si ya no está en inventario, no', () => {
+      const ultimaVisita = {
+        fecha: '2026-11-03',
+        metodos: [],
+        equipos: [],
+        insumos: [{ insumoId: INSUMO, lote: 'L-PREVIO', vencimiento: '2027-01-31' }],
+      };
+      const sinInventario = crearFormularioCampo({ cliente: mockCliente, sede: mockSede, fecha: '2026-12-01', servicio: servicioDss({ ultimaVisita }) });
+      expect(sinInventario.insumos[0]).toMatchObject({ lote: 'L-PREVIO', vencimiento: '2027-01-31' });
+
+      const agotado = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        fecha: '2026-12-01',
+        servicio: servicioDss({
+          ultimaVisita,
+          insumosAutorizados: [{ insumoId: INSUMO, unidadMedida: 'L', lotesDisponibles: [
+            { lote: 'L-1', cantidadDisponible: 1, unidadMedida: 'L' }, { lote: 'L-2', cantidadDisponible: 1, unidadMedida: 'L' },
+          ] }],
+        }),
+      });
+      expect(agotado.insumos[0].lote).toBe('');
+    });
+  });
+
+  describe('zonas tratadas que siguen a las áreas atendidas (D2a-8)', () => {
+    const insumo = (zonas: string, aplicado = true) => ({
+      insumoId: 'i', aplicado, lote: '', vencimiento: '', cantidad: '', unidad: '', zonas,
+    });
+
+    it('completa las zonas vacías de los insumos aplicados', () => {
+      expect(completarZonasInsumos([insumo(''), insumo('', false), insumo('Patio')], ' Cocina ').map((i) => i.zonas))
+        .toEqual(['Cocina', '', 'Patio']);
+    });
+
+    it('al cambiar las áreas, las zonas que eran las áreas anteriores se actualizan; las escritas a mano no', () => {
+      const f = { ...crearFormularioCampo({ cliente: mockCliente, sede: mockSede, servicio: mockServicio }), areas: 'PLANTA_CALLAO' };
+      const conInsumos = { ...f, insumos: [insumo('PLANTA_CALLAO'), insumo('Patio'), insumo('')] };
+      const cambiado = cambiarAreasAtendidas(conInsumos, 'Cocina y almacén');
+      expect(cambiado.areas).toBe('Cocina y almacén');
+      expect(cambiado.insumos.map((i) => i.zonas)).toEqual(['Cocina y almacén', 'Patio', 'Cocina y almacén']);
+    });
+  });
+
+  describe('«Sin aplicación en esta visita» (D2b)', () => {
+    function sinNada(): FormularioCampo {
+      const f = formularioCompleto();
+      return { ...f, insumos: f.insumos.map((i) => ({ ...i, aplicado: false, lote: '', vencimiento: '', cantidad: '' })) };
+    }
+
+    it('sin insumo aplicado el cierre lo exige, salvo que se declare «Sin aplicación»', () => {
+      expect(validarCierre(sinNada()).insumos).toBeDefined();
+      expect(validarCamposCierre(sinNada()).insumos).toBeDefined();
+      const declarado = marcarSinAplicacion(sinNada(), true);
+      expect(validarCierre(declarado)).toEqual({});
+      expect(validarCamposCierre(declarado)).toEqual({});
+    });
+
+    it('marcarla desmarca los insumos aplicados; desmarcarla no inventa nada', () => {
+      const declarado = marcarSinAplicacion(formularioCompleto(), true);
+      expect(declarado.sinAplicacion).toBe(true);
+      expect(declarado.insumos.every((i) => !i.aplicado)).toBe(true);
+      expect(marcarSinAplicacion(declarado, false)).toMatchObject({ sinAplicacion: false });
+    });
+
+    it('el cierre declara sin aplicación y no envía consumos; con un insumo aplicado no se puede cerrar así', () => {
+      expect(aCerrarInspeccionPayload(marcarSinAplicacion(sinNada(), true))).toMatchObject({ consumos: [], sinAplicacion: true });
+      expect(aCerrarInspeccionPayload(formularioCompleto())).not.toHaveProperty('sinAplicacion');
+      const contradictorio = { ...formularioCompleto(), sinAplicacion: true };
+      expect(validarCierre(contradictorio).insumos).toMatch(/Sin aplicación/);
+    });
+  });
+
+  describe('coma decimal en los números escritos', () => {
+    const conDecimales = () => {
+      const base = crearFormularioCampo({
+        cliente: { razonSocial: 'Cliente Demo' },
+        sede: { nombre: 'Planta Norte' },
+        servicio: {
+          id: 's1', tipo: 'DESINSECTACION', tipoServicio: 'DSS',
+          insumosAutorizados: [{ insumoId: 'insecticida', nombreComercial: 'Insecticida', unidadMedida: 'L' }],
+        },
+        fecha: '2026-12-28',
+      });
+      return {
+        ...base,
+        temperatura: '22,5', humedad: '65,4', viento: '10,2',
+        insumos: base.insumos.map((i) => ({ ...i, aplicado: true, lote: 'L-1', vencimiento: '2027-06-30', cantidad: '2,5', zonas: 'Patio' })),
+      };
+    };
+
+    it('acepta «2,5» como cantidad y como condición ambiental', () => {
+      const f = conDecimales();
+      expect(validarCierre(f).insumos).toBeUndefined();
+      expect(validarCierre(f).condiciones).toBeUndefined();
+      const campos = validarCamposCierre(f);
+      expect(Object.keys(campos).filter((c) => c.startsWith('insumos') || c.startsWith('condiciones'))).toEqual([]);
+      expect(validarCamposCierre({ ...f, temperatura: '60,5' })['condiciones.temperatura']).toBeDefined();
+      expect(validarCamposCierre({ ...f, temperatura: '2,5,1' })['condiciones.temperatura']).toBeDefined();
+    });
+
+    it('el cierre descuenta 2.5', () => {
+      expect(aCerrarInspeccionPayload(conDecimales()).consumos).toEqual([expect.objectContaining({ cantidadUtilizada: 2.5 })]);
+    });
+
+    it('al cerrar, el formulario que se envía lleva los números con punto', () => {
+      expect(conNumerosNormalizados(conDecimales())).toMatchObject({
+        temperatura: '22.5', humedad: '65.4', viento: '10.2', insumos: [{ cantidad: '2.5' }],
+      });
+      expect(conNumerosNormalizados({ ...conDecimales(), viento: 'Leve, norte' }).viento).toBe('Leve, norte');
+    });
+  });
+
+  it('una lista vacía de lotes (sin stock) llega al formulario y no propone el lote agotado de la última visita', () => {
+    const crear = (lotesDisponibles: [] | undefined) => crearFormularioCampo({
+      cliente: { razonSocial: 'Cliente Demo' },
+      sede: { nombre: 'Planta Norte' },
+      servicio: {
+        id: 's1', tipo: 'DESINSECTACION', tipoServicio: 'DSS',
+        insumosAutorizados: [{ insumoId: 'insecticida', unidadMedida: 'L', ...(lotesDisponibles ? { lotesDisponibles } : {}) }],
+        ultimaVisita: { fecha: '2026-11-01', metodos: [], equipos: [], insumos: [{ insumoId: 'insecticida', lote: 'L-AGOTADO' }] },
+      },
+      fecha: '2026-12-28',
+    }).insumos[0];
+    expect(crear([])).toMatchObject({ lotesDisponibles: [], lote: '' });
+    expect(crear(undefined)).toMatchObject({ lote: 'L-AGOTADO' });
+    expect(crear(undefined)).not.toHaveProperty('lotesDisponibles');
   });
 });

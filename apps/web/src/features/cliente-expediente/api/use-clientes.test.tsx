@@ -32,7 +32,7 @@ const resumen = (n: number) => ({
 const detalle = {
   id: ID,
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giroNegocio: 'Energía',
@@ -46,7 +46,7 @@ const detalle = {
 
 const datos: DatosCliente = {
   razonSocial: 'Kappa Energía S.A.C.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giro: 'Energía',
@@ -142,7 +142,7 @@ describe('hooks de clientes', () => {
       });
 
       const [post] = llamadas('POST');
-      expect(JSON.parse(post[1].body)).toMatchObject({ ruc: '20512345678', codigoCorto: 'KAPPA', giroNegocio: 'Energía', camposExtra: { anticipacionAlertaDias: 60 } });
+      expect(JSON.parse(post[1].body)).toMatchObject({ ruc: '20512345671', codigoCorto: 'KAPPA', giroNegocio: 'Energía', camposExtra: { anticipacionAlertaDias: 60 } });
       expect(creado).toMatchObject({ id: resumen(1).id });
       await waitFor(() => expect(llamadas('GET')).toHaveLength(2));
     });

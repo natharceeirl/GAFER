@@ -3,7 +3,7 @@
  * JPEG de calidad ~0.7, lista para guardarse en el teléfono y subirse al servidor.
  */
 import type { ExpoImageManipulatorModuleLike } from './fotos-compresion';
-import type { ExpoImagePickerModuleLike } from './captura-fotos';
+import { abrirSelectorNativo, type ExpoImagePickerModuleLike } from './captura-fotos';
 
 export const LADO_MAX_PLANO_PX = 1600;
 export const CALIDAD_JPEG_PLANO = 0.7;
@@ -71,7 +71,9 @@ export class CapturadorImagenPlanoExpo implements CapturadorImagenPlanoPort {
 
     const opciones = { mediaTypes: ['images'], quality: 1, allowsEditing: false, exif: false };
     const resultado =
-      origen === 'camara' ? await picker.launchCameraAsync(opciones) : await picker.launchImageLibraryAsync(opciones);
+      origen === 'camara'
+        ? await abrirSelectorNativo('CAMARA', () => picker.launchCameraAsync(opciones))
+        : await abrirSelectorNativo('GALERIA', () => picker.launchImageLibraryAsync(opciones));
     if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) return null;
     const asset = resultado.assets[0] as { uri: string; width?: number; height?: number };
 

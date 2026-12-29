@@ -43,6 +43,19 @@ describe('DomainExceptionFilter', () => {
     );
   });
 
+  it.each([
+    ['uq_proyectos_cliente_dni_persona', 'Ya existe una sede registrada con ese DNI.'],
+    ['personal_dni_key', 'Ya existe una persona con ese DNI.'],
+    ['indice_desconocido', 'Ya existe un registro con esos datos.'],
+  ])('explica en lenguaje claro el duplicado de %s', (constraint, message) => {
+    const error = Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505', constraint });
+
+    filter.catch(error, mockHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+    expect(mockResponse.json).toHaveBeenCalledWith(expect.objectContaining({ message }));
+  });
+
   it('debe mapear errores de entidad no encontrada a HTTP 404 Not Found', () => {
     const error = new Error('No se encontró el cliente con ID: 123');
 

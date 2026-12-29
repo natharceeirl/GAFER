@@ -66,4 +66,17 @@ describe('captura de fotos', () => {
     const cancelado = pickerFake(null);
     expect(await new ExpoImagePickerCapturador(cancelado).seleccionarVariasDeGaleria(3)).toEqual([]);
   });
+
+  it('un fallo de Android se explica en español y dice cómo seguir, sin el error técnico', async () => {
+    const picker = pickerFake(null);
+    const tecnico = new Error("Call to function 'ExponentImagePicker' has been rejected. ActivityNotFoundException");
+    picker.launchImageLibraryAsync.mockRejectedValue(tecnico);
+    picker.launchCameraAsync = vi.fn().mockRejectedValue(tecnico);
+    const capturador = new ExpoImagePickerCapturador(picker);
+
+    await expect(capturador.seleccionarVariasDeGaleria(3)).rejects.toThrow(
+      'La galería del teléfono no respondió. Intente de nuevo o use «Tomar foto».',
+    );
+    await expect(capturador.capturarDesdeCamara()).rejects.toThrow(/^La cámara del teléfono no respondió/);
+  });
 });

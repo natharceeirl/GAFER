@@ -47,7 +47,7 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
   return (f: FilaServicio): { insumosAutorizados: InsumoAgenda[]; equiposAutorizados: EquipoAgenda[] } => ({
     insumosAutorizados: f.insumos_autorizados.flatMap((id) => {
       const i = insumos.find((x) => x.id === id);
-      const lotes = lotesPorInsumo.get(id);
+      const lotes = lotesPorInsumo.get(id) ?? [];
       return i
         ? [
             {
@@ -59,16 +59,13 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
               // Para mostrarlos en la tarjeta del insumo sin conexión (requisito 9).
               ...(i.registro_digesa ? { registroDigesa: i.registro_digesa } : {}),
               ...(i.concentracion ? { concentracion: i.concentracion } : {}),
-              ...(lotes
-                ? {
-                    lotesDisponibles: lotes.map((fila) => ({
-                      lote: fila.lote,
-                      cantidadDisponible: Number(fila.saldo),
-                      unidadMedida: i.unidad_medida,
-                      ...(fila.fecha_vencimiento ? { fechaVencimiento: fila.fecha_vencimiento } : {}),
-                    })),
-                  }
-                : {}),
+              // Siempre presente: vacía significa que ningún lote tiene stock.
+              lotesDisponibles: lotes.map((fila) => ({
+                lote: fila.lote,
+                cantidadDisponible: Number(fila.saldo),
+                unidadMedida: i.unidad_medida,
+                ...(fila.fecha_vencimiento ? { fechaVencimiento: fila.fecha_vencimiento } : {}),
+              })),
             },
           ]
         : [];
@@ -78,6 +75,15 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
       return e ? [{ id: e.id, nombre: e.nombre, codigoInterno: e.codigo_interno, tipo: e.tipo }] : [];
     }),
   });
+}
+
+/** Superficies del contrato (§7.3) en m²; la columna NUMERIC llega como texto. */
+export function superficiesContrato(f: {
+  area_tratar_m2: number | string | null;
+  area_total_m2: number | string | null;
+}): { areaTratarM2: number | null; areaTotalM2: number | null } {
+  const numero = (v: number | string | null) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  return { areaTratarM2: numero(f.area_tratar_m2), areaTotalM2: numero(f.area_total_m2) };
 }
 
 function aObjeto(v: unknown): Record<string, unknown> {
@@ -177,19 +183,29 @@ export async function cargarUltimaVisitaServicios(
 
   const registros = await db
     .selectFrom('inspecciones_auditoria')
-    .distinctOn('inspeccion_id')
-    .select(['inspeccion_id', 'payload_nuevo'])
+    .distinctOn(['inspeccion_id', 'accion'])
+    .select(['inspeccion_id', 'accion', 'payload_nuevo'])
     .where('inspeccion_id', 'in', inspecciones.map((i) => i.id))
-    .where('accion', '=', 'REGISTRO_SERVICIO_CAMPO')
+    .where('accion', 'in', ['REGISTRO_SERVICIO_CAMPO', 'REGISTRO_SERVICIO_DRT'])
     .orderBy('inspeccion_id')
+    .orderBy('accion')
     .orderBy('server_received_at', 'desc')
     .orderBy('id', 'desc')
     .execute();
-  const payloadPorInspeccion = new Map(registros.map((r) => [r.inspeccion_id, r.payload_nuevo]));
+  const payloadPorInspeccion = new Map(
+    registros.filter((r) => r.accion === 'REGISTRO_SERVICIO_CAMPO').map((r) => [r.inspeccion_id, r.payload_nuevo]),
+  );
+  const actaPorInspeccion = new Map(
+    registros.filter((r) => r.accion === 'REGISTRO_SERVICIO_DRT').map((r) => [r.inspeccion_id, r.payload_nuevo]),
+  );
   const ultimasVisitas = new Map<string, UltimaVisitaServicio>();
 
   for (const inspeccion of inspecciones) {
     const payload = aObjeto(payloadPorInspeccion.get(inspeccion.id));
+    const contacto = contactoDesdePayload(payload);
+    const diagnostico = diagnosticoDesdePayload(payload);
+    const insumos = lotesInsumosDesdePayload(payload);
+    const cebo = ceboDesdeActa(aObjeto(actaPorInspeccion.get(inspeccion.id)));
     const areas = typeof payload.areas === 'string' ? payload.areas.trim() : '';
     const metodos = Array.isArray(payload.metodos)
       ? [...new Set(payload.metodos
@@ -219,8 +235,82 @@ export async function cargarUltimaVisitaServicios(
       metodos,
       equipos: [...new Set(equipos)].filter((id) => !autorizados || autorizados.has(id)),
       ...(detalleServicio ? { detalleServicio } : {}),
+      ...(contacto ? { contacto } : {}),
+      ...(diagnostico ? { diagnostico } : {}),
+      ...(insumos.length ? { insumos } : {}),
+      ...(cebo ? { cebo } : {}),
     });
   }
 
   return ultimasVisitas;
+}
+
+function textoLimpio(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function esFecha(v: unknown): v is string {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+}
+
+/** Contacto que firmó la conformidad; si no estuvo disponible no se propone. */
+function contactoDesdePayload(payload: Record<string, unknown>): UltimaVisitaServicio['contacto'] {
+  if (payload.responsableNoDisponible === true) return undefined;
+  const nombre = textoLimpio(payload.firmanteNombre);
+  const cargo = textoLimpio(payload.firmanteCargo);
+  return nombre ? { nombre, cargo } : undefined;
+}
+
+/** Diagnóstico, acciones, observaciones y recomendaciones (el nivel de infestación cambia en cada visita). */
+function diagnosticoDesdePayload(payload: Record<string, unknown>): UltimaVisitaServicio['diagnostico'] {
+  const estadoGeneral = textoLimpio(payload.estadoGeneral);
+  const tipoInfestacion = textoLimpio(payload.tipoInfestacion);
+  const hallazgosDetalle = textoLimpio(payload.hallazgosDetalle);
+  const observacionesLibre = textoLimpio(payload.observacionesLibre);
+  const diagnostico = {
+    ...(estadoGeneral ? { estadoGeneral } : {}),
+    ...(tipoInfestacion ? { tipoInfestacion } : {}),
+    hallazgos: listaTextos(payload.hallazgos),
+    ...(hallazgosDetalle ? { hallazgosDetalle } : {}),
+    acciones: listaTextos(payload.acciones),
+    observaciones: listaTextos(payload.observaciones),
+    ...(observacionesLibre ? { observacionesLibre } : {}),
+    recomendaciones: listaTextos(payload.recomendaciones),
+  };
+  const vacio = !estadoGeneral && !tipoInfestacion && !hallazgosDetalle && !observacionesLibre
+    && [diagnostico.hallazgos, diagnostico.acciones, diagnostico.observaciones, diagnostico.recomendaciones].every((l) => !l.length);
+  return vacio ? undefined : diagnostico;
+}
+
+/** Lote y vencimiento con que se aplicó cada insumo en la visita anterior. */
+function lotesInsumosDesdePayload(payload: Record<string, unknown>): NonNullable<UltimaVisitaServicio['insumos']> {
+  if (!Array.isArray(payload.insumos)) return [];
+  return payload.insumos.flatMap((raw) => {
+    const i = aObjeto(raw);
+    const lote = textoLimpio(i.lote);
+    if (i.aplicado !== true || !esUuid(i.insumoId) || !lote) return [];
+    return [{ insumoId: i.insumoId, lote, ...(esFecha(i.vencimiento) ? { vencimiento: i.vencimiento } : {}) }];
+  });
+}
+
+/** Cebo de la visita DRT anterior: formulación, componente, gramos por estación y lote principal. */
+function ceboDesdeActa(acta: Record<string, unknown>): UltimaVisitaServicio['cebo'] {
+  const primerLote = Array.isArray(acta.lotes) ? aObjeto(acta.lotes[0]) : {};
+  const estaciones = Array.isArray(acta.planillaEstaciones) ? acta.planillaEstaciones.map(aObjeto) : [];
+  const conCebo = estaciones.find((e) => textoLimpio(e.lote) || (typeof e.cantidadGramos === 'number' && e.cantidadGramos > 0));
+  const lote = textoLimpio(primerLote.lote) || textoLimpio(conCebo?.lote);
+  const vencimiento = esFecha(primerLote.vencimiento) ? primerLote.vencimiento : conCebo?.vencimiento;
+  const tipoCebo = textoLimpio(acta.tipoCebo);
+  const tipoCeboOtro = textoLimpio(acta.tipoCeboOtro);
+  const componenteActivo = textoLimpio(acta.componenteActivo);
+  const gramos = typeof conCebo?.cantidadGramos === 'number' && conCebo.cantidadGramos > 0 ? conCebo.cantidadGramos : undefined;
+  if (!lote && !tipoCebo) return undefined;
+  return {
+    ...(tipoCebo ? { tipoCebo } : {}),
+    ...(tipoCeboOtro ? { tipoCeboOtro } : {}),
+    ...(componenteActivo ? { componenteActivo } : {}),
+    ...(gramos !== undefined ? { cantidadGramos: gramos } : {}),
+    lote,
+    ...(esFecha(vencimiento) ? { vencimiento } : {}),
+  };
 }

@@ -11,6 +11,7 @@ import {
   crearServicio,
   listarSedesConServicios,
 } from './sedes-api';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 
 export const sedesKeys = {
   todos: ['sedes'] as const,
@@ -29,7 +30,11 @@ export function useSedes(clienteId: string | null) {
 /** Cualquier cambio en una sede o en sus servicios deja obsoleta la lectura conjunta del expediente. */
 function useInvalidarSedes() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: sedesKeys.todos });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: sedesKeys.todos }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]);
 }
 
 export function useCrearSede() {

@@ -11,6 +11,8 @@ import { useExportarAuditoria, useRegistroAuditoria } from '../api/use-auditoria
 import { DetalleEventoDrawer } from '../components/DetalleEventoDrawer';
 import { fechaHoraLima, NOMBRE_MODULO, NOMBRE_ROL_AUDITORIA, nombreDe } from '../model/etiquetas';
 import './auditoria-page.css';
+import { RangoFechas } from '../../../shared/ui/molecules/CampoFecha';
+import { toast } from '../../../shared/lib/toast';
 
 const CAMPOS_TEXTO: Array<{ id: keyof FiltrosAuditoria; etiqueta: string; placeholder: string }> = [
   { id: 'actorUsuario', etiqueta: 'Usuario', placeholder: 'p. ej. SUP.UNO' },
@@ -75,7 +77,12 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
   }
 
   function exportarCsv() {
-    exportar.mutate(filtros, { onSuccess: (archivo) => guardarArchivo(archivo, nombreArchivo()) });
+    exportar.mutate(filtros, {
+      onSuccess: (archivo) => {
+        guardarArchivo(archivo, nombreArchivo());
+        toast.exito('Registro de auditoría exportado a CSV.');
+      },
+    });
   }
 
   const pagina = consulta.data;
@@ -127,14 +134,12 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
       />
       <div className="aud-page__cuerpo">
         <form className="aud-filtros" onSubmit={buscar} aria-label="Filtros del registro">
-          <label>
-            <span>Desde</span>
-            <input type="date" value={borrador.desde ?? ''} onChange={(e) => cambiar('desde', e.target.value)} />
-          </label>
-          <label>
-            <span>Hasta</span>
-            <input type="date" value={borrador.hasta ?? ''} onChange={(e) => cambiar('hasta', e.target.value)} />
-          </label>
+          <RangoFechas
+            idPrefijo="aud"
+            desde={borrador.desde ?? ''}
+            hasta={borrador.hasta ?? ''}
+            onCambiar={(rango) => setBorrador((prev) => ({ ...prev, ...rango }))}
+          />
           <label>
             <span>Rol</span>
             <select value={borrador.actorRol ?? ''} onChange={(e) => cambiar('actorRol', e.target.value)}>

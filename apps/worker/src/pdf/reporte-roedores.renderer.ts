@@ -5,9 +5,15 @@ import {
   EstadoVisitaEstacionSchema,
   LEYENDA_ESTADO_VISITA,
   LEYENDA_TIPO_DISPOSITIVO,
+  PorcentajeConsumoSchema,
   TIPOS_DISPOSITIVO,
   estadoVisitaDeEstacion,
+  grillaDeCalor,
+  radioDeCalor,
+  rasterizarCalor,
   tipoDispositivoDeEstacion,
+  type FocoCalor,
+  type PaletaCalor,
 } from '@gafer/contracts';
 import type {
   CeldaHistorialConsumo,
@@ -28,7 +34,9 @@ import type {
   TipoEstacion,
 } from '@gafer/contracts';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
-import { barraDeProgreso, barrasHorizontales, graficoDeLinea, graficoDeTorta, ALTO_BARRA } from './reporte-roedores-graficos';
+import { CEBOS_DRT } from './etiquetas-cebo';
+import { pngRgba } from './png-rgba';
+import { barraDeProgreso, barrasHorizontales, graficoDeLinea, graficoDeTorta, ALTO_BARRA, type PorcionTorta } from './reporte-roedores-graficos';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -45,6 +53,16 @@ export const COLORES_AURA: Record<Exclude<ColorAura, 'SIN_COLOR'>, string> = {
   NARANJA: '#b3501e',
   ROJO: '#9c2c21',
 };
+/** Los mismos colores del aura, como componentes para el mapa de calor. */
+const PALETA_CALOR_PDF: PaletaCalor = {
+  VERDE: rgb(COLORES_AURA.VERDE),
+  AMARILLO: rgb(COLORES_AURA.AMARILLO),
+  NARANJA: rgb(COLORES_AURA.NARANJA),
+  ROJO: rgb(COLORES_AURA.ROJO),
+};
+function rgb(hex: string): [number, number, number] {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
 export const COLORES_ICONO: Record<ColorIcono, string> = { VERDE: '#056138', ROJO: '#9c2c21' };
 
 const TINTA = '#0f1110';
@@ -72,18 +90,19 @@ function bajoMargen(doc: Doc): number {
 /** Mismas medidas que el lienzo web, en unidades del plano. */
 const TAMANO_CUADRICULA = 32;
 const RADIO_ESTACION = 10;
-const RADIO_AURA = 17;
-/** Opacidad del halo propio de cada estación (igual que el lienzo web). */
-const OPACIDAD_HALO = 0.28;
+/** Puntos del PDF por celda del mapa de calor: el campo es suave y el visor lo estira con suavizado. */
+const PUNTOS_POR_CELDA_CALOR = 1.5;
+/** Etiqueta del contenido marcado que envuelve la imagen del mapa de calor. */
+export const MARCA_MAPA_DE_CALOR = 'MapaDeCalor';
+const MAXIMO_CELDAS_CALOR = 400;
 /** GAF-102: marcador de la leyenda de GAFER, en unidades del plano (igual que el lienzo web). */
 const RADIO_MARCADOR = 16;
-const RADIO_AURA_MARCADOR = 24;
 /** Radio del círculo de estado respecto del triángulo: queda inscrito (toca sus lados). */
 const PROPORCION_CIRCULO = 0.5;
 /**
  * Sobre la imagen del plano (GAF-101) no hay escala del terreno: como en la web, la estación mide lo mismo con
  * cualquier imagen. Una unidad del plano se dibuja como un píxel CSS (0,75 pt): la estación queda del tamaño de la web
- * (22 px) y el mapa de calor conserva su radio de irradiación.
+ * (22 px).
  */
 const ESCALA_SOBRE_IMAGEN = 0.75;
 
@@ -210,6 +229,10 @@ function encabezado(doc: Doc, d: DatosInformePdf, r: ReporteRoedores, logo: Logo
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
   for (const linea of lineas) doc.text(linea, MARGEN, doc.y, { width: ANCHO_UTIL });
   doc.moveDown(0.8);
+}
+
+function ceboTexto(tipo: string | null | undefined): string {
+  return tipo ? (CEBOS_DRT[tipo] ?? tipo) : SIN_DATO;
 }
 
 /** HH:mm de una hora guardada como HH:mm o HH:mm:ss. */
@@ -471,7 +494,7 @@ function insumosUtilizados(doc: Doc, d: DatosInformePdf, r: ReporteRoedores): vo
   const control = d.registro?.controlRoedores;
   if (insumos.length > 0) {
     const filas: Celda[][] = insumos.map((i) => [
-      i.rodenticida,
+      ceboTexto(i.rodenticida),
       i.lote ?? SIN_DATO,
       i.vencimiento ? fecha(i.vencimiento) : SIN_DATO,
       String(i.estaciones),
@@ -507,7 +530,7 @@ function insumosUtilizados(doc: Doc, d: DatosInformePdf, r: ReporteRoedores): vo
         { titulo: 'Cebos repuestos', ancho: 0.24 },
       ],
       control.lotes.map((l, i) => [
-        control.tipoCeboOtro ?? control.tipoCebo ?? SIN_DATO,
+        control.tipoCeboOtro ?? control.tipoCeboEtiqueta ?? ceboTexto(control.tipoCebo),
         l.lote,
         l.vencimiento ? fecha(l.vencimiento) : SIN_DATO,
         i === 0 && control.cebosRepuestos !== null ? String(control.cebosRepuestos) : SIN_DATO,
@@ -708,7 +731,7 @@ function filaResumenEstacion(e: EstacionReporteRoedores, r: ReporteRoedores, ley
   return [
     `E-${e.estacion.numero}`,
     leyenda ? { texto: tipo.texto, color: tipo.color } : tipo.texto,
-    inspeccion?.tipoCebo ?? SIN_DATO,
+    ceboTexto(inspeccion?.tipoCebo),
     gramos(inspeccion?.cantidadGramos),
     consumo,
     estado,
@@ -729,7 +752,7 @@ function filasDeHistorial(e: EstacionReporteRoedores): Celda[][] {
     id,
     fecha(h.fecha),
     // GAF-102: una trampa no lleva cebo; su atrayente, si lo tiene, va en `tipoCebo`.
-    h.tipoCebo ?? SIN_DATO,
+    ceboTexto(h.tipoCebo),
     gramos(h.cantidadGramos),
     h.huboConsumo ? `Sí${h.porcentajeConsumo !== undefined ? ` (${h.porcentajeConsumo}%)` : ''}` : 'No',
     gramos(h.cantidadReposicion ?? h.cantidadRepuesta),
@@ -771,7 +794,7 @@ function estadisticasDeLaInspeccion(doc: Doc, d: DatosInformePdf, r: ReporteRoed
   doc.y += alto + 10;
 
   mapaComparativo(doc, r, d, leyenda);
-  consumoPorZona(doc, e);
+  graficoDeConsumo(doc, e, r.planos);
   estadoActual(doc, e, leyenda);
   cumplimientoDelPrograma(doc, e);
   accionesPendientes(doc, d.accionesPendientes ?? []);
@@ -816,19 +839,57 @@ function dibujarEnMarco(doc: Doc, plano: PlanoReporteRoedores, bytes: Buffer | u
   else mapa(doc, plano, marco, leyenda);
 }
 
-/** §10.2 torta: qué porcentaje de las estaciones con consumo de la visita está en cada zona (plano). */
-function consumoPorZona(doc: Doc, e: EstadisticasReporteRoedores): void {
-  subtitulo(doc, 'Porcentaje de consumo por zona del local', 140);
-  nota(doc, 'Estaciones con consumo en la visita según la zona (plano) donde están.');
+type ConsumoPorEstacion = NonNullable<EstadisticasReporteRoedores['consumoPorEstacion']>;
+
+/**
+ * Consumo por estación del reporte, si se calculó así (local de un solo plano). Los reportes congelados antes de
+ * separar el campo traían las estaciones en `porZona`, con el porcentaje de consumo en `conConsumo` (1 = sin porcentaje).
+ */
+function detallePorEstacion(e: EstadisticasReporteRoedores, planos: readonly PlanoReporteRoedores[]): ConsumoPorEstacion | null {
+  if (e.consumoPorEstacion) return e.consumoPorEstacion;
+  if (planos.length !== 1 || !/^Estación #\d+$/.test(e.porZona[0]?.zona ?? '') || e.porZona[0].zona === planos[0].nombre) return null;
+  return e.porZona.map(({ zona, estaciones, conConsumo }) => {
+    const numero = /^Estación #(\d+)$/.exec(zona);
+    const registrado = PorcentajeConsumoSchema.safeParse(conConsumo);
+    return {
+      numero: numero ? Number(numero[1]) : null,
+      estaciones,
+      peso: conConsumo,
+      porcentajeConsumo: numero && registrado.success ? registrado.data : null,
+    };
+  });
+}
+
+function porcionDeEstacion({ numero, estaciones, peso, porcentajeConsumo }: ConsumoPorEstacion[number]): PorcionTorta {
+  if (numero === null) {
+    return { etiqueta: 'Otras estaciones', valor: peso, detalle: ` del total (${estaciones} ${estaciones === 1 ? 'estación' : 'estaciones'})` };
+  }
+  const registrado = porcentajeConsumo === null ? 'consumo sin porcentaje registrado' : `consumo registrado: ${porcentajeConsumo}%`;
+  return { etiqueta: `Estación #${numero}`, valor: peso, detalle: ` del total (${registrado})` };
+}
+
+/**
+ * §10.2 torta: cómo se reparte el consumo de la visita. Con varios planos, estaciones con consumo por zona (plano); con
+ * uno solo, el consumo registrado en cada estación.
+ */
+function graficoDeConsumo(doc: Doc, e: EstadisticasReporteRoedores, planos: readonly PlanoReporteRoedores[]): void {
+  const porEstacion = detallePorEstacion(e, planos);
+  subtitulo(doc, porEstacion ? 'Porcentaje de consumo por estación' : 'Porcentaje de consumo por zona del local', 140);
+  nota(
+    doc,
+    porEstacion
+      ? 'Parte del consumo total de la visita que corresponde a cada estación. Entre paréntesis, el consumo registrado en la estación.'
+      : 'Estaciones con consumo en la visita según la zona (plano) donde están.',
+  );
   const alto = 110;
   asegurar(doc, alto);
   const dibujado = graficoDeTorta(
     doc,
     { x: MARGEN, y: doc.y + 4, ancho: ANCHO_UTIL, alto },
-    e.porZona.map((z) => ({ etiqueta: z.zona, valor: z.conConsumo })),
+    porEstacion ? porEstacion.map(porcionDeEstacion) : e.porZona.map((z) => ({ etiqueta: z.zona, valor: z.conConsumo })),
   );
   if (dibujado) doc.y += alto + 8;
-  else nota(doc, 'Sin actividad en la visita: ninguna zona registra consumo.');
+  else nota(doc, `Sin actividad en la visita: ninguna ${porEstacion ? 'estación' : 'zona'} registra consumo.`);
 }
 
 /** §10.2 barras horizontales: estaciones en verde y en rojo (consumo hoy) y por color del aura. */
@@ -878,11 +939,11 @@ function cumplimientoDelPrograma(doc: Doc, e: EstadisticasReporteRoedores): void
 
 /**
  * §10.2 lista: acciones correctivas pendientes del cliente. Regla (a confirmar con GAFER): recomendaciones dadas en
- * visitas anteriores del programa que se vuelven a recomendar en esta visita.
+ * visitas anteriores del programa que se vuelven a recomendar en esta visita y no están marcadas como cumplidas.
  */
 function accionesPendientes(doc: Doc, acciones: readonly AccionCorrectivaPendiente[]): void {
   subtitulo(doc, 'Acciones correctivas pendientes del cliente', 50);
-  nota(doc, 'Recomendaciones dadas en visitas anteriores del programa que se vuelven a recomendar en esta visita.');
+  nota(doc, 'Recomendaciones dadas en visitas anteriores del programa que se vuelven a recomendar en esta visita y no figuran como cumplidas.');
   if (acciones.length === 0) {
     doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text('No hay recomendaciones de visitas anteriores pendientes.', MARGEN, doc.y + 2, { width: ANCHO_UTIL });
     return;
@@ -1056,16 +1117,20 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco, leyenda: Leye
 
   const poligono = plano.puntos.map((p) => e.a(p)).map((p) => [p.x, p.y] as [number, number]);
   const cerrado = plano.cerrado && poligono.length >= 3;
-  if (cerrado) {
-    doc.save().polygon(...poligono).fillOpacity(0.12).fill(COLORES_AURA.VERDE).restore();
-    // Mapa de calor (§5.4): cada estación con aura irradia un halo que se desvanece con la distancia; donde dos se
-    // superponen el color se intensifica. Recortado al terreno, igual que el lienzo web.
-    if (conAura(leyenda)) {
-      doc.save();
-      doc.polygon(...poligono).clip();
-      mapaDeCalor(doc, plano.irradiacion.map((h) => ({ ...h, centro: e.a(h.posicion) })), e.s);
-      doc.restore();
-    }
+  if (cerrado) doc.save().polygon(...poligono).fillOpacity(0.12).fill(COLORES_AURA.VERDE).restore();
+  // Mapa de calor (§5.4), recortado al terreno como en el lienzo web (sin terreno cerrado, al marco). La escala del
+  // plano es su espacio de 0 a 1000 unidades llevado a puntos.
+  if (conAura(leyenda)) {
+    doc.save();
+    if (cerrado) doc.polygon(...poligono).clip();
+    mapaDeCalor(
+      doc,
+      plano.irradiacion.map((h) => ({ ...e.a(h.posicion), colorAura: h.colorAura })),
+      plano.estaciones.map((est) => e.a(est.posicion)),
+      marco,
+      1000 * e.s,
+    );
+    doc.restore();
   }
   if (poligono.length >= 2) {
     doc.save();
@@ -1138,9 +1203,11 @@ function mapaConImagen(
       doc,
       plano.irradiacion.flatMap((h) => {
         const posicion = posiciones.get(h.estacionId);
-        return posicion ? [{ ...h, centro: a(posicion) }] : [];
+        return posicion ? [{ ...a(posicion), colorAura: h.colorAura }] : [];
       }),
-      ESCALA_SOBRE_IMAGEN,
+      [...posiciones.values()].map(a),
+      { x, y, ancho, alto },
+      Math.sqrt(ancho * alto),
     );
   }
   estacionesEn(
@@ -1157,23 +1224,28 @@ function mapaConImagen(
   return alto;
 }
 
-type IrradiacionDibujada = PlanoReporteRoedores['irradiacion'][number] & { centro: Punto };
-
 /**
- * Mapa de calor (§5.4): cada estación con aura irradia un halo que se desvanece con la distancia; donde dos se
- * superponen el color se intensifica. `escala` pasa el radio (unidades del plano) a puntos.
+ * Mapa de calor (§5.4), el mismo campo que la web y la app (`@gafer/contracts`): cada estación con aura aporta una
+ * mancha gaussiana pesada por su nivel, las manchas se suman (el área entre estaciones próximas también se colorea) y la
+ * intensidad baja con la distancia. El radio sigue la separación entre `posiciones` (todas las estaciones), en la escala
+ * del plano. Se muestrea en una grilla sobre `area` y se inserta como imagen con transparencia, en puntos del PDF.
  */
-function mapaDeCalor(doc: Doc, irradiacion: readonly IrradiacionDibujada[], escala: number): void {
-  for (const h of irradiacion) {
-    if (h.colorAura === 'SIN_COLOR') continue;
-    const color = COLORES_AURA[h.colorAura];
-    const c = h.centro;
-    const radio = h.radio * escala;
-    const gradiente = doc.radialGradient(c.x, c.y, 0, c.x, c.y, radio);
-    gradiente.stop(0, color, h.intensidad);
-    gradiente.stop(1, color, 0);
-    doc.circle(c.x, c.y, radio).fill(gradiente);
-  }
+function mapaDeCalor(doc: Doc, focos: readonly FocoCalor[], posiciones: readonly Punto[], area: Marco, escala: number): void {
+  if (!focos.some((f) => f.colorAura !== 'SIN_COLOR') || area.ancho <= 0 || area.alto <= 0) return;
+  const { columnas, filas } = grillaDeCalor(area.ancho, area.alto, PUNTOS_POR_CELDA_CALOR, MAXIMO_CELDAS_CALOR);
+  const pixeles = rasterizarCalor({
+    focos: focos.map((f) => ({ ...f, x: f.x - area.x, y: f.y - area.y })),
+    radio: radioDeCalor(posiciones, escala),
+    ancho: area.ancho,
+    alto: area.alto,
+    columnas,
+    filas,
+    paleta: PALETA_CALOR_PDF,
+  });
+  // Contenido marcado con su propia etiqueta: la capa se distingue de las imágenes del plano al leer el PDF.
+  doc.markContent(MARCA_MAPA_DE_CALOR);
+  doc.image(pngRgba(columnas, filas, pixeles), area.x, area.y, { width: area.ancho, height: area.alto });
+  doc.endMarkedContent();
 }
 
 /** El reporte anterior a GAF-102 siempre dibuja el aura; con la leyenda de GAFER, solo si se congeló con ella. */
@@ -1183,8 +1255,8 @@ function conAura(leyenda: Leyenda): boolean {
 
 /**
  * Ícono de cada estación con su número. Con la leyenda de GAFER (GAF-102): triángulo del color del tipo de dispositivo y
- * círculo del color del estado en la visita, con el halo del aura si el reporte la lleva. Antes: forma por tipo de
- * estación, borde por la última inspección y halo de aura.
+ * círculo del color del estado en la visita. Antes: forma por tipo de estación y borde por la última inspección. El aura
+ * va en el mapa de calor, debajo.
  */
 function estacionesEn(
   doc: Doc,
@@ -1193,13 +1265,10 @@ function estacionesEn(
   leyenda: Leyenda,
 ): void {
   if (leyenda) {
-    for (const { estacion, centro } of estaciones) marcadorGafer(doc, estacion, centro, k, leyenda.aura);
+    for (const { estacion, centro } of estaciones) marcadorGafer(doc, estacion, centro, k);
     return;
   }
   for (const { estacion, centro: c } of estaciones) {
-    if (estacion.colorAura !== 'SIN_COLOR') {
-      doc.save().circle(c.x, c.y, RADIO_AURA * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
-    }
     doc.save();
     formaEstacion(doc, c, RADIO_ESTACION * k, estacion.tipoEstacion);
     doc.lineWidth(2 * k).fillAndStroke(PAPEL, COLORES_ICONO[estacion.colorIcono]);
@@ -1236,11 +1305,8 @@ function triangulo(doc: Doc, c: Punto, radio: number): Doc {
 }
 
 /** Marcador de la leyenda de GAFER: triángulo (tipo de dispositivo) con el círculo (estado) inscrito y el número. */
-function marcadorGafer(doc: Doc, estacion: EstacionReporteRoedores['estacion'], c: Punto, k: number, aura: boolean): void {
+function marcadorGafer(doc: Doc, estacion: EstacionReporteRoedores['estacion'], c: Punto, k: number): void {
   const radio = RADIO_MARCADOR * k;
-  if (aura && estacion.colorAura !== 'SIN_COLOR') {
-    doc.save().circle(c.x, c.y, RADIO_AURA_MARCADOR * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
-  }
   doc.save();
   triangulo(doc, c, radio).lineJoin('round').lineWidth(0.8 * k).fillAndStroke(LEYENDA_TIPO_DISPOSITIVO[tipoDispositivoDeEstacion(estacion)].color, TINTA);
   doc.restore();
@@ -1356,7 +1422,7 @@ function leyendas(doc: Doc): void {
     doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO).text(TEXTO_AURA[nivel], cx + 9, cy - 4, { width: paso - 18, lineBreak: false });
   });
   doc.font('Helvetica-Oblique').fontSize(7).fillColor(COLOR_SUAVE);
-  doc.text('Sube o baja un nivel por visita. El halo irradia y se intensifica donde hay estaciones cercanas.', xa + 8, y + 44, {
+  doc.text('Sube o baja un nivel por visita. El color irradia y se intensifica entre estaciones cercanas.', xa + 8, y + 44, {
     width: ancho - 16,
   });
   doc.x = MARGEN;
@@ -1383,7 +1449,8 @@ function asegurar(doc: Doc, alto: number): void {
 }
 
 function titulo(doc: Doc, texto: string): void {
-  if (doc.y + 40 > bajoMargen(doc)) doc.addPage({ size: 'A4', layout: 'portrait', margins: MARGENES });
+  // Room for the title plus a subtitle and its first line, so a heading is never left alone at the foot of a page.
+  if (doc.y + 75 > bajoMargen(doc)) doc.addPage({ size: 'A4', layout: 'portrait', margins: MARGENES });
   else doc.y += 10;
   doc.font('Helvetica-Bold').fontSize(11).fillColor(COLOR_TEXTO).text(texto, MARGEN, doc.y, { width: anchoUtil(doc) });
   doc.moveDown(0.3);

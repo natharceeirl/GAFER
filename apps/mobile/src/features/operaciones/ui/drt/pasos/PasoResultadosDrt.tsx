@@ -172,9 +172,10 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
             testID="btn-ajustar-resultados-drt"
             style={local.botonAjuste}
             accessibilityRole="button"
+            accessibilityLabel="Corregir los totales calculados"
             onPress={() => setAjusteAbierto(true)}
           >
-            <Text style={local.textoAjuste}>Ajustar manualmente</Text>
+            <Text style={local.textoAjuste}>Corregir</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -217,7 +218,7 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
           accessibilityRole="button"
           onPress={() => setAjusteAbierto(false)}
         >
-          <Text style={local.textoAjuste}>Ocultar ajuste</Text>
+          <Text style={local.textoAjuste}>Terminar de corregir</Text>
         </TouchableOpacity>
       ) : null}
 

@@ -23,6 +23,7 @@ import { estacionRevisada, type EntradaHistorial } from '../../../model/recorrid
 import { CampoDecimal } from '../CampoDecimal';
 import { useEtiquetasFormulario } from '../../../model/etiquetas-formulario';
 import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
+import { fechaHoy } from '../../../../../shared/ui/tiempo';
 
 /** Texto mínimo de campo (sp) y alturas táctiles: 48 dp en lo secundario, 56 dp en lo principal. */
 export const TEXTO_CAMPO = 16;
@@ -783,6 +784,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                       valor={est.vencimiento}
                       error={errores.vencimiento}
                       mostrarHoy={false}
+                      minimo={fechaHoy()}
                       deshabilitado={bloqueada}
                       onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
                       onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}

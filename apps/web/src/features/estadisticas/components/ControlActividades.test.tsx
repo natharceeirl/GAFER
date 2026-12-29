@@ -45,7 +45,10 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
     expect(filas[0]).toHaveTextContent('—');
     expect(filas[1]).toHaveTextContent('Juan Perez Gomez');
     expect(within(filas[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Juan Perez Gomez', '4', '3', '75 %', '5', '1']);
-    expect(within(filas[1]).getByRole('cell', { name: 'Juan Perez Gomez' })).toHaveAttribute('title', 'Juan Perez Gomez');
+    expect(within(filas[1]).getByText('Juan Perez Gomez')).toHaveAttribute('title', 'Juan Perez Gomez');
+    // 0.4: tabla común con buscador y columnas ordenables.
+    expect(screen.getByRole('searchbox', { name: 'Buscar en la tabla' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Cumplimiento' })).toHaveAttribute('aria-sort', 'none');
     // El cumplimiento lleva el tono del semáforo: 75 % queda en amarillo.
     expect(within(filas[1]).getByText('75 %').closest('.dash-cumpl')).toHaveClass('dash-cumpl--amarillo');
     expect(filas[2]).toHaveTextContent('Sin titular');
@@ -60,7 +63,7 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
   it('filtra por técnico y por período', async () => {
     simularApiEstadisticas(fetchMock, { tecnicos });
     montar();
-    await screen.findByText('Juan Perez Gomez', { selector: 'td' });
+    await screen.findByText('Juan Perez Gomez', { selector: 'td span' });
 
     fireEvent.change(await screen.findByLabelText('Técnico'), { target: { value: OTRO_TECNICO_ID } });
     await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/actividades').at(-1)?.get('tecnicoId')).toBe(OTRO_TECNICO_ID));
@@ -78,7 +81,7 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
       sedes: { [CLIENTE_ID]: [{ id: PROYECTO_ID, nombre: 'PLANTA_NORTE' }] },
     });
     montar();
-    await screen.findByText('Juan Perez Gomez', { selector: 'td' });
+    await screen.findByText('Juan Perez Gomez', { selector: 'td span' });
 
     expect(screen.getByLabelText('Sede')).toBeDisabled();
     await screen.findByRole('option', { name: 'KAPPA · Kappa Energía S.A.' });

@@ -11,6 +11,7 @@ interface FilaRegistro {
   inspeccion_id: string;
   codigo_inspeccion: string;
   fecha: string;
+  hora: string;
   proyecto_id: string;
   servicio_id: string;
   proyecto_nombre: string;
@@ -44,6 +45,7 @@ export class KyselyEstadisticasDrtRepository implements EstadisticasDrtRepositor
         i.id AS inspeccion_id,
         i.codigo_inspeccion,
         to_char(COALESCE(v.fecha, i.fecha_ejecucion), 'YYYY-MM-DD') AS fecha,
+        to_char(COALESCE(i.hora_inicio, (i.created_at AT TIME ZONE 'America/Lima')::time), 'HH24:MI:SS') AS hora,
         p.id AS proyecto_id,
         s.id AS servicio_id,
         p.nombre AS proyecto_nombre,
@@ -65,6 +67,7 @@ export class KyselyEstadisticasDrtRepository implements EstadisticasDrtRepositor
       inspeccionId: f.inspeccion_id,
       codigoInspeccion: f.codigo_inspeccion,
       fecha: f.fecha,
+      hora: f.hora,
       proyectoId: f.proyecto_id,
       servicioId: f.servicio_id,
       proyectoNombre: f.proyecto_nombre,

@@ -148,6 +148,20 @@ describe('Motor de sincronización', () => {
     expect((await archivos.listarPorInspeccion(SERVICIO))[0].upload_status).not.toBe('UPLOADED');
   });
 
+  it('D1: una visita que ya no existe (400 con código) se informa con la acción, sin UUID ni código HTTP', async () => {
+    await outbox.encolar(op(1));
+    api.asegurarInspeccion.mockRejectedValue(new ApiError(
+      'La visita 1d2c3b4a-0000-4000-8000-000000000001 no existe o no pertenece al servicio 1d2c3b4a-0000-4000-8000-000000000002',
+      400,
+      { statusCode: 400, codigo: 'VISITA_INEXISTENTE', message: 'La visita 1d2c3b4a-0000-4000-8000-000000000001 no existe' },
+    ));
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: respuestaLote([op(1).operationId]) }));
+
+    expect(r).toMatchObject({ estado: 'DATOS_RECHAZADOS', error: 'La visita ya no existe en el sistema: toque Descartar.' });
+    expect(await outbox.listarRechazos()).toEqual([{ servicioId: SERVICIO, motivo: 'La visita ya no existe en el sistema: toque Descartar.' }]);
+  });
+
   it('si el servidor no deja abrir la inspección (403), queda SIN_PERMISO: datos guardados, sin reintentar en bucle', async () => {
     await outbox.encolar(op(1));
     await outbox.encolar(op(2));
@@ -158,7 +172,8 @@ describe('Motor de sincronización', () => {
 
     expect(r.estado).toBe('SIN_PERMISO');
     expect(r.error).toMatch(/asignada a otro técnico/);
-    expect(r.error).toMatch(/guardados en el teléfono/);
+    // D1: el motivo dice qué hacer (Reintentar cuando el supervisor la asigne).
+    expect(r.error).toMatch(/toque Reintentar/);
     expect(outbox.obtenerPendientes()).toHaveLength(0);
     expect(await outbox.contarFallidas(SERVICIO)).toBe(2);
 
@@ -202,7 +217,7 @@ describe('Motor de sincronización', () => {
 
     expect(r.estado).toBe('DATOS_RECHAZADOS');
     expect(r.error).toBe('Hay datos rechazados por el servidor. Revise y use Reintentar.');
-    expect(await outbox.listarRechazos()).toEqual([{ servicioId: SERVICIO, motivo: 'HTTP 422: payload inválido' }]);
+    expect(await outbox.listarRechazos()).toEqual([{ servicioId: SERVICIO, motivo: 'payload inválido. Avise a su supervisor y toque Reintentar cuando lo resuelva.' }]);
     expect(r.error).not.toMatch(/se reintentará/);
   });
 
@@ -269,7 +284,7 @@ describe('Motor de sincronización', () => {
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn, onInspeccionCerrada }));
 
     expect(r.estado).toBe('INSPECCION_CERRADA');
-    expect(r.error).toBe('HTTP 409: La inspección está cerrada');
+    expect(r.error).toBe('El servicio ya fue cerrado por otro técnico: sus cambios no se pueden enviar. Toque Descartar.');
     expect(onInspeccionCerrada).toHaveBeenCalledWith(SERVICIO);
   });
 
@@ -563,7 +578,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
 
     expect(r.estado).toBe('CIERRE_DENEGADO');
-    expect(r.error).toBe('No tiene permisos para cerrar servicios de otros técnicos');
+    expect(r.error).toBe('Usted no figura como participante de este servicio. Avise a su supervisor; cuando lo agregue, toque Reintentar.');
     expect(await envios.listarCierresRechazados()).toEqual([{ servicioId: SERVICIO, motivo: r.error }]);
     expect(await envios.listarCierresPendientes()).toEqual([]);
     expect(await archivos.listarPorInspeccion(SERVICIO)).toHaveLength(1);

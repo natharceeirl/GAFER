@@ -114,6 +114,7 @@ export const InsumoSchema = z.object({
   proveedor: z.string().nullish().describe('Proveedor'),
   ...FichaTecnicaInsumoShape,
   estado: EstadoActivoInactivoSchema,
+  createdAt: z.string().nullish().describe('Fecha y hora de alta (ISO 8601); la envía el API en los listados'),
 });
 export type Insumo = z.infer<typeof InsumoSchema>;
 
@@ -121,7 +122,7 @@ export type Insumo = z.infer<typeof InsumoSchema>;
  * Spec §7.4: la autorización DIGESA (resolución directoral, PDF) es obligatoria en el alta. Los insumos registrados
  * antes de esta regla pueden no tenerla: se siguen leyendo y editando, y la pantalla avisa que falta.
  */
-export const InsumoRegistroSchema = InsumoSchema.omit({ id: true, estado: true }).extend({
+export const InsumoRegistroSchema = InsumoSchema.omit({ id: true, estado: true, createdAt: true }).extend({
   resolucionKey: z.string({ required_error: 'Adjunte la autorización DIGESA (resolución directoral)' })
     .min(1, 'Adjunte la autorización DIGESA (resolución directoral)')
     .describe('Clave en MinIO S3 del PDF de la autorización DIGESA (resolución directoral)'),
@@ -181,10 +182,11 @@ export const PersonalSchema = z.object({
   telefono: TelefonoSchema.describe('Teléfono celular'),
   usuario: z.string().nullish().describe('Nombre de usuario'),
   estado: EstadoActivoInactivoSchema,
+  createdAt: z.string().nullish().describe('Fecha y hora de alta (ISO 8601); la envía el API en los listados'),
 });
 export type Personal = z.infer<typeof PersonalSchema>;
 
-export const PersonalRegistroSchema = PersonalSchema.omit({ id: true, estado: true });
+export const PersonalRegistroSchema = PersonalSchema.omit({ id: true, estado: true, createdAt: true });
 export type PersonalRegistro = z.infer<typeof PersonalRegistroSchema>;
 
 /** Datos que se pueden actualizar de un personal ya registrado: cualquier subconjunto de los del alta. */

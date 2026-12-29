@@ -11,7 +11,7 @@ import {
 
 const clienteValido: DatosCliente = {
   razonSocial: 'Muestra Alimentos S.A.C.',
-  ruc: '20611122233',
+  ruc: '20611122242',
   codigoCorto: 'MUESTRA',
   direccionFiscal: 'Av. Ejército 101, Yanahuara',
   giro: 'Alimentos',
@@ -159,7 +159,7 @@ describe('validarProyecto (§7.2)', () => {
     expect(validarProyecto({ ...proyectoValido, montoPresupuestado: '0', moneda: 'USD' }, [])).toEqual({});
     expect(validarProyecto({ ...proyectoValido, montoPresupuestado: '-10' }, []).montoPresupuestado).toBeDefined();
     expect(validarProyecto({ ...proyectoValido, montoPresupuestado: 'abc' }, []).montoPresupuestado).toBeDefined();
-    expect(validarProyecto({ ...proyectoValido, montoPresupuestado: '10000000000', moneda: 'PEN' }, []).montoPresupuestado).toMatch(
+    expect(validarProyecto({ ...proyectoValido, montoPresupuestado: '10000000006', moneda: 'PEN' }, []).montoPresupuestado).toMatch(
       /9999999999\.99/,
     );
     expect(validarProyecto({ ...proyectoValido, montoPresupuestado: '100', moneda: 'EUR' }, []).moneda).toBe(
@@ -238,7 +238,7 @@ describe('validarServicio (§7.3)', () => {
     expect(validarServicio({ ...servicioValido, monto: '0', moneda: 'USD' })).toEqual({});
     expect(validarServicio({ ...servicioValido, monto: '-20' }).monto).toBeDefined();
     expect(validarServicio({ ...servicioValido, monto: 'invalido' }).monto).toBeDefined();
-    expect(validarServicio({ ...servicioValido, monto: '10000000000', moneda: 'PEN' }).monto).toMatch(/9999999999\.99/);
+    expect(validarServicio({ ...servicioValido, monto: '10000000006', moneda: 'PEN' }).monto).toMatch(/9999999999\.99/);
     expect(validarServicio({ ...servicioValido, monto: '100', moneda: 'EUR' }).moneda).toBe(
       'Seleccione una moneda válida (PEN o USD).',
     );

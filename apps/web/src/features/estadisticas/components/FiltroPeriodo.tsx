@@ -1,4 +1,5 @@
 import type { Periodo } from '../model/periodo';
+import { RangoFechas } from '../../../shared/ui/molecules/CampoFecha';
 
 interface Props {
   prefijo: string;
@@ -9,27 +10,12 @@ interface Props {
 /** Fechas desde y hasta (inclusive) con que se consulta el API. */
 export function FiltroPeriodo({ prefijo, periodo, onCambiar }: Props) {
   return (
-    <>
-      <label className="graf-filtro" htmlFor={`${prefijo}-desde`}>
-        <span>Desde</span>
-        <input
-          id={`${prefijo}-desde`}
-          type="date"
-          value={periodo.desde}
-          max={periodo.hasta || undefined}
-          onChange={(e) => onCambiar({ ...periodo, desde: e.target.value })}
-        />
-      </label>
-      <label className="graf-filtro" htmlFor={`${prefijo}-hasta`}>
-        <span>Hasta</span>
-        <input
-          id={`${prefijo}-hasta`}
-          type="date"
-          value={periodo.hasta}
-          min={periodo.desde || undefined}
-          onChange={(e) => onCambiar({ ...periodo, hasta: e.target.value })}
-        />
-      </label>
-    </>
+    <RangoFechas
+      idPrefijo={prefijo}
+      desde={periodo.desde}
+      hasta={periodo.hasta}
+      claseCampo="graf-filtro"
+      onCambiar={(rango) => onCambiar({ ...periodo, ...rango })}
+    />
   );
 }

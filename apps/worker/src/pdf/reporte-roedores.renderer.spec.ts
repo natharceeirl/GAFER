@@ -5,9 +5,9 @@ import { join } from 'path';
 import { deflateSync } from 'zlib';
 import { estadoDelMapa, reporteRoedores, type DatosInformePdf, type EventoEstacion, type VisitaMapa } from '@gafer/api';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, type InspeccionRegistrada, type ReporteRoedores } from '@gafer/contracts';
-import { COLORES_AURA, COLORES_ICONO, MAX_FOTOS_REPORTE, PdfkitReporteRoedoresRenderer, formatoDeHojaDelPlano } from './reporte-roedores.renderer';
+import { COLORES_AURA, COLORES_ICONO, MARCA_MAPA_DE_CALOR, MAX_FOTOS_REPORTE, PdfkitReporteRoedoresRenderer, formatoDeHojaDelPlano } from './reporte-roedores.renderer';
 import { cargarLogoGafer } from './logo-gafer';
-import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
+import { capasDeCalorPorHoja, imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
 import { NOTA_VISTA_PREVIA, RendererBorrador } from './marca-borrador';
 
 const PLANO = { id: 'plano-1', nombre: 'Planta baja', puntos: [{ x: 0, y: 0 }, { x: 416, y: 0 }, { x: 416, y: 288 }, { x: 0, y: 288 }], cerrado: true };
@@ -171,9 +171,13 @@ async function imagenesDibujadas(buffer: Buffer): Promise<Array<{ ancho: number;
   for (let n = 1; n <= documento.numPages; n++) {
     const { fnArray, argsArray } = await (await documento.getPage(n)).getOperatorList();
     let ultima: number[] = [1, 0, 0, 1, 0, 0];
+    // La capa del mapa de calor va en su contenido marcado: no es una imagen del plano.
+    let enCalor = 0;
     fnArray.forEach((fn: number, i: number) => {
+      if (fn === pdfjs.OPS.beginMarkedContent && [argsArray[i]?.[0], argsArray[i]?.[0]?.name].includes(MARCA_MAPA_DE_CALOR)) enCalor++;
+      else if (fn === pdfjs.OPS.endMarkedContent && enCalor > 0) enCalor--;
       if (fn === pdfjs.OPS.transform) ultima = argsArray[i];
-      if (fn === pdfjs.OPS.paintImageXObject) imagenes.push({ ancho: Math.abs(ultima[0]), alto: Math.abs(ultima[3]) });
+      if (fn === pdfjs.OPS.paintImageXObject && enCalor === 0) imagenes.push({ ancho: Math.abs(ultima[0]), alto: Math.abs(ultima[3]) });
     });
   }
   return imagenes;
@@ -328,6 +332,16 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
       const colores = await coloresDeRelleno(pdfConImagen);
       expect(colores).toContain(COLORES_AURA.ROJO);
       expect(colores).toContain(COLORES_ICONO.ROJO);
+
+      // El mapa de calor va sobre la imagen, del mismo tamaño que ella.
+      const fondos = (await imagenesPorHoja(pdfConImagen)).flat().filter((i) => i.ancho > 100);
+      const capas = (await capasDeCalorPorHoja(pdfConImagen)).flat();
+      expect(fondos).toHaveLength(2);
+      for (const fondo of fondos) {
+        const capa = capas.find((c) => Math.abs(c.x - fondo.x) < 0.5 && Math.abs(c.y - fondo.y) < 0.5);
+        expect(capa?.ancho).toBeCloseTo(fondo.ancho, 1);
+        expect(capa?.alto).toBeCloseTo(fondo.alto, 1);
+      }
     });
 
     it('lista bajo el plano las estaciones que no tienen posición sobre la imagen', async () => {
@@ -474,7 +488,7 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     expect(colores).toContain(COLORES_AURA.ROJO);
   });
 
-  it('sin aura no dibuja halos, ni su leyenda, ni sus columnas', async () => {
+  it('sin aura no dibuja el mapa de calor, ni su leyenda, ni sus columnas', async () => {
     const pdfSinAura = await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(false) }));
     const { texto } = await leer(pdfSinAura);
     expect(texto).not.toContain('Aura: tendencia');
@@ -485,6 +499,28 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     // Las estaciones con aura roja y amarilla no irradian (el verde es también el relleno del terreno).
     const colores = await coloresDeRelleno(pdfSinAura);
     for (const color of [COLORES_AURA.ROJO, COLORES_AURA.AMARILLO]) expect(colores).not.toContain(color);
+    expect((await capasDeCalorPorHoja(pdfSinAura)).flat()).toHaveLength(0);
+  });
+
+  it('con aura, el mapa de calor cubre el marco del plano en su hoja y en el comparativo, debajo de las estaciones', async () => {
+    const pdf = await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true) }));
+    const hojas = await capasDeCalorPorHoja(pdf);
+    const { texto } = await leer(pdf);
+    expect(texto).toContain('Mapa murino comparativo');
+    // La hoja del plano (Planta baja; el Almacén no tiene estaciones con aura) y los dos mapas del comparativo.
+    const conCalor = hojas.flatMap((capas, i) => capas.map((c) => ({ hoja: i, ...c })));
+    expect(conCalor.length).toBeGreaterThanOrEqual(2);
+    const delPlano = conCalor[0];
+    // Cubre el marco del mapa (ancho útil de la hoja), no un halo alrededor de cada estación.
+    expect(delPlano.ancho).toBeGreaterThan(400);
+    expect(delPlano.alto).toBeGreaterThan(200);
+    // Los números de las estaciones se escriben después (encima) de la capa en la misma hoja.
+    const documento = await abrir(pdf);
+    const { fnArray } = await (await documento.getPage(delPlano.hoja + 1)).getOperatorList();
+    const indiceCalor = fnArray.indexOf(pdfjs.OPS.paintImageXObject);
+    const ultimoTexto = fnArray.lastIndexOf(pdfjs.OPS.showText);
+    expect(indiceCalor).toBeGreaterThan(-1);
+    expect(ultimoTexto).toBeGreaterThan(indiceCalor);
   });
 
   it('una estación anterior a GAF-102 sin tipo elegido figura como trampa sin especificar, también en la leyenda', async () => {
@@ -631,6 +667,13 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     for (const hoja of medidas.slice(2)) expect(hoja.alto).toBeGreaterThan(hoja.ancho);
   });
 
+  it('el cebo se imprime con su nombre, nunca con el código interno', async () => {
+    const conCodigo = JSON.parse(JSON.stringify(datosCompletos()).replaceAll('Bloque parafinado', 'BLOQUE_10G')) as DatosInformePdf;
+    const { texto: t } = await leer(await renderer.renderizar(conCodigo));
+    expect(t).toContain('Bloque de 10 g L-77');
+    expect(t).not.toContain('BLOQUE_10G');
+  });
+
   it('3. insumos: el cebo por lote con su vencimiento y la cantidad total repuesta en la visita', () => {
     expect(seccion('3. Insumos utilizados', '4. Personal')).toContain('Bloque parafinado L-77 01/01/2027 4 20 g');
   });
@@ -656,9 +699,10 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     expect(e).toContain('Mapa murino comparativo');
     expect(e).toContain('Visita anterior: 29/03/2026');
     expect(e).toContain('Visita actual: 05/04/2026');
-    expect(e).toContain('Porcentaje de consumo por zona del local');
-    expect(e).toContain('Estación #1: 50% (50)');
-    expect(e).toContain('Estación #4: 50% (50)');
+    expect(e).toContain('Porcentaje de consumo por estación');
+    expect(e).toContain('Estación #1: 50% del total (consumo registrado: 50%)');
+    expect(e).toContain('Estación #4: 50% del total (consumo registrado: 50%)');
+    expect(e).not.toContain('según la zona (plano)');
     expect(e).toContain('Estado actual de todas las estaciones');
     expect(e).toContain('Con actividad (consumo hoy) 2');
     expect(e).toContain('Aura roja 1');
@@ -710,11 +754,59 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     expect(t).toContain('N° de visita acumulada —');
   });
 
+  /** Sección 7 con esas estadísticas por zona o por estación. */
+  async function seccionConsumo(cambios: Partial<NonNullable<ReporteRoedores['estadisticas']>>): Promise<string> {
+    const base = reporteCompleto();
+    const { consumoPorEstacion: _porEstacion, ...estadisticas } = base.estadisticas!;
+    const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: { ...base, estadisticas: { ...estadisticas, ...cambios } } })));
+    return t.slice(t.indexOf('Porcentaje de consumo por'), t.indexOf('Estado actual de todas'));
+  }
+
+  it('por estación: agrupa el resto y no inventa un porcentaje cuando no se registró', async () => {
+    const t = await seccionConsumo({
+      consumoPorEstacion: [
+        { numero: 3, estaciones: 1, peso: 100, porcentajeConsumo: 100 },
+        { numero: 5, estaciones: 1, peso: 1, porcentajeConsumo: null },
+        { numero: null, estaciones: 4, peso: 99, porcentajeConsumo: null },
+      ],
+    });
+    expect(t).toContain('Estación #3: 50% del total (consumo registrado: 100%)');
+    expect(t).toContain('Estación #5: 1% del total (consumo sin porcentaje registrado)');
+    expect(t).toContain('Otras estaciones: 50% del total (4 estaciones)');
+  });
+
+  it('por zona (varios planos): cuenta estaciones y su nota habla de planos', async () => {
+    const t = await seccionConsumo({ porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 3 }, { zona: 'Almacén', estaciones: 2, conConsumo: 1 }] });
+    expect(t).toContain('Porcentaje de consumo por zona del local');
+    expect(t).toContain('según la zona (plano)');
+    expect(t).toContain('Planta baja: 75% (3)');
+  });
+
+  it('un reporte ya congelado con porcentajes en «por zona» se emite como detalle por estación', async () => {
+    const t = await seccionConsumo({
+      porZona: [
+        { zona: 'Estación #3', estaciones: 1, conConsumo: 75 },
+        { zona: 'Estación #1', estaciones: 1, conConsumo: 1 },
+        { zona: 'Otras estaciones', estaciones: 2, conConsumo: 24 },
+      ],
+    });
+    expect(t).toContain('Porcentaje de consumo por estación');
+    expect(t).toContain('Estación #3: 75% del total (consumo registrado: 75%)');
+    expect(t).toContain('Estación #1: 1% del total (consumo sin porcentaje registrado)');
+    expect(t).toContain('Otras estaciones: 24% del total (2 estaciones)');
+    expect(t).not.toContain('según la zona (plano)');
+  });
+
   it('sin consumo en la visita la torta no se dibuja y lo indica', async () => {
     const base = reporteCompleto();
-    const sinActividad = { ...base, estadisticas: { ...base.estadisticas!, porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 0 }] } };
-    const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: sinActividad })));
-    expect(t).toContain('Sin actividad en la visita: ninguna zona registra consumo.');
+    for (const consumoPorEstacion of [[], undefined]) {
+      const sinActividad = {
+        ...base,
+        estadisticas: { ...base.estadisticas!, porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 0 }], consumoPorEstacion },
+      };
+      const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: sinActividad })));
+      expect(t).toContain('Sin actividad en la visita');
+    }
   });
 });
 

@@ -13,6 +13,7 @@ const { testRuntime, rnTools } = await vi.hoisted(async () => {
 });
 
 vi.mock('react', () => testRuntime.reactMock);
+vi.mock('zustand', () => testRuntime.createZustandMock());
 vi.mock('react-native', () => rnTools.rnMock);
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: (props: Record<string, unknown>) => ({ type: 'SafeAreaView', props }),
@@ -20,6 +21,7 @@ vi.mock('react-native-safe-area-context', () => ({
 
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { DetalleServicioCerradoModal } from './DetalleServicioCerradoModal';
+import { useAvisoBreve } from '../../../shared/ui/AvisoBreve';
 
 const SERVICIO_CERRADO: ResumenServicioTecnico = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -215,5 +217,8 @@ describe('DetalleServicioCerradoModal (GAF-104: F3, F5, F6, F7)', () => {
       'jwt-test',
     );
     expect(onCorreccionEnviada).toHaveBeenCalledWith(SERVICIO_CERRADO.id);
+    // 0.6: la confirmación es un aviso breve, no un modal.
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    expect(useAvisoBreve.getState().aviso?.mensaje).toMatch(/^Pedido enviado/);
   });
 });

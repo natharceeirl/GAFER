@@ -3,9 +3,19 @@
  * Nunca pisa lo que el técnico ya puso en el acta: solo llena lo que está vacío.
  */
 import type { ActaServicioDrtBorrador } from '@gafer/contracts';
-import type { FormularioCampo, InsumoAplicado } from './formulario-campo';
-import { CEBO_VISITA_VACIO, ceboVisitaDesdeInsumos, ceboVisitaEnActa, normalizarDrtLocal, type DrtLocal } from './drt-visita';
+import type { FormularioCampo, InsumoAplicado, LoteAdicionalInsumo } from './formulario-campo';
+import {
+  CEBO_VISITA_VACIO,
+  cebosPorLote,
+  ceboVisitaDesdeInsumos,
+  ceboVisitaEnActa,
+  normalizarDrtLocal,
+  type CeboDeLote,
+  type DrtLocal,
+} from './drt-visita';
 import { esTrampa } from './estaciones-drt';
+import { buscarLoteInventario, claveLote } from './lotes-inventario';
+import { numeroOVacio } from './numeros';
 
 export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio' | 'areas' | 'proyectoNombre'>;
 
@@ -15,30 +25,80 @@ function vacio(texto: string | undefined | null): boolean {
 
 const CAMPOS_INSUMO_CEBO = ['aplicado', 'lote', 'vencimiento', 'cantidad', 'unidad'] as const;
 type CampoInsumoCebo = (typeof CAMPOS_INSUMO_CEBO)[number];
+type DatosInsumoCebo = Pick<InsumoAplicado, CampoInsumoCebo>;
+
+interface VinculoInsumoCebo {
+  id: string;
+  /** Campos de la línea principal del insumo que corrigió el técnico. */
+  manuales: CampoInsumoCebo[];
+  /** Lote de las estaciones que representa la línea principal del insumo; ausente: el lote principal de la visita. */
+  loteBase?: string;
+}
 
 /** Las correcciones se guardan en el borrador local DRT, que se excluye del cierre. */
 export type FormularioConInsumoCebo = FormularioCampo & {
-  drtLocal?: DrtLocal & { insumoCebo?: { id: string; manuales: CampoInsumoCebo[] } };
+  drtLocal?: DrtLocal & { insumoCebo?: VinculoInsumoCebo };
 };
 
-function camposManualesPrevios(insumo: InsumoAplicado): CampoInsumoCebo[] {
-  // Los borradores anteriores guardaban directamente lo que el técnico declaró.
+/**
+ * Lo que el técnico declaró en un formulario que aún no estaba vinculado al cebo (borrador anterior o corrección de un
+ * envío). Lo que coincide con lo calculado desde las estaciones sigue siendo automático.
+ */
+function camposManualesPrevios(insumo: InsumoAplicado, automaticos: DatosInsumoCebo): CampoInsumoCebo[] {
   const campos: CampoInsumoCebo[] = [];
-  if (!vacio(insumo.lote)) campos.push('lote');
-  if (!vacio(insumo.vencimiento)) campos.push('vencimiento');
-  if (!vacio(insumo.cantidad)) campos.push('cantidad', 'unidad');
-  if (insumo.aplicado || campos.length > 0) campos.push('aplicado');
+  const escritos = [insumo.lote, insumo.vencimiento, insumo.cantidad].some((v) => !vacio(v));
+  if (!vacio(insumo.lote) && claveLote(insumo.lote) !== claveLote(automaticos.lote)) campos.push('lote');
+  if (!vacio(insumo.vencimiento) && insumo.vencimiento !== automaticos.vencimiento) campos.push('vencimiento');
+  if (!vacio(insumo.cantidad)
+    && (numeroOVacio(insumo.cantidad) !== numeroOVacio(automaticos.cantidad) || insumo.unidad !== automaticos.unidad)) {
+    campos.push('cantidad', 'unidad');
+  }
+  if ((insumo.aplicado || escritos) && insumo.aplicado !== automaticos.aplicado) campos.push('aplicado');
   return campos;
 }
 
-/** Refleja el lote principal y los gramos aplicados sin sobrescribir correcciones del técnico. */
+const usado = (c: CeboDeLote) => c.gramos > 0;
+
+/**
+ * Lote que muestra la línea principal del insumo: el principal de la visita o, si no se usó, el primero que sí. Con
+ * correcciones del técnico se queda en el lote que corrigió mientras siga en uso (o mientras su cantidad sea manual).
+ */
+function elegirLoteBase(
+  cebos: readonly CeboDeLote[],
+  insumo: InsumoAplicado,
+  { manuales, loteBase }: VinculoInsumoCebo,
+): { base: CeboDeLote; conservaCorrecciones: boolean } {
+  const principal = cebos[0];
+  const porDefecto = cebos.find((c) => usado(c) && c.lote) ?? principal;
+  if (!(['lote', 'vencimiento', 'cantidad'] as const).some((c) => manuales.includes(c))) {
+    return { base: porDefecto, conservaCorrecciones: true };
+  }
+  const previo = loteBase === undefined ? principal : cebos.find((c) => c.clave === loteBase);
+  if (previo && usado(previo)) return { base: previo, conservaCorrecciones: true };
+  const escrito = manuales.includes('lote')
+    ? cebos.find((c) => usado(c) && c.lote && c.clave === claveLote(insumo.lote))
+    : undefined;
+  if (escrito) return { base: escrito, conservaCorrecciones: true };
+  if (previo && manuales.includes('cantidad') && (numeroOVacio(insumo.cantidad) ?? 0) > 0) {
+    return { base: previo, conservaCorrecciones: true };
+  }
+  return { base: porDefecto, conservaCorrecciones: porDefecto === previo };
+}
+
+function iguales(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Lleva el cebo aplicado en las estaciones al insumo raticida, sin sobrescribir correcciones del técnico. El inventario
+ * descuenta por lote: la línea principal del insumo lleva un lote y `lotesAdicionales`, cada uno de los demás usados.
+ */
 export function propagarCeboAlInsumo(
   formulario: FormularioConInsumoCebo,
   acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
 ): FormularioConInsumoCebo {
   if (formulario.tipoServicio !== 'DRT' || !formulario.drtLocal) return formulario;
-  const { planillaEstaciones, primeraVisita } = acta;
-  const { ceboVisita } = normalizarDrtLocal(formulario.drtLocal, planillaEstaciones);
+  const { ceboVisita } = normalizarDrtLocal(formulario.drtLocal, acta.planillaEstaciones);
   const anterior = formulario.drtLocal.insumoCebo;
   const principio = ceboVisita.componenteActivo?.trim().toLowerCase();
   const insumo = formulario.insumos.find((i) => i.insumoId === anterior?.id)
@@ -47,44 +107,139 @@ export function propagarCeboAlInsumo(
       || ceboVisitaDesdeInsumos([i]) !== CEBO_VISITA_VACIO);
   if (!insumo) return formulario;
 
-  const lote = ceboVisita.lote.trim();
-  const vencimiento = ceboVisita.vencimiento ?? '';
-  const gramos = ceboVisita.tipoCebo === 'NINGUNO' ? 0 : planillaEstaciones.reduce((total, est) => {
-    if (est.retirada || esTrampa(est) || est.tipoCebo === 'NINGUNO') return total;
-    // Este insumo tiene un solo lote. Los otros lotes conservan su propio registro en el acta.
-    if ((est.lote?.trim() && est.lote.trim() !== lote) || (est.vencimiento && est.vencimiento !== vencimiento)) return total;
-    const cantidad = (est.esInstalacion ?? primeraVisita)
-      ? est.cantidadGramos
-      : est.cantidadReposicion ?? est.repuestoGramos ?? est.consumoGramos;
-    return total + (cantidad ?? 0);
-  }, 0);
+  const cebos = cebosPorLote(acta, ceboVisita);
+  const [principal] = cebos;
+  const vencimientoDe = (c: CeboDeLote) =>
+    // El vencimiento de un lote del inventario sale del lote (D2a-2); el del principal ya se eligió en la visita.
+    (c === principal ? c.vencimiento : undefined)
+      || buscarLoteInventario(c.lote, insumo.lotesDisponibles)?.fechaVencimiento
+      || c.vencimiento
+      || '';
+  const aplicado = cebos.some((c) => usado(c) && c.lote && vencimientoDe(c));
+  const automaticosDe = (c: CeboDeLote): DatosInsumoCebo => ({
+    // Sin reposición no hay producto aplicado (D2b): se propone «Sin aplicación en esta visita».
+    aplicado,
+    lote: c.lote,
+    vencimiento: vencimientoDe(c),
+    ...cantidadEnUnidadDelInsumo(c, insumo),
+  });
 
-  const vinculacion = anterior?.id === insumo.insumoId
-    ? anterior
-    : { id: insumo.insumoId, manuales: camposManualesPrevios(insumo) };
-  const automaticos: Pick<InsumoAplicado, CampoInsumoCebo> = {
-    aplicado: ceboVisita.tipoCebo !== 'NINGUNO' && Boolean(lote && vencimiento),
-    lote,
-    vencimiento,
-    cantidad: gramos > 0 ? String(Number(gramos.toPrecision(12))) : '',
-    unidad: gramos > 0 ? 'g' : insumo.unidad,
-  };
-  const cambios = CAMPOS_INSUMO_CEBO.filter((campo) =>
-    !vinculacion.manuales.includes(campo) && insumo[campo] !== automaticos[campo],
-  );
+  let vinculo: VinculoInsumoCebo;
+  if (anterior?.id === insumo.insumoId) {
+    vinculo = anterior;
+  } else {
+    const declarado = cebos.find((c) => usado(c) && c.clave === claveLote(insumo.lote))
+      ?? elegirLoteBase(cebos, insumo, { id: insumo.insumoId, manuales: [] }).base;
+    vinculo = {
+      id: insumo.insumoId,
+      manuales: camposManualesPrevios(insumo, automaticosDe(declarado)),
+      ...(declarado === principal ? {} : { loteBase: declarado.clave }),
+    };
+  }
+
+  const { base, conservaCorrecciones } = elegirLoteBase(cebos, insumo, vinculo);
+  // Las correcciones eran de un lote que ya no se usa: no pasan a otro.
+  let manuales = conservaCorrecciones ? vinculo.manuales : vinculo.manuales.filter((c) => c === 'aplicado');
+  const corregidos = new Map((insumo.lotesAdicionales ?? []).filter((l) => l.cantidadManual).map((l) => [claveLote(l.lote), l]));
+  const automaticos = automaticosDe(base);
+  // Un lote adicional corregido que pasa a la línea principal conserva su cantidad.
+  const corregido = manuales.includes('cantidad') ? undefined : corregidos.get(base.clave);
+  if (corregido) manuales = [...manuales, 'cantidad', 'unidad'];
+
   const zonas = automaticos.aplicado && vacio(insumo.zonas) ? formulario.areas?.trim() : undefined;
-  const hayCambiosInsumo = cambios.length > 0 || Boolean(zonas);
-  if (!hayCambiosInsumo && vinculacion === anterior) return formulario;
-  const actualizado = {
-    ...insumo,
-    ...Object.fromEntries(cambios.map((campo) => [campo, automaticos[campo]])),
+  const lotesAdicionales = cebos.filter((c) => c !== base && usado(c)).map((c): LoteAdicionalInsumo => ({
+    lote: c.lote,
+    vencimiento: vencimientoDe(c),
+    ...cantidadEnUnidadDelInsumo(c, insumo),
+    ...corregidos.get(c.clave) && {
+      cantidad: corregidos.get(c.clave)!.cantidad,
+      unidad: corregidos.get(c.clave)!.unidad,
+      cantidadManual: true,
+    },
+  }));
+  const { lotesAdicionales: lotesPrevios, ...insumoBase } = insumo;
+  const actualizado: InsumoAplicado = {
+    ...insumoBase,
+    ...(corregido ? { cantidad: corregido.cantidad, unidad: corregido.unidad } : {}),
+    ...Object.fromEntries(CAMPOS_INSUMO_CEBO.filter((c) => !manuales.includes(c)).map((c) => [c, automaticos[c]])),
     ...(zonas ? { zonas } : {}),
+    ...(lotesAdicionales.length > 0 ? { lotesAdicionales } : {}),
   };
+  const nuevoVinculo: VinculoInsumoCebo = {
+    id: insumo.insumoId,
+    manuales,
+    ...(base === principal ? {} : { loteBase: base.clave }),
+  };
+
+  const cambiaInsumo = !iguales(lotesPrevios ?? [], lotesAdicionales)
+    || Boolean(zonas)
+    || CAMPOS_INSUMO_CEBO.some((c) => insumo[c] !== actualizado[c]);
+  const cambiaVinculo = !iguales(anterior, nuevoVinculo);
+  if (!cambiaInsumo && !cambiaVinculo) return formulario;
   return {
     ...formulario,
-    insumos: hayCambiosInsumo ? formulario.insumos.map((i) => i === insumo ? actualizado : i) : formulario.insumos,
-    drtLocal: { ...formulario.drtLocal, insumoCebo: vinculacion },
+    insumos: cambiaInsumo ? formulario.insumos.map((i) => (i === insumo ? actualizado : i)) : formulario.insumos,
+    drtLocal: { ...formulario.drtLocal, insumoCebo: cambiaVinculo ? nuevoVinculo : anterior },
   };
+}
+
+/** Corrige a mano la cantidad de un lote adicional del insumo; deja de seguir a las estaciones. */
+export function editarCantidadLoteAdicional(
+  formulario: FormularioConInsumoCebo,
+  id: string,
+  lote: string,
+  cantidad: string,
+): FormularioConInsumoCebo {
+  return {
+    ...formulario,
+    insumos: formulario.insumos.map((i) => (i.insumoId === id && i.lotesAdicionales
+      ? {
+          ...i,
+          lotesAdicionales: i.lotesAdicionales.map((l) =>
+            claveLote(l.lote) === claveLote(lote) ? { ...l, cantidad, cantidadManual: true } : l),
+        }
+      : i)),
+  };
+}
+
+const UNIDADES_DE_CONTEO = new Set(['bloque', 'sobre', 'unidad']);
+
+/**
+ * Peso en gramos de un bloque (o sobre) del cebo: de la formulación (BLOQUE_5G, BLOQUE_10G) o de la dosis o el nombre
+ * del insumo («1 bloque (20 g) por estación», «Bloque 10 g»). undefined si no se sabe.
+ */
+export function gramosPorUnidadCebo(tipoCebo: string | undefined, insumo: Pick<InsumoAplicado, 'dosisReferencial' | 'nombreComercial'>): number | undefined {
+  const porFormulacion = /^BLOQUE_(\d+)G$/.exec(tipoCebo ?? '');
+  if (porFormulacion) return Number(porFormulacion[1]);
+  const numero = (t: string) => Number(t.replace(',', '.'));
+  for (const texto of [insumo.dosisReferencial ?? '', insumo.nombreComercial ?? '']) {
+    const conCantidad = /(\d+(?:[.,]\d+)?)\s*(?:bloques?|sobres?|unidad(?:es)?)\s*(?:de\s*)?\(?\s*(\d+(?:[.,]\d+)?)\s*g\b/i.exec(texto);
+    if (conCantidad && numero(conCantidad[1]) > 0) return numero(conCantidad[2]) / numero(conCantidad[1]);
+    const simple = /(?:bloques?|sobres?)\s*(?:de\s*)?\(?\s*(\d+(?:[.,]\d+)?)\s*g\b/i.exec(texto);
+    if (simple) return numero(simple[1]);
+  }
+  return undefined;
+}
+
+/**
+ * D2a-5: la reposición de las estaciones se registra en gramos, pero el servidor no convierte gramos a unidades de
+ * conteo (BLOQUE, SOBRE, UNIDAD). Con stock en bloques se envía la cantidad en bloques usando el peso del bloque; si no
+ * se conoce, la cantidad queda vacía para que el técnico cuente los bloques (no se envían gramos que no descuentan).
+ */
+function cantidadEnUnidadDelInsumo(cebo: CeboDeLote, insumo: InsumoAplicado): Pick<InsumoAplicado, 'cantidad' | 'unidad'> {
+  if (!(cebo.gramos > 0)) return { cantidad: '', unidad: insumo.unidad };
+  const unidad = insumo.unidad?.trim().toLowerCase();
+  if (insumo.unidadFija && unidad && UNIDADES_DE_CONTEO.has(unidad)) {
+    let unidades = 0;
+    for (const [tipoCebo, gramos] of cebo.porTipo) {
+      const porUnidad = gramosPorUnidadCebo(tipoCebo, insumo);
+      if (!porUnidad || porUnidad <= 0) return { cantidad: '', unidad: insumo.unidad };
+      unidades += gramos / porUnidad;
+    }
+    const redondeadas = Math.round(unidades * 1000) / 1000;
+    return { cantidad: redondeadas ? String(redondeadas) : '', unidad: insumo.unidad };
+  }
+  return { cantidad: String(Number(cebo.gramos.toPrecision(12))), unidad: 'g' };
 }
 
 export interface LoteSugeridoInsumo {
@@ -142,6 +297,12 @@ export function editarInsumoAplicado(
       const { lote, vencimiento } = lotes[0];
       cambio = { lote, ...(vencimiento && vacio(insumo.vencimiento) ? { vencimiento } : {}), ...cambio };
     }
+  }
+  // D2a-2: el vencimiento de un lote del inventario sale del lote.
+  if (typeof cambio.lote === 'string' && !('vencimiento' in cambio)) {
+    const actual = formulario.insumos.find((i) => i.insumoId === id);
+    const delInventario = buscarLoteInventario(cambio.lote, actual?.lotesDisponibles);
+    if (delInventario?.fechaVencimiento) cambio = { ...cambio, vencimiento: delInventario.fechaVencimiento };
   }
   const drtLocal = formulario.drtLocal;
   const vinculo = drtLocal?.insumoCebo;
@@ -255,4 +416,29 @@ export function sincronizarActaConFormulario(
             }),
     },
   };
+}
+
+/** Gramos de cebo puestos o repuestos en la visita, en todas las estaciones de cebo (cualquier lote). */
+function gramosCeboDeLaVisita(acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>): number {
+  return acta.planillaEstaciones.reduce((total, est) => {
+    if (est.retirada || esTrampa(est) || est.tipoCebo === 'NINGUNO') return total;
+    const cantidad = (est.esInstalacion ?? acta.primeraVisita)
+      ? est.cantidadGramos
+      : est.cantidadReposicion ?? est.repuestoGramos ?? est.consumoGramos;
+    return total + (cantidad ?? 0);
+  }, 0);
+}
+
+/**
+ * D2b: en DRT, una visita sin reposición de cebo y sin otro insumo aplicado propone «Sin aplicación en esta visita»;
+ * con reposición deja de proponerse. Lo que el técnico eligió a mano no se cambia. Devuelve el mismo objeto si no cambia.
+ */
+export function proponerSinAplicacionDrt<F extends FormularioConInsumoCebo>(
+  formulario: F,
+  acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
+): F {
+  if (formulario.tipoServicio !== 'DRT' || formulario.drtLocal?.sinAplicacionManual) return formulario;
+  const propuesta = gramosCeboDeLaVisita(acta) === 0 && !formulario.insumos.some((i) => i.aplicado);
+  if (Boolean(formulario.sinAplicacion) === propuesta) return formulario;
+  return { ...formulario, sinAplicacion: propuesta };
 }

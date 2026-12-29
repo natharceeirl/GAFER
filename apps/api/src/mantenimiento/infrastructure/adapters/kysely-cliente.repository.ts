@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
-import { Cliente, EstadoGeneral } from '../../domain/cliente';
+import { CLAVE_RECOMENDACIONES_CUMPLIDAS, Cliente, EstadoGeneral } from '../../domain/cliente';
 import { ClienteRepository } from '../../domain/ports/cliente.repository';
 
 @Injectable()
@@ -35,7 +35,12 @@ export class KyselyClienteRepository implements ClienteRepository {
           contacto_telefono: cliente.contactoTelefono,
           contacto_correo: cliente.contactoCorreo,
           estado: cliente.getEstado(),
-          campos_extra: JSON.stringify(cliente.camposExtra),
+          // Las recomendaciones cumplidas se conservan como estén en la base: pudieron marcarse después de leer al cliente.
+          campos_extra: sql<string>`(${JSON.stringify(cliente.camposExtra)}::jsonb - ${CLAVE_RECOMENDACIONES_CUMPLIDAS}::text)
+            || CASE WHEN jsonb_exists(clientes.campos_extra, ${CLAVE_RECOMENDACIONES_CUMPLIDAS}::text)
+                 THEN jsonb_build_object(${CLAVE_RECOMENDACIONES_CUMPLIDAS}::text, clientes.campos_extra -> ${CLAVE_RECOMENDACIONES_CUMPLIDAS}::text)
+                 ELSE '{}'::jsonb
+               END`,
         }),
       )
       .execute();
@@ -99,6 +104,7 @@ export class KyselyClienteRepository implements ClienteRepository {
       contactoTelefono: row.contacto_telefono,
       contactoCorreo: row.contacto_correo,
       estado: row.estado as EstadoGeneral,
+      creadoEn: row.created_at ? new Date(row.created_at) : null,
       camposExtra,
     });
   }

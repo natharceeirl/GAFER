@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntradaStock } from '@gafer/contracts';
 import { fijarUmbral, listarAlertas, listarMovimientos, listarStock, registrarEntrada } from './inventario-api';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 
 export const inventarioKeys = {
   todo: ['inventario'] as const,
@@ -25,7 +26,11 @@ export function useAlertasInventario() {
 
 function useInvalidarInventario() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: inventarioKeys.todo });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: inventarioKeys.todo }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]);
 }
 
 export function useRegistrarEntrada() {

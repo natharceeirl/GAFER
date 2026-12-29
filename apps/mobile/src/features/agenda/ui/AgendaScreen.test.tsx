@@ -124,6 +124,28 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
   });
 
+  it('al reabrir la app, un cierre ya confirmado por el servidor figura enviado y uno sin confirmar sigue en espera', async () => {
+    useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    await flushMicrotasks();
+    const visita = useAgendaStore.getState().items[0];
+    const cerrar = (cierre: 'CERRADO' | 'PENDIENTE') =>
+      useAgendaStore.setState({
+        serviciosCerrados: [visita.servicioId],
+        atenciones: { [visita.servicioId]: { visitaId: visita.id, cierre } },
+      });
+
+    cerrar('CERRADO');
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('Servicio cerrado y enviado a revisión.');
+    expect(testRuntime.getTextContent()).not.toContain('Se enviará solo cuando haya conexión');
+
+    cerrar('PENDIENTE');
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('Cerrado en este celular. Se enviará solo cuando haya conexión.');
+  });
+
   it('muestra el motivo guardado aunque el servicio ya no esté en la agenda y permite descartar solo su rechazo', async () => {
     const servicioId = '55555555-5555-4555-8555-555555555560';
     const otroTecnico = '33333333-3333-4000-8000-000000000002';
@@ -896,6 +918,25 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await flushMicrotasks();
       expect(testRuntime.queryByTestId('formulario-correccion')).not.toBeNull();
       expect(testRuntime.queryByTestId('input-motivo-correccion')).not.toBeNull();
+    });
+
+    it('al confirmarse un reenvío con la pestaña abierta, vuelve a pedir la lista; sin cierres nuevos no la pide', async () => {
+      const servicioId = 'd1111111-1111-4000-8000-000000000031';
+      useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+      const pedir = vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([]);
+      testRuntime.render(AgendaScreen);
+      await flushMicrotasks();
+      (testRuntime.getByTestId('tab-cerrados').props.onPress as () => void)();
+      await vi.waitFor(() => expect(pedir).toHaveBeenCalledTimes(1));
+
+      const cierre = { servicioId, estado: 'CERRADO' as const };
+      useSincronizacionStore.setState({ resultados: { [servicioId]: cierre } });
+      await vi.waitFor(() => expect(pedir).toHaveBeenCalledTimes(2));
+
+      useSincronizacionStore.setState({ resultados: { [servicioId]: cierre } });
+      await flushMicrotasks();
+      expect(pedir).toHaveBeenCalledTimes(2);
+      useSincronizacionStore.setState({ resultados: {} });
     });
 
     it('sin señal muestra la última lista descargada con su hora; al descargar bien la guarda', async () => {

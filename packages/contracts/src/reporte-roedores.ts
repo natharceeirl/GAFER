@@ -135,6 +135,21 @@ export const EstadisticasReporteRoedoresSchema = z.object({
   historialConsumo: z.array(HistorialConsumoPlanoSchema),
   /** Actividad de la visita por zona (el plano, como "Estaciones por área" del panel): estaciones y con consumo. */
   porZona: z.array(z.object({ zona: z.string(), estaciones: ConteoSchema, conConsumo: ConteoSchema })),
+  /**
+   * Local de un solo plano: el consumo se reparte por estación (las de mayor consumo y el resto junto, `numero: null`).
+   * `peso` es el tamaño de la porción; `porcentajeConsumo`, lo registrado en campo (`null` si no se registró o es el
+   * resto). Falta con varios planos y en los reportes congelados antes, que ponían estos porcentajes en `porZona`.
+   */
+  consumoPorEstacion: z
+    .array(
+      z.object({
+        numero: z.number().int().positive().nullable(),
+        estaciones: ConteoSchema,
+        peso: z.number().positive(),
+        porcentajeConsumo: PorcentajeConsumoSchema.nullable(),
+      }),
+    )
+    .optional(),
   /** Estado actual de todas las estaciones: por estado en la visita, por color del ícono y por color del aura. */
   estadoActual: z.object({ porEstado: z.record(ConteoSchema), icono: z.record(ConteoSchema), aura: z.record(ConteoSchema) }),
   /** Insumos utilizados en la visita: cebo por lote con la cantidad total repuesta en las estaciones. */

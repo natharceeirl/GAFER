@@ -8,7 +8,7 @@ const GIROS = ['Alimentos', 'Energía', 'Salud'];
 
 const existente: DatosCliente = {
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giro: 'Energía',
@@ -25,7 +25,7 @@ function escribir(etiqueta: string, valor: string) {
 
 function completarAlta() {
   escribir('Razón social', 'Muestra Alimentos S.A.C.');
-  escribir('RUC', '20611122233');
+  escribir('RUC', '20611122242');
   escribir('Código corto', 'muestra');
   escribir('Dirección fiscal', 'Av. Ejército 101');
   escribir('Giro del negocio', 'Alimentos');
@@ -66,7 +66,7 @@ describe('NuevoClientePage — alta', () => {
     expect(abrir).toHaveFocus();
     expect(screen.getByLabelText('Giro del negocio')).toHaveValue('Logística');
     expect(screen.getByLabelText('Razón social')).toHaveValue('Muestra Alimentos S.A.C.');
-    expect(screen.getByLabelText('RUC')).toHaveValue('20611122233');
+    expect(screen.getByLabelText('RUC')).toHaveValue('20611122242');
     expect(screen.getByLabelText('Correo')).toHaveValue('cpinto@muestra.pe');
     enviar('Registrar cliente');
     expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ giro: 'Logística', codigoCorto: 'MUESTRA' }), 30);
@@ -103,7 +103,7 @@ describe('NuevoClientePage — alta', () => {
     enviar('Registrar cliente');
 
     expect(onRegistrar).toHaveBeenCalledTimes(1);
-    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122233', codigoCorto: 'MUESTRA-ALIMENTOS_01', giro: 'Alimentos', estado: 'ACTIVO' });
+    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122242', codigoCorto: 'MUESTRA-ALIMENTOS_01', giro: 'Alimentos', estado: 'ACTIVO' });
     expect(onRegistrar.mock.calls[0][1]).toBe(60);
     expect(registroDeDatos(onRegistrar.mock.calls[0][0], 60).camposExtra).toEqual({ anticipacionAlertaDias: 60 });
   });
@@ -178,7 +178,7 @@ describe('NuevoClientePage — alta', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '9');
+    expect(telefono).toHaveAttribute('maxlength', '11');
     escribir('Teléfono', '95812345678901234567');
 
     enviar('Registrar cliente');
@@ -239,7 +239,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
 
     expect(screen.getByLabelText('RUC')).toBeDisabled();
     expect(screen.getByLabelText('RUC')).toHaveAttribute('maxlength', '11');
-    expect(screen.getByLabelText('RUC')).toHaveValue('20512345678');
+    expect(screen.getByLabelText('RUC')).toHaveValue('20512345671');
     expect(screen.getByLabelText('Código corto')).toBeDisabled();
     expect(screen.getByLabelText('Código corto')).toHaveValue('KAPPA');
     expect(screen.getByLabelText('Avisar el vencimiento del certificado con')).toHaveValue('45');
@@ -254,7 +254,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Inactivo' }));
     enviar('Guardar ficha');
 
-    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ razonSocial: 'Kappa Energía S.A.C.', ruc: '20512345678', estado: 'INACTIVO' });
+    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ razonSocial: 'Kappa Energía S.A.C.', ruc: '20512345671', estado: 'INACTIVO' });
   });
 
   it('carga los contactos guardados y permite quitarlos todos conservando los otros campos', () => {
@@ -273,7 +273,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
     });
     render(<NuevoClientePage giros={GIROS} inicial={datosDeFila(fila)} anticipacionInicial={45} onRegistrar={registrar} />);
     expect(screen.getByLabelText('Teléfono adicional 1')).toHaveValue('987 654 321');
-    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAttribute('maxlength', '9');
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAttribute('maxlength', '11');
     expect(screen.getByLabelText('Teléfono adicional 2')).toHaveValue('954 227 118');
     expect(screen.getByLabelText('Correo adicional 1')).toHaveValue('servicio@kappa.pe');
     expect(screen.queryByLabelText('Nombre del campo 2')).not.toBeInTheDocument();

@@ -24,6 +24,11 @@ export function Bloque({ titulo, error, children }: BloqueProps) {
   );
 }
 
+/** Leyenda única que explica el asterisco de los campos obligatorios; va arriba del formulario. */
+export function LeyendaObligatorios() {
+  return <p className="ff-leyenda-obligatorios">Los campos con * son obligatorios.</p>;
+}
+
 interface CampoProps {
   id: string;
   label: string;
@@ -49,7 +54,7 @@ export function Campo({ id, label, error, ayuda, ancho, obligatorio, children }:
           {error}
         </span>
       ) : ayuda ? (
-        <span className="ff-campo__ayuda">{ayuda}</span>
+        <span className="ff-campo__ayuda" id={`${id}-ayuda`}>{ayuda}</span>
       ) : null}
     </div>
   );

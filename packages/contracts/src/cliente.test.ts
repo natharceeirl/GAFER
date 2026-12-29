@@ -4,7 +4,7 @@ import { esperarFallaEn } from './pruebas';
 
 const registro = {
   razonSocial: 'Kappa Renovación S.A.',
-  ruc: '20508565434',
+  ruc: '20508565438',
   codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Las Palmas 123, Mollendo',
   giroNegocio: 'Generación eléctrica',
@@ -71,7 +71,7 @@ describe('ClienteActualizacionSchema', () => {
   });
 
   it('descarta el RUC y el código corto, que no se editan después del alta', () => {
-    const res = ClienteActualizacionSchema.parse({ razonSocial: 'Kappa S.A.C.', ruc: '20508565434', codigoCorto: 'OTRO' });
+    const res = ClienteActualizacionSchema.parse({ razonSocial: 'Kappa S.A.C.', ruc: '20508565438', codigoCorto: 'OTRO' });
     expect(res).toEqual({ razonSocial: 'Kappa S.A.C.' });
   });
 

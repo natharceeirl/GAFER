@@ -819,3 +819,19 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* 0.4: el panel de alertas usa la tabla común (buscador, orden por fecha y paginación). */
+.alertas__drawer .dt {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 10px 14px;
+}
+.alertas__drawer .dt__tabla td:first-child {
+  padding: 0;
+}
+.alertas__drawer .alertas__fila {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px 12px;
+}

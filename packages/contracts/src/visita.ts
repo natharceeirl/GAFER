@@ -44,6 +44,7 @@ export const InsumoAgendaSchema = z.object({
   registroDigesa: z.string().optional(),
   /** Concentración del catálogo. Opcional por la misma razón. */
   concentracion: z.string().optional(),
+  /** Lotes con stock; vacía si ninguno tiene. Opcional: agendas guardadas antes no la traen. */
   lotesDisponibles: z.array(LoteDisponibleAgendaSchema).optional(),
 });
 export type InsumoAgenda = z.infer<typeof InsumoAgendaSchema>;
@@ -65,8 +66,48 @@ export const UltimaVisitaServicioSchema = z.object({
   equipos: z.array(z.string().uuid()).default([]),
   /** Datos estáticos del detalle previo (DSS/DSF/LRA/LTG), sin capturas ni volumen de solución. */
   detalleServicio: z.record(z.unknown()).optional(),
+  /** Contacto del cliente que firmó la conformidad (§8.2). Ausente si no estuvo disponible. */
+  contacto: z.object({ nombre: z.string(), cargo: z.string() }).optional(),
+  /** Diagnóstico de la visita anterior: casi siempre se repite, el técnico corrige lo que cambió. */
+  diagnostico: z
+    .object({
+      estadoGeneral: z.string().optional(),
+      tipoInfestacion: z.string().optional(),
+      hallazgos: z.array(z.string()).default([]),
+      hallazgosDetalle: z.string().optional(),
+      acciones: z.array(z.string()).default([]),
+      observaciones: z.array(z.string()).default([]),
+      observacionesLibre: z.string().optional(),
+      recomendaciones: z.array(z.string()).default([]),
+    })
+    .optional(),
+  /** Lote y vencimiento con que se aplicó cada insumo. */
+  insumos: z
+    .array(z.object({ insumoId: z.string().uuid(), lote: z.string(), vencimiento: FechaSchema.optional() }))
+    .optional(),
+  /** Cebo de la visita DRT anterior (formulación y lote principal). */
+  cebo: z
+    .object({
+      tipoCebo: z.string().optional(),
+      tipoCeboOtro: z.string().optional(),
+      componenteActivo: z.string().optional(),
+      cantidadGramos: z.number().nonnegative().optional(),
+      lote: z.string(),
+      vencimiento: FechaSchema.optional(),
+    })
+    .optional(),
 });
 export type UltimaVisitaServicio = z.infer<typeof UltimaVisitaServicioSchema>;
+
+/** Última visita del servicio que el técnico abre (se pide solo para ese servicio, no con todas las sedes). */
+export const UltimaVisitaServicioResponseSchema = z.object({ ultimaVisita: UltimaVisitaServicioSchema.nullable() });
+export type UltimaVisitaServicioResponse = z.infer<typeof UltimaVisitaServicioResponseSchema>;
+
+/** Superficies del contrato (§7.3) que el formulario de campo precarga. Opcionales: servidores anteriores no las envían. */
+const AreasContratoShape = {
+  areaTratarM2: z.number().nonnegative().nullish(),
+  areaTotalM2: z.number().nonnegative().nullish(),
+};
 
 /**
  * Visita de la agenda del técnico: la visita programada más lo del cliente, la sede y el servicio que la app
@@ -87,6 +128,7 @@ export const VisitaAgendaSchema = VisitaProgramadaSchema.extend({
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. Opcional: agendas guardadas antes no la traen. */
   servicioObservaciones: z.string().nullish(),
   ultimaVisita: UltimaVisitaServicioSchema.nullish(),
+  ...AreasContratoShape,
 });
 export type VisitaAgenda = z.infer<typeof VisitaAgendaSchema>;
 
@@ -106,7 +148,9 @@ export const ServicioAtencionSchema = z.object({
   equiposAutorizados: z.array(EquipoAgendaSchema),
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
   observaciones: z.string().nullish(),
+  /** Ya no se envía con las sedes (se pide por servicio); se conserva para leer lo guardado en el teléfono. */
   ultimaVisita: UltimaVisitaServicioSchema.nullish(),
+  ...AreasContratoShape,
 });
 export type ServicioAtencion = z.infer<typeof ServicioAtencionSchema>;
 

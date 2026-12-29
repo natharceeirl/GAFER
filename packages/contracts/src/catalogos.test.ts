@@ -295,3 +295,15 @@ describe('DirectorTecnicoSchema y ConfiguracionSistemaSchema (Spec §6.1, C7 / G
   });
 });
 
+
+describe('createdAt en los listados (0.4)', () => {
+  it('el insumo y el personal aceptan la fecha de alta, opcional, y el alta no la pide', async () => {
+    const { InsumoRegistroSchema, PersonalSchema, PersonalRegistroSchema } = await import('./catalogos');
+    const persona = { id: '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e5f', dni: '45892312', nombres: 'Ana', apellidos: 'Ramos', cargo: 'TECNICO_OPERADOR', telefono: '958123456', estado: 'ACTIVO' };
+    expect(PersonalSchema.safeParse(persona).success).toBe(true);
+    expect(PersonalSchema.safeParse({ ...persona, createdAt: '2026-12-22T09:30:00.000Z' }).success).toBe(true);
+    expect(PersonalSchema.safeParse({ ...persona, createdAt: null }).success).toBe(true);
+    expect('createdAt' in PersonalRegistroSchema.shape).toBe(false);
+    expect('createdAt' in InsumoRegistroSchema.shape).toBe(false);
+  });
+});

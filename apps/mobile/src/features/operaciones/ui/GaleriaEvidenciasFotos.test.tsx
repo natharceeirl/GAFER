@@ -22,6 +22,9 @@ import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
 import { CapturadorFotosPort, ExpoImagePickerCapturador } from '../model/captura-fotos';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
+import { useAvisoBreve } from '../../../shared/ui/AvisoBreve';
+
+const aviso = () => useAvisoBreve.getState().aviso;
 
 const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -32,6 +35,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
 
   beforeEach(async () => {
     rnTools.reset();
+    useAvisoBreve.getState().cerrar();
     await cerrarBaseDeDatos();
     const db = await inicializarBaseDeDatos();
     fs = new MemoryFilesystemAdapter();
@@ -81,9 +85,9 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     await (testRuntime.getByTestId('boton-seleccionar-galeria').props.onPress as () => Promise<void>)();
     expect(capturador.seleccionarDeGaleria).toHaveBeenCalledTimes(1);
     expect(onFotosChange).toHaveBeenCalledTimes(1);
-    // Solo la pregunta de la cámara (tomar otra); ninguna alerta de error.
-    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Foto guardada');
+    // Solo el aviso breve de la cámara (tomar otra); ningún modal ni error (0.6).
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    expect(aviso()?.mensaje).toMatch(/^Foto guardada/);
   });
 
   it('muestra "Tamaño válido" solo cuando tamanoBytes <= 1 MB y "Excede 1 MB" cuando lo supera (F9)', () => {
@@ -492,10 +496,9 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
 
       const finales = onFotosChange.mock.calls.at(-1)![0];
       expect(finales.map((f) => f.nombre)).toEqual(['f1.jpg', 'f3.jpg']);
-      expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-      const [titulo, mensaje] = rnTools.alertMock.mock.calls[0];
-      expect(titulo).toBe('Se guardaron 2 de 3 fotos');
-      expect(mensaje).toContain('1 foto no se pudo guardar');
+      expect(rnTools.alertMock).not.toHaveBeenCalled();
+      expect(aviso()?.mensaje).toMatch(/^Se guardaron 2 de 3 fotos\. 1 foto no se pudo guardar/);
+      expect(aviso()?.tipo).toBe('error');
     });
 
     it('respeta el tope de 20 fotos: pide solo las que caben y avisa al llegar al límite', async () => {
@@ -525,10 +528,8 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
       });
       await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
       expect(capturador.capturarDesdeCamara).not.toHaveBeenCalled();
-      expect(rnTools.alertMock).toHaveBeenCalledWith(
-        'Límite de fotos alcanzado',
-        'Cada servicio admite hasta 20 fotos. Elimine alguna para agregar otra.',
-      );
+      expect(rnTools.alertMock).not.toHaveBeenCalled();
+      expect(aviso()?.mensaje).toBe('Límite de fotos alcanzado. Cada servicio admite hasta 20 fotos. Elimine alguna para agregar otra.');
     });
 
     it('tras una foto con la cámara ofrece tomar otra sin salir del paso', async () => {
@@ -548,16 +549,14 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
 
       await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
 
-      expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-      const [titulo, mensaje, botones] = rnTools.alertMock.mock.calls[0] as [string, string, AlertButtonLike[]];
-      expect(titulo).toBe('Foto guardada');
-      expect(mensaje).toBe('Lleva 1 de 20 fotos. ¿Desea tomar otra?');
-      expect(botones.map((b) => b.text)).toEqual(['Terminar', 'Tomar otra']);
+      // Aviso breve con la acción «Tomar otra»: no bloquea la pantalla (0.6).
+      expect(rnTools.alertMock).not.toHaveBeenCalled();
+      expect(aviso()?.mensaje).toBe('Foto guardada. Lleva 1 de 20 fotos.');
+      expect(aviso()?.accion?.texto).toBe('Tomar otra');
 
-      await botones[1].onPress!();
-      await flushMicrotasks(20);
+      aviso()!.accion!.onPress();
+      await vi.waitFor(() => expect(onFotosChange.mock.calls.at(-1)![0]).toHaveLength(2));
       expect(capturador.capturarDesdeCamara).toHaveBeenCalledTimes(2);
-      expect(onFotosChange.mock.calls.at(-1)![0]).toHaveLength(2);
     });
 
     it('recupera una captura pendiente una sola vez aunque el padre se vuelva a dibujar', async () => {
@@ -611,9 +610,8 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
       await flushMicrotasks(20);
 
       expect(onFotosChange).toHaveBeenCalledWith([]);
-      expect(rnTools.alertMock).toHaveBeenLastCalledWith(
-        'Foto quitada del servicio',
-        'Esta foto ya se había enviado al servidor. Si no debe aparecer en el informe, avise a su supervisor.',
+      expect(aviso()?.mensaje).toBe(
+        'Foto quitada del servicio. Ya se había enviado al servidor: si no debe aparecer en el informe, avise a su supervisor.',
       );
     });
 

@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 10;
+export const ESQUEMA_VERSION_ACTUAL = 11;
 
 export interface Migracion {
   version: number;
@@ -339,6 +339,37 @@ export const MIGRACIONES: Migracion[] = [
           ORDER BY o.aggregate_seq DESC LIMIT 1
         ), (SELECT NULLIF(e.usuario_id, '') FROM envios_servicio e WHERE e.servicio_id = f.inspection_id));
         CREATE INDEX idx_sync_outbox_usuario ON sync_outbox (user_id, status, aggregate_id);
+      `);
+    },
+  },
+  {
+    version: 11,
+    descripcion:
+      'Repara envíos y evidencias que v10 dejó sin técnico: se atribuyen al único técnico con borrador del servicio',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      // Sin dueño deducible quedan vacíos: los reclama el técnico que inicia sesión (`reclamarPendientesSinTecnico`).
+      await db.execAsync(`
+        UPDATE OR IGNORE envios_servicio SET usuario_id = (
+          SELECT MIN(b.usuario_id) FROM borradores_inspeccion b
+          WHERE b.servicio_id = envios_servicio.servicio_id AND COALESCE(b.usuario_id, '') <> ''
+          HAVING COUNT(DISTINCT b.usuario_id) = 1
+        )
+        WHERE COALESCE(usuario_id, '') = '' AND EXISTS (
+          SELECT 1 FROM borradores_inspeccion b
+          WHERE b.servicio_id = envios_servicio.servicio_id AND COALESCE(b.usuario_id, '') <> ''
+          GROUP BY b.servicio_id HAVING COUNT(DISTINCT b.usuario_id) = 1
+        );
+
+        UPDATE files_local SET usuario_id = COALESCE(
+          (SELECT MIN(e.usuario_id) FROM envios_servicio e
+           WHERE e.servicio_id = files_local.inspection_id AND COALESCE(e.usuario_id, '') <> ''
+           HAVING COUNT(DISTINCT e.usuario_id) = 1),
+          (SELECT MIN(b.usuario_id) FROM borradores_inspeccion b
+           WHERE b.servicio_id = files_local.inspection_id AND COALESCE(b.usuario_id, '') <> ''
+           HAVING COUNT(DISTINCT b.usuario_id) = 1),
+          usuario_id
+        )
+        WHERE COALESCE(usuario_id, '') = '';
       `);
     },
   },

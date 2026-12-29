@@ -99,7 +99,7 @@ export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?:
     });
   }
 
-  if (!edicion && !e.ruc && d.ruc === RUC_VARIOS) {
+  if (!edicion && d.ruc === RUC_VARIOS) {
     e.ruc = 'Ese código es de personas naturales: regístrelas como sede del cliente VARIOS.';
   }
 

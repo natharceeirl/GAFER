@@ -14,10 +14,13 @@ export interface PersonalProps {
   telefono: string;
   usuario?: string | null;
   estado?: EstadoGeneral;
+  /** Fecha de alta (la pone la base de datos); los listados la usan para «Más recientes». */
+  creadoEn?: Date | null;
 }
 
 export class Personal {
   public readonly id: string;
+  public readonly creadoEn: Date | null;
   public dni: string;
   public nombres: string;
   public apellidos: string;
@@ -45,6 +48,7 @@ export class Personal {
     }
 
     this.id = props.id ?? randomUUID();
+    this.creadoEn = props.creadoEn ?? null;
     this.dni = props.dni;
     this.nombres = props.nombres.trim();
     this.apellidos = props.apellidos.trim();

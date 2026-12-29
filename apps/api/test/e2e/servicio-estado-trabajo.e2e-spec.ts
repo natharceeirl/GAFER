@@ -240,7 +240,7 @@ describe('Migración 004_servicio_estado_trabajo (sube y baja)', () => {
     await aplicar('up', ['001_', '002_']);
     const cliente = await db.query(
       `INSERT INTO clientes (razon_social, ruc, codigo_corto, direccion_fiscal, giro_negocio, contacto_nombre, contacto_cargo, contacto_telefono, contacto_correo)
-       VALUES ('Cliente Migración S.A.', '20999888777', 'MIG004', 'Av. 1', 'Energía', 'Ana', 'Jefa', '959000111', 'ana@mig.pe') RETURNING id`,
+       VALUES ('Cliente Migración S.A.', '20999888781', 'MIG004', 'Av. 1', 'Energía', 'Ana', 'Jefa', '959000111', 'ana@mig.pe') RETURNING id`,
     );
     const sede = await db.query(
       `INSERT INTO proyectos (cliente_id, nombre, direccion_sede, distrito, provincia, departamento, contacto_nombre, contacto_cargo, contacto_telefono)
@@ -303,7 +303,7 @@ describe('Migración 004_servicio_estado_trabajo (sube y baja)', () => {
     );
     const cliente = await db.query(
       `INSERT INTO clientes (razon_social, ruc, codigo_corto, direccion_fiscal, giro_negocio, contacto_nombre, contacto_cargo, contacto_telefono, contacto_correo)
-       VALUES ('Cliente Legado S.A.', '20999888666', 'LEG004', 'Av. 1', 'Energía', 'Ana', 'Jefa', '959000111', 'ana@leg.pe') RETURNING id`,
+       VALUES ('Cliente Legado S.A.', '20999888667', 'LEG004', 'Av. 1', 'Energía', 'Ana', 'Jefa', '959000111', 'ana@leg.pe') RETURNING id`,
     );
     const sede = await db.query(
       `INSERT INTO proyectos (cliente_id, nombre, direccion_sede, distrito, provincia, departamento, contacto_nombre, contacto_cargo, contacto_telefono)

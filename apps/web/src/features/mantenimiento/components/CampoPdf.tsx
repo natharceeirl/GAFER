@@ -1,7 +1,8 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { SelectorArchivo } from '../../../shared/ui/molecules/SelectorArchivo';
 import { descargarPdf } from '../api/almacenamiento-api';
 import { useAbrirPdf, useSubirPdf } from '../api/use-almacenamiento';
 import { validarPdf, type CarpetaPdf } from '../model/validaciones';
@@ -95,10 +96,7 @@ export function CampoPdf({ id, etiqueta, carpeta, clave, claveGuardada, onCambia
     );
   }
 
-  function elegir(e: ChangeEvent<HTMLInputElement>) {
-    const elegido = e.target.files?.[0];
-    if (!elegido) return;
-    e.target.value = '';
+  function elegir(elegido: File) {
     subir.reset();
     const problema = validarPdf(elegido);
     setErrorArchivo(problema);
@@ -110,43 +108,52 @@ export function CampoPdf({ id, etiqueta, carpeta, clave, claveGuardada, onCambia
     subirArchivo(elegido);
   }
 
-  const estado = subir.isPending
-    ? `Subiendo ${archivo?.name ?? 'el archivo'}…`
-    : clave
-      ? subido?.clave === clave
-        ? `Archivo cargado: ${subido.nombre}`
-        : 'Archivo cargado.'
-      : 'Sin archivo cargado.';
   const problema = errorArchivo ?? (subir.isError ? mensajeDeError(subir.error) : abrir.isError ? mensajeDeError(abrir.error) : null);
   const muestraGuardado = claveGuardada !== undefined;
   const pendiente = muestraGuardado && (subir.isPending || Boolean(clave && clave !== claveGuardada));
   const guardado = muestraGuardado && Boolean(clave && clave === claveGuardada);
+  const nombreActual = subir.isPending
+    ? `Subiendo ${archivo?.name ?? 'el archivo'}…`
+    : !clave
+      ? null
+      : subido?.clave === clave
+        ? subido.nombre
+        : nombreDescarga ?? 'PDF guardado';
 
   return (
     <Campo id={id} label={etiqueta} error={error} ancho="completo" obligatorio={obligatorio}>
-      <input {...ariaError(id, error)} type="file" accept="application/pdf" required={obligatorio && !clave} onChange={elegir} disabled={subir.isPending || deshabilitado} />
-      <div className="mant-pdf">
-        <div className="mant-pdf__estado" role="status">
-          {pendiente ? (
-            <>
+      <SelectorArchivo
+        {...ariaError(id, error)}
+        accept="application/pdf"
+        required={obligatorio && !clave}
+        tieneArchivo={Boolean(clave) || subir.isPending}
+        nombreActual={nombreActual}
+        textoElegir="Elegir PDF"
+        textoReemplazar="Reemplazar PDF"
+        onElegir={elegir}
+        disabled={subir.isPending || deshabilitado}
+        estado={
+          pendiente ? (
+            <span className="mant-pdf__estado" role="status">
               <span className="mant-pdf__badge mant-pdf__badge--pendiente">Pendiente</span>
               <span>Nuevo archivo seleccionado (guarde los cambios para aplicarlo)</span>
-              {subir.isPending ? <span>{estado}</span> : subido?.clave === clave ? <span>{subido.nombre}</span> : null}
-            </>
+            </span>
           ) : guardado ? (
-            <>
+            <span className="mant-pdf__estado" role="status">
               <span className="mant-pdf__badge mant-pdf__badge--guardado">Guardado</span>
               <span>Archivo actual guardado</span>
-            </>
-          ) : estado}
-        </div>
-        {clave && !subir.isPending ? (
-          <Button type="button" variant="secondary" onClick={() => abrir.mutate(clave)} disabled={abrir.isPending || deshabilitado}>
-            {nombreDescarga ? 'Descargar PDF' : 'Ver PDF'}
-          </Button>
-        ) : null}
-      </div>
-      {muestraGuardado && clave && !subir.isPending ? <VistaPreviaPdf key={clave} clave={clave} etiqueta={etiqueta} /> : null}
+            </span>
+          ) : null
+        }
+        acciones={
+          clave && !subir.isPending ? (
+            <Button type="button" variant="secondary" onClick={() => abrir.mutate(clave)} disabled={abrir.isPending || deshabilitado}>
+              {nombreDescarga ? 'Descargar PDF' : 'Ver PDF'}
+            </Button>
+          ) : null
+        }
+        vistaPrevia={clave && !subir.isPending ? <VistaPreviaPdf key={clave} clave={clave} etiqueta={etiqueta} /> : null}
+      />
       {problema ? (
         <div className="mant-pdf__error" role="alert">
           <span>{problema}</span>

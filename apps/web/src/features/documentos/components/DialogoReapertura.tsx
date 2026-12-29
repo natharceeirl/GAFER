@@ -72,7 +72,7 @@ export function DialogoReapertura({ enviando, ayuda, errorMotivo, onConfirmar, o
         </p>
       ) : null}
       {catalogos.isError ? (
-        <p className="documento-ayuda" role="status">
+        <p className="documento-error" role="alert">
           No se pudo leer el catálogo de motivos de modificación. Vuelva a intentarlo.
         </p>
       ) : null}

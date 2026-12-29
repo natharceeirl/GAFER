@@ -153,3 +153,50 @@ describe('DataTable', () => {
     expect(nombresVisibles()).toHaveLength(32);
   });
 });
+
+describe('DataTable: registro nuevo, «Más recientes» y detalle (0.4)', () => {
+  interface Alta {
+    nombre: string;
+    alta: string | null;
+  }
+  const altas: Alta[] = Array.from({ length: 30 }, (_, i) => ({ nombre: `Persona ${String(i + 1).padStart(2, '0')}`, alta: `2026-12-${String(i + 1).padStart(2, '0')}T10:00:00Z` }));
+  const columnasAlta: ColumnaTabla<Alta>[] = [{ id: 'nombre', etiqueta: 'Nombre', render: (f) => f.nombre, valorOrden: (f) => f.nombre }];
+  const base = { filas: altas, columnas: columnasAlta, clave: (f: Alta) => f.nombre, ariaLabel: 'Clientes' };
+
+  it('muestra primera y resaltada la fila recién creada, aunque el orden la deje en otra página', () => {
+    render(<DataTable {...base} ordenInicial={{ columnaId: 'nombre', direccion: 'asc' }} resaltarId="Persona 27" />);
+    expect(nombresVisibles()[0]).toBe('Persona 27');
+    const fila = screen.getByRole('row', { name: /Persona 27/ });
+    expect(fila).toHaveClass('dt__fila--nueva');
+    expect(fila).toHaveAttribute('aria-description', 'Recién guardado');
+    expect(nombresVisibles()).toHaveLength(15);
+  });
+
+  it('ofrece el orden «Más recientes» por fecha de alta y lo puede dejar como inicial', () => {
+    const { unmount } = render(<DataTable {...base} recientes={{ valor: (f) => f.alta }} />);
+    const boton = screen.getByRole('button', { name: 'Más recientes' });
+    expect(boton).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute('aria-pressed', 'true');
+    expect(nombresVisibles()[0]).toBe('Persona 30');
+    fireEvent.click(screen.getByRole('button', { name: /^Nombre/ }));
+    expect(screen.getByRole('button', { name: 'Más recientes' })).toHaveAttribute('aria-pressed', 'false');
+    expect(nombresVisibles()[0]).toBe('Persona 01');
+    unmount();
+
+    render(<DataTable {...base} recientes={{ valor: (f) => f.alta, inicial: true }} />);
+    expect(screen.getByRole('button', { name: 'Más recientes' })).toHaveAttribute('aria-pressed', 'true');
+    expect(nombresVisibles()[0]).toBe('Persona 30');
+  });
+
+  it('despliega un detalle por fila sin agregar columnas', () => {
+    render(<DataTable filas={filas} columnas={columnas} clave={clave} ariaLabel="Clientes" detalle={(f) => <p>Detalle de {f.nombre}</p>} />);
+    expect(screen.queryByText('Detalle de Camila')).toBeNull();
+    const boton = screen.getByRole('button', { name: 'Ver detalle de Camila' });
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Detalle de Camila')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(3);
+  });
+});

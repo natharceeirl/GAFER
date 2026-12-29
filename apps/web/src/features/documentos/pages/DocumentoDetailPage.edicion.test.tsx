@@ -59,6 +59,8 @@ function simular(datos: EdicionContenidoInforme, guardar: (cuerpo: unknown) => R
     if (ruta.endsWith('/contenido/edicion')) return json(200, datos);
     if (ruta.endsWith('/contenido') && init?.method === 'PUT') return guardar(JSON.parse(String(init.body)));
     if (ruta.endsWith('/contenido')) return json(200, contenido);
+    if (ruta.endsWith('/vista-previa') && init?.method === 'POST') return json(201, { solicitudId: 'b2222222-2222-4222-8222-222222222222' });
+    if (ruta.includes('/vista-previa/')) return json(200, { estado: 'PENDIENTE', error: null });
     return json(200, detalleApi({ inspeccionId, estado: datos.editable ? 'ENVIADO_A_REVISION' : 'APROBADO' }));
   });
 }
@@ -106,6 +108,23 @@ describe('Corrección del contenido del informe', () => {
     expect(llamadasPut()).toHaveLength(0);
   });
 
+  it('E1: al guardar una corrección, la vista previa ya abierta se pide de nuevo para mostrar el cambio', async () => {
+    simular(edicion(), () => json(200, edicion({ version: 4 })));
+    montar('ADMINISTRADOR');
+    const pedidas = () => fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/vista-previa') && (init as RequestInit | undefined)?.method === 'POST');
+    fireEvent.click(await screen.findByRole('button', { name: 'Vista previa PDF (borrador)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver vista previa (borrador)' }));
+    await waitFor(() => expect(pedidas()).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    fireEvent.change(within(formulario).getByLabelText('Lote'), { target: { value: 'L-2' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
+
+    await waitFor(() => expect(pedidas()).toHaveLength(2));
+  });
+
   it('guarda solo lo corregido con la versión leída y vuelve a la vista de lectura', async () => {
     const corregida = edicion({ version: 4 });
     simular(edicion(), () => json(200, corregida));
@@ -126,8 +145,9 @@ describe('Corrección del contenido del informe', () => {
       },
     });
     const mensaje = 'Correcciones guardadas. El PDF las incluirá al aprobar el informe.';
-    expect(await screen.findByText(mensaje)).toHaveAttribute('role', 'status');
-    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje }));
+    await waitFor(() => expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje })));
+    // Un solo aviso: el toast; no se repite en la página.
+    expect(screen.queryByText(mensaje)).not.toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Corregir contenido del informe' })).not.toBeInTheDocument();
   });
 

@@ -22,7 +22,7 @@ function datosDe(id: string, codigo: string): DatosInformePdf {
     director: { nombre: 'Ing. Demo', cip: '00000', firma: null },
     cliente: {
       razonSocial: 'Cliente Demo S.A.',
-      ruc: '20123456789',
+      ruc: '20123456786',
       direccionFiscal: 'Av. 1',
       giroNegocio: 'Energía',
       contactoNombre: 'Ana',

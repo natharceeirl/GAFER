@@ -9,6 +9,7 @@ import { useSesion } from '../../../shared/api/sesion';
 import { useToasts } from '../../../shared/lib/toast';
 import { etiquetaTipoEquipo } from '../model/catalogos-etiquetas';
 import { catalogoApi, crearEstadoApi, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 
@@ -47,19 +48,19 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Métodos de aplicación' }));
     expect(llamadasA(fetchMock, 'GET')[0].url).toContain('/mantenimiento/catalogos-texto?todos=true');
     // Un catálogo sin vínculos no ofrece el botón.
-    expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Vínculos de/ })).toBeNull();
-    expect(within(tarjeta('Métodos de aplicación')).queryByText(/Usa Vínculos/)).toBeNull();
+    expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Servicios donde aparece/ })).toBeNull();
+    expect(within(tarjeta('Métodos de aplicación')).queryByText(/Use «Servicios donde aparece»/)).toBeNull();
   });
 
   it('vincula un hallazgo a tipos de servicio y lo muestra junto al texto', async () => {
     const estado = crearEstadoApi({ catalogos: catalogos() });
     montar(estado, <CatalogosTextoSeccion />);
     await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
-    const vinculos = within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Vínculos de Roedores vivos' });
-    expect(vinculos).toHaveAccessibleDescription('Usa Vínculos para elegir en qué tipos de servicio aparece cada opción.');
+    const vinculos = within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Servicios donde aparece Roedores vivos' });
+    expect(vinculos).toHaveAccessibleDescription(/^Use «Servicios donde aparece» para elegir en qué tipos de servicio se ofrece cada opción\. Solo lo tienen los catálogos que cambian según el servicio/);
     fireEvent.click(vinculos);
     fireEvent.click(screen.getByRole('checkbox', { name: /Desratización/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await within(tarjeta('Tipos de hallazgo')).findByText('Solo en: DRT')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'PUT', '/hallazgos/vinculos')[0].cuerpo).toEqual({ vinculos: { 'Roedores vivos': { servicios: ['DRT'] } } });
   });
@@ -67,9 +68,9 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
   it('una acción correctiva se vincula también a hallazgos', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
     fireEvent.click(await screen.findByRole('button', { name: 'Acciones correctivas' }));
-    fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Vínculos de Refuerzo de cebado' }));
+    fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Servicios donde aparece Refuerzo de cebado' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Roedores vivos' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await within(tarjeta('Acciones correctivas')).findByText('Para: Roedores vivos');
     expect(llamadasA(fetchMock, 'PUT', '/acciones-correctivas/vinculos')[0].cuerpo).toEqual({
       vinculos: { 'Refuerzo de cebado': { hallazgos: ['Roedores vivos'] } },
@@ -79,7 +80,7 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
   it('alterna entre Vínculos, Quitar y Editar sin mostrar dos paneles', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
     await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
-    const vinculos = screen.getByRole('button', { name: 'Vínculos de Roedores vivos' });
+    const vinculos = screen.getByRole('button', { name: 'Servicios donde aparece Roedores vivos' });
     const quitar = screen.getByRole('button', { name: 'Quitar Roedores vivos' });
     const editar = screen.getByRole('button', { name: 'Editar Roedores vivos' });
 
@@ -106,6 +107,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     fireEvent.change(within(tipos).getByLabelText('Etiqueta de NEBULIZACION'), { target: { value: 'Nebulización en frío' } });
     fireEvent.click(within(tipos).getByRole('button', { name: 'Guardar Tipos de equipo' }));
     await vi.waitFor(() => expect(etiquetaTipoEquipo('NEBULIZACION')).toBe('Nebulización en frío'));
+    await esperarToast('Etiquetas de Tipos de equipo guardadas.');
     const [put] = llamadasA(fetchMock, 'PUT', '/etiquetas-catalogo/tipos-equipo');
     expect((put.cuerpo as { opciones: Array<{ codigo: string; etiqueta: string }> }).opciones).toContainEqual({ codigo: 'NEBULIZACION', etiqueta: 'Nebulización en frío' });
     expect(screen.getByText(/no cambian los documentos ya cerrados/)).toBeInTheDocument();
@@ -129,10 +131,12 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: ' Dron ' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
     const etiqueta = await tipos.findByLabelText('Etiqueta de DRON_1');
-    const fila = within(etiqueta.closest('li') as HTMLElement);
+    const fila = within(etiqueta.closest('tr') as HTMLElement);
     expect(fila.getByText('DRON_1')).toBeInTheDocument();
     expect(fila.getByText('Activa')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-equipo')[0].cuerpo).toEqual({ codigo: 'DRON_1', etiqueta: 'Dron' });
+    await esperarToast('Opción DRON_1 agregada a Tipos de equipo.');
+    expect(etiqueta.closest('tr')).toHaveClass('dt__fila--nueva');
 
     fireEvent.change(etiqueta, { target: { value: 'Dron aspersor' } });
     fireEvent.click(tipos.getByRole('button', { name: 'Guardar etiqueta de DRON_1' }));
@@ -170,17 +174,39 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
 
   it('rechaza duplicados de códigos fijos y de opciones personalizadas inactivas', async () => {
     const estado = crearEstadoApi({ catalogosPersonalizados: {
-      'tipos-cebo': [{ codigo: 'GRANULADO', etiqueta: 'Granulado', activo: false }],
+      'tipos-equipo': [{ codigo: 'DRON', etiqueta: 'Dron', activo: false }],
     } });
     montar(estado, <EtiquetasCatalogoSeccion />);
-    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de cebo' });
+    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
     fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: 'Nueva etiqueta' } });
-    for (const codigo of [' pellets ', ' granulado ']) {
+    for (const codigo of [' nebulizacion ', ' dron ']) {
       fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: codigo } });
       fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
-      expect(within(tarjeta('Tipos de cebo')).getByRole('alert')).toHaveTextContent('Ya existe una opción con ese código');
+      expect(within(tarjeta('Tipos de equipo')).getByRole('alert')).toHaveTextContent('Ya existe una opción con ese código');
     }
-    expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-cebo')).toHaveLength(0);
+    expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-equipo')).toHaveLength(0);
+  });
+
+  it('no acepta códigos de 1 carácter, que los formularios no ofrecerían', async () => {
+    montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
+    expect(within(formulario).getByLabelText('Código')).toHaveAttribute('maxLength', '40');
+    fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: 'a' } });
+    fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: 'Nueva' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
+    expect(within(tarjeta('Tipos de equipo')).getByRole('alert')).toHaveTextContent('de 2 a 40');
+    expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
+  });
+
+  it('no ofrece agregar tipos de cebo (lista fija en la app), pero deja ver y desactivar los que ya existían', async () => {
+    montar(crearEstadoApi({ catalogosPersonalizados: {
+      'tipos-cebo': [{ codigo: 'GRANULADO', etiqueta: 'Granulado', activo: true }],
+    } }), <EtiquetasCatalogoSeccion />);
+    await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
+    const cebo = within(tarjeta('Tipos de cebo'));
+    expect(cebo.queryByRole('form')).toBeNull();
+    expect(cebo.getByText(/lista fija de tipos de cebo/)).toBeInTheDocument();
+    expect(cebo.getByRole('button', { name: 'Desactivar GRANULADO' })).toBeInTheDocument();
   });
 });
 

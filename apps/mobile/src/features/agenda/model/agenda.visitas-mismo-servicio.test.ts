@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
-import { estadosVisitasAgenda, useAgendaStore, type ItemAgenda } from './agenda';
+import { envioCorrespondeAVisita, estadosVisitasAgenda, useAgendaStore, type ItemAgenda } from './agenda';
 import { crearFuenteDePrueba } from './agenda.fixtures';
 
 const TECNICO = '33333333-3333-4000-8000-000000000001';
@@ -128,5 +128,27 @@ describe('agenda: atender la segunda visita del mismo servicio', () => {
     expect(await useAgendaStore.getState().iniciarAtencionVisita('v-tarde')).toBe(true);
     expect(await envios.obtener('srv-1')).toMatchObject({ visitaId: 'v-tarde', inspeccionId: null, cierre: 'SIN_SOLICITAR' });
     expect(useAgendaStore.getState().serviciosCerrados).not.toContain('srv-1');
+  });
+});
+
+describe('envioCorrespondeAVisita: el resultado del envío se guarda por servicio', () => {
+  const manana = visita('v-manana', '08:00');
+  const tarde = visita('v-tarde', '15:00');
+  const items = [manana, tarde];
+  const muestran = (estados: Parameters<typeof envioCorrespondeAVisita>[2], atenciones: Parameters<typeof envioCorrespondeAVisita>[3]) =>
+    items.filter((v) => envioCorrespondeAVisita(v, items, estados, atenciones)).map((v) => v.id);
+
+  it('la visita de la tarde, sin atender, no figura como enviada cuando se cerró la de la mañana', () => {
+    const atenciones = { [manana.servicioId]: { visitaId: 'v-manana', cierre: 'CERRADO' as const } };
+    expect(muestran({ 'v-manana': 'CERRADA', 'v-tarde': 'PENDIENTE' }, atenciones)).toEqual(['v-manana']);
+    expect(muestran({ 'v-manana': 'ATENDIDA', 'v-tarde': 'PENDIENTE' }, atenciones)).toEqual(['v-manana']);
+  });
+
+  it('sin saber qué visita se atendió, lo muestra la que está en curso o cerrada', () => {
+    expect(muestran({ 'v-manana': 'ATENDIDA', 'v-tarde': 'EN_CURSO' }, {})).toEqual(['v-tarde']);
+  });
+
+  it('con una sola visita del servicio en el día, siempre lo muestra', () => {
+    expect(envioCorrespondeAVisita(manana, [manana], { 'v-manana': 'PENDIENTE' }, {})).toBe(true);
   });
 });

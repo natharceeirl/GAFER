@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { SelectorArchivo } from '../../../shared/ui/molecules/SelectorArchivo';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { useCrearPlano, useSubirImagenPlano } from '../api/use-mapa';
 import type { PlanoVista } from '../model/mapa-mapper';
@@ -32,6 +33,7 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
   const campoImagen = useRef<HTMLInputElement>(null);
   const ayudaImagenId = useId();
   const errorImagenId = useId();
+  const campoImagenId = useId();
   const enviando = crear.isPending || subirImagen.isPending;
 
   useEffect(() => {
@@ -44,19 +46,14 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
     return () => URL.revokeObjectURL(url);
   }, [archivo]);
 
-  function elegirImagen(evento: ChangeEvent<HTMLInputElement>) {
-    const elegida = evento.target.files?.[0] ?? null;
-    const error = elegida ? errorDeImagenPlano(elegida) : null;
+  function elegirImagen(elegida: File) {
+    const error = errorDeImagenPlano(elegida);
     setErrorImagen(error);
     setArchivo(error ? null : elegida);
   }
 
   function quitarImagen() {
-    const campo = campoImagen.current;
-    if (campo) {
-      campo.value = '';
-      campo.focus();
-    }
+    campoImagen.current?.focus();
     setArchivo(null);
     setErrorImagen(null);
   }
@@ -95,25 +92,28 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
       </label>
 
       <div className="mapa-nuevo-plano__imagen">
-        <label className="mapa-selector">
-          <span>Imagen del plano</span>
-          <input
-            ref={campoImagen}
-            type="file"
-            accept="image/png,image/jpeg"
-            aria-describedby={errorImagen ? `${ayudaImagenId} ${errorImagenId}` : ayudaImagenId}
-            aria-invalid={errorImagen ? true : undefined}
-            disabled={enviando}
-            onChange={elegirImagen}
-          />
-        </label>
+        <label className="mapa-selector" htmlFor={campoImagenId}>Imagen del plano</label>
+        <SelectorArchivo
+          id={campoImagenId}
+          inputRef={campoImagen}
+          accept="image/png,image/jpeg"
+          aria-describedby={errorImagen ? `${ayudaImagenId} ${errorImagenId}` : ayudaImagenId}
+          aria-invalid={errorImagen ? true : undefined}
+          disabled={enviando}
+          tieneArchivo={archivo !== null}
+          nombreActual={archivo?.name ?? null}
+          textoElegir="Elegir imagen"
+          textoReemplazar="Reemplazar imagen"
+          textoVacio="Sin imagen: puede dibujar el contorno"
+          onElegir={elegirImagen}
+          acciones={
+            archivo || errorImagen ? (
+              <Button type="button" variant="secondary" disabled={enviando} onClick={quitarImagen}>Quitar imagen</Button>
+            ) : null
+          }
+          vistaPrevia={archivo && miniatura ? <img className="sa__miniatura" src={miniatura} alt="Vista previa de la imagen del plano" /> : null}
+        />
         <p id={ayudaImagenId} className="mapa-nuevo-plano__ayuda">Opcional · PNG o JPEG de hasta 10 MB</p>
-        {archivo || errorImagen ? (
-          <div className="mapa-base__acciones">
-            {archivo && miniatura ? <img className="mapa-nuevo-plano__miniatura" src={miniatura} alt="Vista previa de la imagen del plano" /> : null}
-            <Button type="button" variant="secondary" disabled={enviando} onClick={quitarImagen}>Quitar imagen</Button>
-          </div>
-        ) : null}
         {errorImagen ? <p id={errorImagenId} className="mapa-aviso mapa-aviso--error" role="alert">{errorImagen}</p> : null}
       </div>
 

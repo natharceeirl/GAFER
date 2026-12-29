@@ -1,5 +1,4 @@
 import type { Equipo } from '@gafer/contracts';
-import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { useActualizarEquipo, useCrearEquipo } from '../api/use-equipos';
 import { camposDeErrorEquipo, datosDeEquipo, type DatosEquipo } from '../model/equipo-mapper';
@@ -8,7 +7,8 @@ import { NuevoEquipoPage } from './NuevoEquipoPage';
 interface Props {
   /** Equipo que se edita; sin él, el formulario da de alta uno nuevo. */
   equipo?: Equipo;
-  onTerminar: (aviso: string) => void;
+  /** Vuelve a la lista con el id guardado, para mostrarlo primero y resaltado. */
+  onTerminar: (aviso: string, id: string) => void;
   onCancelar: () => void;
 }
 
@@ -20,16 +20,21 @@ export function EquipoFormulario({ equipo, onTerminar, onCancelar }: Props) {
   const errores = mutacion.error ? camposDeErrorEquipo(mutacion.error) : null;
 
   async function guardar(datos: DatosEquipo) {
+    let id: string;
     try {
-      if (equipo) await actualizar.mutateAsync({ id: equipo.id, datos });
-      else await crear.mutateAsync(datos);
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      if (equipo) {
+        await actualizar.mutateAsync({ id: equipo.id, datos });
+        id = equipo.id;
+      } else {
+        id = (await crear.mutateAsync(datos)).id;
+      }
+    } catch {
+      // El error queda en el formulario (junto al campo o en el resumen): no se repite en un toast.
       return;
     }
     const aviso = equipo ? 'Equipo actualizado.' : 'Equipo registrado.';
     toast.exito(aviso);
-    onTerminar(aviso);
+    onTerminar(aviso, id);
   }
 
   return (

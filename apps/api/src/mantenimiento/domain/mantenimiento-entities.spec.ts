@@ -11,7 +11,7 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
     const validProps = {
       id: 'c1111111-1111-1111-1111-111111111111',
       razonSocial: 'Kappa Renovacion S.A.',
-      ruc: '20508565434',
+      ruc: '20508565446',
       codigoCorto: 'KAPPA',
       direccionFiscal: 'Av. Las Palmas 123',
       giroNegocio: 'Energía',
@@ -24,7 +24,7 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
     it('should create a valid Cliente entity', () => {
       const cliente = new Cliente(validProps);
       expect(cliente.id).toBe(validProps.id);
-      expect(cliente.ruc).toBe('20508565434');
+      expect(cliente.ruc).toBe('20508565446');
       expect(cliente.codigoCorto).toBe('KAPPA');
       expect(cliente.getEstado()).toBe('ACTIVO');
     });

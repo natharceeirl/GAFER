@@ -246,6 +246,8 @@ Reglas:
 3. Escribir el **Motivo de la observación** (mínimo 10 caracteres, máximo 500). El técnico lo verá en la app.
 4. Hacer clic en **Confirmar observación**.
 
+Si el técnico no lo corrige, el Administrador o el Supervisor puede hacerlo: abrir el documento **Observado**, corregir el contenido (sección 6.10) y pulsar **Aprobar documento** (o **Volver a aprobar**, si el informe ya tenía número). El informe recibe su número en ese momento, la inspección queda cerrada y el técnico ya no puede corregirla desde la app. Esto vale solo para informes: un reporte observado se regenera o se anula.
+
 ### 6.6 PDF del informe y descargas
 
 - Mientras el PDF se prepara, se muestra «El PDF se está preparando. Esta pantalla se actualiza sola.».
@@ -287,6 +289,8 @@ Mientras un informe está **Cerrado**, **En revisión** u **Observado** (tambié
 Se aplican las mismas reglas que en la app (por ejemplo, temperatura entre -20 y 60 °C, lote y zonas obligatorios y cantidad mayor a 0). Las firmas, los datos de conformidad del cliente y las fotos no se corrigen.
 
 Lo registrado por el técnico y los catálogos no se modifican: la corrección se guarda aparte y el PDF la imprime al aprobar el informe. Cada campo cambiado queda en la auditoría con quién lo cambió, cuándo, el valor anterior y el nuevo (y, tras una reapertura, quién la autorizó). La sección **Correcciones del contenido** del documento lista esos cambios.
+
+En la sección **3. Productos utilizados** el PDF dice **Sin aplicación de productos en esta visita.** solo si el técnico lo declaró al cerrar. Si no hay insumos y tampoco esa declaración, dice **Sin información registrada**: conviene confirmar con el técnico y agregar los insumos antes de aprobar.
 
 Si otra persona guardó correcciones mientras usted editaba, aparece **Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.**: lo escrito no se pierde de la pantalla, pero hay que recargar el documento. Un informe **Aprobado** o **Enviado** ya no se corrige así: el Administrador debe reabrirlo primero.
 
@@ -458,6 +462,8 @@ Reglas:
 
 Los catálogos de texto alimentan las listas de los formularios (por ejemplo, el **Giro del negocio** del cliente, observaciones y recomendaciones).
 
+El Supervisor también edita los catálogos de texto (tipos de hallazgo, acciones correctivas, observaciones, recomendaciones, giros de negocio y las opciones del formulario de campo). **Motivos de modificación** lo edita solo el Administrador.
+
 - **Agregar un texto:** escribirlo en **Agregar texto al catálogo…** y hacer clic en **Agregar** (o pulsar Enter).
 - **Corregir un texto:** hacer clic en **Editar**, modificarlo y hacer clic en **Guardar** (o **Cancelar**).
 - **Quitar un texto:** hacer clic en **×**.
@@ -470,7 +476,9 @@ También son catálogos de texto las opciones del formulario de campo: **Método
 
 ### 8.6 Etiquetas de códigos
 
-Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo**. Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones no se agregan ni se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo** (solo el Administrador: son códigos de insumos y equipos, no catálogos de texto). Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones de fábrica no se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+
+En **Presentaciones de insumo** y **Tipos de equipo** también se pueden agregar **Opciones personalizadas**: escribir un código de 2 a 40 caracteres (letras sin tilde, números o guiones bajos) y su etiqueta, y hacer clic en **Agregar opción**. Luego se pueden renombrar, desactivar o reactivar. En **Tipos de cebo** no se agregan opciones, porque la app usa una lista fija; para otro cebo, el técnico elige **Otro** y lo describe.
 
 ### 8.7 Campos del formulario
 
@@ -534,8 +542,9 @@ El consumo de insumos se descuenta automáticamente al cerrar cada servicio desd
    - **Lote**.
    - **Cantidad** (mayor a 0, con hasta 3 decimales; se expresa en la unidad del insumo).
    - **Fecha de ingreso**.
+   - **Vencimiento del lote**.
    - **Proveedor**.
-3. Hacer clic en **Registrar entrada**.
+3. Hacer clic en **Registrar entrada**. Si el lote ya venció, el formulario muestra el aviso **Lote vencido** y, al registrar, pide confirmar: **Revisar la fecha** vuelve al formulario y **Registrar de todos modos** guarda la entrada.
 
 ### 10.2 Fijar el umbral mínimo
 

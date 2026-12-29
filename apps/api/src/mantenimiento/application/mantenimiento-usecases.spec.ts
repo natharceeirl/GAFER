@@ -49,7 +49,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       const cliente = await useCase.execute({
         id: 'c1',
         razonSocial: 'SIGMA I S.A.',
-        ruc: '20512345678',
+        ruc: '20512345671',
         codigoCorto: 'SIGMA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energía',
@@ -59,7 +59,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         contactoCorreo: 'palvarez@sigma.pe',
       });
 
-      expect(cliente.ruc).toBe('20512345678');
+      expect(cliente.ruc).toBe('20512345671');
       expect(mockClienteRepo.guardar).toHaveBeenCalledTimes(1);
     });
 
@@ -68,7 +68,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         new Cliente({
           id: 'c0',
           razonSocial: 'Existente',
-          ruc: '20512345678',
+          ruc: '20512345671',
           codigoCorto: 'EXIST',
           direccionFiscal: 'Lima',
           giroNegocio: 'Varios',
@@ -84,7 +84,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         useCase.execute({
           id: 'c1',
           razonSocial: 'SIGMA I S.A.',
-          ruc: '20512345678',
+          ruc: '20512345671',
           codigoCorto: 'SIGMA',
           direccionFiscal: 'Mollendo',
           giroNegocio: 'Energía',
@@ -93,7 +93,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
           contactoTelefono: '958112233',
           contactoCorreo: 'palvarez@sigma.pe',
         }),
-      ).rejects.toThrow('Ya existe un cliente registrado con el RUC: 20512345678');
+      ).rejects.toThrow('Ya existe un cliente registrado con el RUC: 20512345671');
     });
 
     it('should throw an error if codigoCorto is already registered', async () => {
@@ -102,7 +102,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         new Cliente({
           id: 'c0',
           razonSocial: 'Otro',
-          ruc: '20999999999',
+          ruc: '20999999906',
           codigoCorto: 'SIGMA',
           direccionFiscal: 'Lima',
           giroNegocio: 'Varios',
@@ -118,7 +118,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         useCase.execute({
           id: 'c1',
           razonSocial: 'SIGMA I S.A.',
-          ruc: '20512345678',
+          ruc: '20512345671',
           codigoCorto: 'SIGMA',
           direccionFiscal: 'Mollendo',
           giroNegocio: 'Energía',
@@ -158,7 +158,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
     });
 
     it('una sede de otro cliente no lleva DNI', async () => {
-      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('SIGMA', '20512345678'));
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('SIGMA', '20512345671'));
       mockProyectoRepo.buscarPorClienteYNombre.mockResolvedValue(null);
       await expect(new RegistrarProyectoUseCase(mockProyectoRepo, mockClienteRepo).execute({ ...sede, dniPersona: '45891234' })).rejects.toThrow(
         /solo.*VARIOS/,
@@ -173,7 +173,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       expect((await useCase.execute({ id: 'p1', dniPersona: '41234567' })).dniPersona).toBe('41234567');
 
       mockProyectoRepo.buscarPorId.mockResolvedValue(new Proyecto(sede));
-      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('SIGMA', '20512345678'));
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('SIGMA', '20512345671'));
       await expect(useCase.execute({ id: 'p1', dniPersona: '45891234' })).rejects.toThrow(/solo.*VARIOS/);
     });
   });
@@ -184,7 +184,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         new Cliente({
           id: 'c1',
           razonSocial: 'SIGMA I S.A.',
-          ruc: '20512345678',
+          ruc: '20512345671',
           codigoCorto: 'SIGMA',
           direccionFiscal: 'Mollendo',
           giroNegocio: 'Energía',
@@ -1170,7 +1170,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         const config = new ConfiguracionSistema('global', null, null, null, '0023-2024-DESA/MINSA', anteriores);
         const repo = { obtener: jest.fn().mockResolvedValue(config), guardar: jest.fn() };
         const useCase = new ActualizarConfiguracionUseCase(repo, mockAuditoriaService);
-        const parametros = { empresa: { razonSocial: 'Empresa Demo', ruc: '20123456789' } };
+        const parametros = { empresa: { razonSocial: 'Empresa Demo', ruc: '20123456786' } };
 
         await expect(useCase.execute({ parametros, actorUsuario: 'SUPER', actorRol: 'SUPERVISOR' })).rejects.toThrow('Solo ADMINISTRADOR');
         expect(repo.guardar).not.toHaveBeenCalled();

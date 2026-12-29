@@ -29,7 +29,7 @@ import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-
 
 export class CrearClienteDto extends createZodDtoDocumentado(ClienteRegistroSchema, {
   razonSocial: 'Kappa Renovacion S.A.',
-  ruc: '20508565434',
+  ruc: '20508565446',
   codigoCorto: 'VET-INSTAL',
   direccionFiscal: 'Av. Las Palmas 123, Mollendo',
   giroNegocio: 'Generación Eléctrica',
@@ -257,7 +257,7 @@ export class ActualizarConfiguracionDto extends createZodDtoDocumentado(Actualiz
     firma: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=',
   },
   resolucionSanitaria: '0023-2024-DESA/MINSA',
-  parametros: { empresa: { razonSocial: 'Empresa Demo S.A.C.', ruc: '20123456789' } },
+  parametros: { empresa: { razonSocial: 'Empresa Demo S.A.C.', ruc: '20123456786' } },
 }) {}
 
 export class ConsultaAuditoriaDto extends createZodDtoDocumentado(ConsultaAuditoriaFiltrosSchema, {

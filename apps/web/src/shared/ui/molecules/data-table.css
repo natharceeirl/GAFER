@@ -200,3 +200,109 @@
   align-items: center;
   white-space: nowrap;
 }
+
+/* 0.4: la fila recién guardada se ve primera y marcada, para encontrarla sin buscarla. */
+.dt__tabla tbody tr.dt__fila--nueva {
+  background: var(--gf-verde-ink);
+  box-shadow: inset 4px 0 0 var(--gf-verde);
+}
+
+.dt__recientes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 35px;
+  padding: 4px 12px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink-soft);
+  font: 600 13px var(--gf-font-ui);
+  cursor: pointer;
+}
+
+.dt__recientes:hover {
+  border-color: var(--gf-ink);
+  color: var(--gf-ink);
+}
+
+.dt__recientes[aria-pressed='true'] {
+  border-color: var(--gf-ink);
+  background: var(--gf-ink);
+  color: var(--gf-panel);
+}
+
+.dt__col-detalle {
+  width: 44px;
+  padding-inline: 6px !important;
+}
+
+.dt__detalle-boton {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--gf-rule);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  cursor: pointer;
+}
+
+.dt__detalle-boton svg {
+  transition: transform 120ms ease;
+}
+
+.dt__detalle-boton[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dt__detalle-boton svg {
+    transition: none;
+  }
+}
+
+.dt__tabla tbody tr.dt__detalle {
+  border-top: 1px solid var(--gf-rule);
+  background: var(--gf-panel-raised);
+}
+
+.dt__solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/*
+ * 0.4: los botones de acción con ícono muestran su texto al pasar el mouse o al enfocarlos con el teclado. La etiqueta
+ * sale a la izquierda del botón: la columna de acciones es la última y así no la corta el borde de la tabla.
+ */
+.dt-acciones button[aria-label]:has(> svg:only-child),
+.expediente-proyecto__acciones button[aria-label]:has(> svg:only-child) {
+  position: relative;
+}
+
+.dt-acciones button[aria-label]:has(> svg:only-child):hover::after,
+.dt-acciones button[aria-label]:has(> svg:only-child):focus-visible::after,
+.expediente-proyecto__acciones button[aria-label]:has(> svg:only-child):hover::after,
+.expediente-proyecto__acciones button[aria-label]:has(> svg:only-child):focus-visible::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 6px);
+  z-index: 3;
+  transform: translateY(-50%);
+  max-width: 18rem;
+  padding: 4px 8px;
+  border-radius: var(--gf-radius);
+  background: var(--gf-ink);
+  color: var(--gf-panel);
+  font: 600 12px/1.3 var(--gf-font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+}

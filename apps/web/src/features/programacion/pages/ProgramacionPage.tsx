@@ -14,6 +14,7 @@ import { FormularioVisita } from '../components/FormularioVisita';
 import { primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
 import { ESTADOS_VISITA, type PreseleccionVisita, type VisitaProgramacion } from '../model/programacion';
 import './programacion-page.css';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 const SIN_TITULAR = 'Sin titular · cualquier técnico';
 
@@ -29,7 +30,6 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
   const [fechaFormulario, setFechaFormulario] = useState(hoy);
   const [mes, setMes] = useState(() => primerDiaDelMes(hoy));
   const [mensual, setMensual] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
   const enfocarFechaAgenda = useRef(false);
   const visitas = useVisitasDelDia(fechaAgenda, !mensual);
   const visitasMes = useVisitasDelMes(mes, ultimoDiaDelMes(mes), mensual);
@@ -95,25 +95,24 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
               <Button type="button" variant="secondary" aria-pressed={mensual} onClick={() => setMensual(true)}>Calendario mensual</Button>
             </div>
             {!mensual ? (
-              <label className="prog-fecha">
-                <span>Ver agenda del</span>
-                <input
+              <div className="prog-fecha">
+                <label htmlFor="prog-fecha-agenda">Ver agenda del</label>
+                <CampoFecha
                   id="prog-fecha-agenda"
-                  type="date"
-                  value={fechaAgenda}
-                  ref={(input) => {
+                  valor={fechaAgenda}
+                  atajos={['hoy']}
+                  inputRef={(input) => {
                     if (input && enfocarFechaAgenda.current) {
                       enfocarFechaAgenda.current = false;
                       input.focus();
                     }
                   }}
-                  onChange={(e) => {
-                    const fecha = e.target.value;
+                  onCambiar={(fecha) => {
                     setFechaAgenda(fecha);
                     if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) setMes(primerDiaDelMes(fecha));
                   }}
                 />
-              </label>
+              </div>
             ) : null}
           </div>
           {mensual ? (
@@ -143,11 +142,6 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
         </section>
 
         <div className="prog-form">
-          {aviso ? (
-            <p className="prog-aviso" role="status">
-              {aviso}
-            </p>
-          ) : null}
           {tecnicos.isError ? (
             <EstadoError mensaje={`No se pudieron cargar los técnicos. ${mensajeDeError(tecnicos.error)}`} onReintentar={() => void tecnicos.refetch()} />
           ) : null}
@@ -158,8 +152,7 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
             tecnicos={tecnicos.data ?? []}
             cargandoTecnicos={tecnicos.isPending}
             preseleccion={preseleccion}
-            onProgramada={(fecha, texto) => {
-              setAviso(texto);
+            onProgramada={(fecha) => {
               setFechaAgenda(fecha);
               setMes(primerDiaDelMes(fecha));
             }}

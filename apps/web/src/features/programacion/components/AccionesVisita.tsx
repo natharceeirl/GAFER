@@ -8,6 +8,7 @@ import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { cambiosDeVisita, validarEdicion, type DatosEdicion, type VisitaProgramacion } from '../model/programacion';
 import { useActualizarVisita, useCancelarVisita } from '../api/use-programacion';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 /** Texto de un error del servidor: en un 400 junta los mensajes por campo. */
 function textoDeError(error: unknown): string {
@@ -85,8 +86,8 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
       await cancelar.mutateAsync(visita.id);
       cerrarCancelacion();
       toast.exito('Visita cancelada.');
-    } catch (error) {
-      toast.error(textoDeError(error));
+    } catch {
+      // El error queda en el diálogo de cancelación.
     }
   }
 
@@ -146,12 +147,11 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
     ) : (
       <form className="prog-edicion" onSubmit={guardar} noValidate aria-label={`Editar visita de las ${visita.hora}`}>
         <Campo id={ids('fecha')} label="Nueva fecha" error={errores.fecha} obligatorio>
-          <input
+          <CampoFecha
             {...ariaError(ids('fecha'), errores.fecha)}
-            type="date"
             required
-            value={edicion.fecha}
-            onChange={(e) => setEdicion((p) => ({ ...p, fecha: e.target.value }))}
+            valor={edicion.fecha}
+            onCambiar={(fecha) => setEdicion((p) => ({ ...p, fecha }))}
           />
         </Campo>
         <Campo id={ids('hora')} label="Nueva hora" error={errores.hora} obligatorio>

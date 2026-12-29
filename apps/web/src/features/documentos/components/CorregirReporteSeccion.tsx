@@ -28,6 +28,8 @@ interface Props {
 export function CorregirReporteSeccion({ correccion, observado, hoy, regenerando, onCorregirInforme, onAbrirInforme, onAbrirMapa, onRegenerar }: Props) {
   const [confirmando, setConfirmando] = useState(false);
   const fecha = fechaCorta(correccion.fechaVisita, hoy);
+  // "visita de hoy", "visita del 15/10/2026".
+  const deLaFecha = fecha === 'Hoy' || fecha === 'Ayer' ? `de ${fecha.toLowerCase()}` : `del ${fecha}`;
   const informe = correccion.informeVisita;
 
   async function confirmar() {
@@ -39,7 +41,7 @@ export function CorregirReporteSeccion({ correccion, observado, hoy, regenerando
       <h2 id="corregir-reporte-titulo">Corregir el reporte</h2>
       <p className="documento-ayuda">
         Las observaciones, recomendaciones, el personal, los insumos declarados, las horas y los técnicos del reporte salen del informe de la
-        visita del {fecha}: corríjalos en ese informe y el reporte los mostrará. Las estaciones y el mapa se tomaron del Mapa Murino al crear
+        visita {deLaFecha}: corríjalos en ese informe y el reporte los mostrará. Las estaciones y el mapa se tomaron del Mapa Murino al crear
         el reporte: si los corrige allí, regenere el reporte para incorporarlos.
       </p>
 
@@ -55,7 +57,7 @@ export function CorregirReporteSeccion({ correccion, observado, hoy, regenerando
             Regenerar el reporte
           </p>
           <p className="documento-ayuda">
-            Se volverán a tomar las estaciones y el mapa de la visita del {fecha} tal como están ahora en el Mapa Murino, en este mismo reporte.
+            Se volverán a tomar las estaciones y el mapa de la visita {deLaFecha} tal como están ahora en el Mapa Murino, en este mismo reporte.
             No se anula ni se crea otro documento, y el número se asigna al aprobarlo. Los datos anteriores se conservan y la regeneración
             queda en el historial.{observado ? ' El reporte volverá a revisión.' : ''}
           </p>

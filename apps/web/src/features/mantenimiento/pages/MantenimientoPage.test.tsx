@@ -3,6 +3,7 @@ import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantenimientoPage } from './MantenimientoPage';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 import { catalogoApi, configuracionApi, crearEstadoApi, equipoApi, insumoApi, llamadasA, personalApi, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
@@ -33,16 +34,17 @@ async function llenarInsumoNuevo(digesa = 'DIG-1980-SA') {
   escribir('Concentración', '25%');
   escribir('Dosis estándar', '10 ml/L');
   fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('ficha.pdf')] } });
-  await screen.findByText('Archivo cargado: ficha.pdf');
+  await screen.findByText('ficha.pdf');
   fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('msds.pdf')] } });
-  await screen.findByText('Archivo cargado: msds.pdf');
+  await screen.findByText('msds.pdf');
   fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('resolucion.pdf')] } });
-  await screen.findByText('Archivo cargado: resolucion.pdf');
+  await screen.findByText('resolucion.pdf');
 }
 
 describe('MantenimientoPage', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    limpiarToasts();
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
@@ -102,17 +104,18 @@ describe('MantenimientoPage', () => {
       expect(within(nav).getByRole('button', { name: 'Catálogos de texto', current: true })).toBeInTheDocument();
     });
 
-    it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos ni personal', async () => {
+    it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos, personal ni etiquetas de códigos', async () => {
       montar('SUPERVISOR', crearEstadoApi({ rol: 'SUPERVISOR', catalogos: [catalogoApi('giros', 'Giros de negocio', ['Energía'])] }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Etiquetas de códigos', 'Configuración']);
+      // §12: las etiquetas de códigos (presentaciones, tipos de equipo y de cebo) son del Administrador.
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Configuración']);
       expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
 
       irA('Configuración');
       expect(await screen.findByText(/Solo el Administrador puede modificarla/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Guardar configuración' })).toBeNull();
-      expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContainEqual(expect.stringMatching(/insumos|equipos|personal/));
+      expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContainEqual(expect.stringMatching(/insumos|equipos|personal|catalogos-personalizados/));
     });
 
     it('si el API rechaza al rol (403) la sección lo dice con claridad y la página sigue usable', async () => {
@@ -128,7 +131,7 @@ describe('MantenimientoPage', () => {
 
   describe('datos de la empresa', () => {
     it('carga los datos que se imprimen en los PDF', async () => {
-      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' };
+      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' };
       montar('ADMINISTRADOR', crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa } }) }));
       irA('Datos de la empresa');
 
@@ -154,22 +157,22 @@ describe('MantenimientoPage', () => {
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'RUC' })).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-      escribir('RUC', '20123456789');
+      escribir('RUC', '20123456786');
       escribir('Dirección', 'Av. Unión 123');
       escribir('Teléfono', '95555555');
       fireEvent.click(guardar);
       const telefono = screen.getByRole('textbox', { name: 'Teléfono' });
-      expect(telefono).toHaveAttribute('maxlength', '9');
+      expect(telefono).toHaveAttribute('maxlength', '11');
       expect(telefono).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
       await waitFor(() => expect(telefono).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-      escribir('Teléfono', '955555555');
+      escribir('Teléfono', '054 421 580');
       fireEvent.click(guardar);
 
-      expect(await screen.findByText('Datos de la empresa guardados.')).toBeInTheDocument();
+      await esperarToast('Datos de la empresa guardados.');
       expect(llamadasA(fetchMock, 'PATCH', '/configuracion')[0].cuerpo).toEqual({
-        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' } },
+        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '054 421 580' } },
       });
     });
   });
@@ -183,7 +186,7 @@ describe('MantenimientoPage', () => {
       await llenarInsumoNuevo();
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
-      expect(await screen.findByText('Insumo registrado.')).toBeInTheDocument();
+      await esperarToast('Insumo registrado.');
       expect(screen.getByText('Cipermetrina 25% EC')).toBeInTheDocument();
       const [alta] = llamadasA(fetchMock, 'POST', '/insumos');
       expect(alta.cuerpo).toMatchObject({
@@ -213,7 +216,7 @@ describe('MantenimientoPage', () => {
       escribir('Registro DIGESA', 'DIG-2000-SA');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
-      expect(await screen.findByText('Insumo registrado.')).toBeInTheDocument();
+      await esperarToast('Insumo registrado.');
       expect(estado.insumos).toHaveLength(2);
     });
 
@@ -227,7 +230,11 @@ describe('MantenimientoPage', () => {
       escribir('Dosis estándar', '2 bloques por estación');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
-      expect(await screen.findByText('Insumo actualizado.')).toBeInTheDocument();
+      await esperarToast('Insumo actualizado.');
+      // El insumo editado vuelve primero y resaltado; la dosis está en su detalle (A4).
+      const fila = (await screen.findByText('Insumo 1')).closest('tr') as HTMLElement;
+      expect(fila).toHaveClass('dt__fila--nueva');
+      fireEvent.click(within(fila).getByRole('button', { name: 'Ver detalle de Insumo 1' }));
       expect(screen.getByText('2 bloques por estación')).toBeInTheDocument();
       const [cambio] = llamadasA(fetchMock, 'PATCH');
       expect(cambio.url).toMatch(/\/insumos\/00000000-0000-4000-8000-000000000001$/);
@@ -264,18 +271,19 @@ describe('MantenimientoPage', () => {
 
       expect(await screen.findByText(/No se pudo subir el archivo/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-      await screen.findByText('Archivo cargado: nueva.pdf');
+      await screen.findByText('nueva.pdf');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
-      expect(await screen.findByText('Insumo actualizado.')).toBeInTheDocument();
+      await esperarToast('Insumo actualizado.');
       expect(estado.insumos[0].fichaTecnicaKey).toMatch(/^insumos\/ficha-tecnica\/.+\.pdf$/);
       expect(estado.insumos[0].fichaTecnicaKey).not.toBe('insumos/ficha-tecnica/1.pdf');
     });
   });
 
   describe('personal', () => {
-    it('registra a una persona y la muestra en la lista, avisando que la clave se asigna después con «Asignar clave»', async () => {
-      const estado = crearEstadoApi();
+    it('registra a una persona y la muestra primera y resaltada en la lista, avisando que la clave se asigna después', async () => {
+      // 20 personas ya registradas: por apellido, la nueva quedaría en la segunda página.
+      const estado = crearEstadoApi({ personal: Array.from({ length: 20 }, (_, i) => personalApi(i + 1, { apellidos: `Aguilar ${i + 1}` })) });
       montar('ADMINISTRADOR', estado);
 
       irA('Personal');
@@ -288,8 +296,11 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '958123456');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar persona' }));
 
-      expect(await screen.findByText('Persona registrada.')).toBeInTheDocument();
-      const fila = screen.getByText('Marco Antonio Ponce Quispe').closest('tr') as HTMLElement;
+      await esperarToast('Persona registrada.');
+      expect(screen.queryByText('Persona registrada.')).toBeNull();
+      const fila = (await screen.findByText('Marco Antonio Ponce Quispe')).closest('tr') as HTMLElement;
+      expect(fila).toHaveClass('dt__fila--nueva');
+      expect(within(screen.getByRole('table', { name: 'Personal' })).getAllByRole('row')[1]).toBe(fila);
       expect(within(fila).getByText('Técnico Operador')).toBeInTheDocument();
       expect(llamadasA(fetchMock, 'POST', '/personal')[0].cuerpo).toEqual({
         dni: '45892312',
@@ -309,7 +320,7 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '999888777');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar persona' }));
 
-      expect(await screen.findByText('Datos de la persona actualizados.')).toBeInTheDocument();
+      await esperarToast('Datos de la persona actualizados.');
       expect(screen.getByText('999888777')).toBeInTheDocument();
     });
   });
@@ -340,7 +351,7 @@ describe('MantenimientoPage', () => {
       escribir('Tipo de equipo', 'MEDICION');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar equipo' }));
 
-      expect(await screen.findByText('Equipo registrado.')).toBeInTheDocument();
+      await esperarToast('Equipo registrado.');
       const fila = screen.getByText('Detector de humedad').closest('tr') as HTMLElement;
       expect(within(fila).getByText('EQ-031')).toBeInTheDocument();
       expect(within(fila).getByRole('combobox')).toHaveDisplayValue('Operativo');
@@ -368,7 +379,7 @@ describe('MantenimientoPage', () => {
       escribir('Marca y modelo (opcional)', 'Modelo XP-20');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar equipo' }));
 
-      expect(await screen.findByText('Equipo actualizado.')).toBeInTheDocument();
+      await esperarToast('Equipo actualizado.');
       expect(screen.getByText('Modelo XP-20')).toBeInTheDocument();
     });
 

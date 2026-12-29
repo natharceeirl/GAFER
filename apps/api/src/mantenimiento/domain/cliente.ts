@@ -2,6 +2,9 @@ import { randomUUID } from 'crypto';
 
 import { ClienteSchema, type EstadoActivoInactivo } from '@gafer/contracts';
 
+/** Clave de `camposExtra` que solo escribe el cumplimiento de recomendaciones del expediente. */
+export const CLAVE_RECOMENDACIONES_CUMPLIDAS = 'recomendacionesCumplidas';
+
 export type EstadoGeneral = EstadoActivoInactivo;
 
 export interface ClienteProps {
@@ -16,11 +19,14 @@ export interface ClienteProps {
   contactoTelefono: string;
   contactoCorreo: string;
   estado?: EstadoGeneral;
+  /** Fecha de alta (la pone la base de datos); los listados la usan para «Más recientes». */
+  creadoEn?: Date | null;
   camposExtra?: Record<string, unknown>;
 }
 
 export class Cliente {
   public readonly id: string;
+  public readonly creadoEn: Date | null;
   public razonSocial: string;
   public readonly ruc: string;
   public readonly codigoCorto: string;
@@ -51,6 +57,7 @@ export class Cliente {
     }
 
     this.id = props.id ?? randomUUID();
+    this.creadoEn = props.creadoEn ?? null;
     this.razonSocial = props.razonSocial.trim();
     this.ruc = props.ruc;
     this.codigoCorto = props.codigoCorto;
@@ -113,7 +120,10 @@ export class Cliente {
       this.contactoCorreo = props.contactoCorreo.trim().toLowerCase();
     }
     if (props.camposExtra !== undefined) {
-      this.camposExtra = { ...this.camposExtra, ...props.camposExtra };
+      // Las recomendaciones cumplidas se marcan aparte (con su auditoría): la ficha que reenvía el formulario puede ser
+      // anterior a la marca y la borraría.
+      const { [CLAVE_RECOMENDACIONES_CUMPLIDAS]: _ignorada, ...editables } = props.camposExtra;
+      this.camposExtra = { ...this.camposExtra, ...editables };
     }
   }
 

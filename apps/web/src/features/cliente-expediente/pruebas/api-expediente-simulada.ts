@@ -31,7 +31,7 @@ export interface EstadoSimulado {
 const clienteKappa = (): Fila => ({
   id: CLIENTE_ID,
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',

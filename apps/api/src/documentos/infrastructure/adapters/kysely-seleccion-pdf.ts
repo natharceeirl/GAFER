@@ -14,17 +14,20 @@ import { historialDeDiferencias, jsonDe, registrarDiferencias } from './auditori
 export const ACCION_SELECCIONAR_CONTENIDO_PDF = 'SELECCIONAR_CONTENIDO_PDF';
 
 type Ejecutor = Kysely<GaferDatabase> | Transaction<GaferDatabase>;
-// Clave reservada del JSONB de anexos, cuyas demás claves son UUID de insumos.
+// Clave reservada que usaban las filas anteriores a la 041 en el JSONB de anexos (cuyas demás claves son UUID de
+// insumos). Ya no se escribe; se sigue leyendo como respaldo.
 const CLAVE_LICENCIA = 'incluirLicenciaSanitaria';
 type AnexosGuardados = Record<string, TipoAnexoInsumo[]> & { [CLAVE_LICENCIA]?: unknown };
 
 /** Fila de `documentos_seleccion_pdf` como selección del dominio. */
-export function seleccionDeFila(fila: { anexos_excluidos: unknown; fotos: unknown } | undefined): SeleccionPdf {
+export function seleccionDeFila(
+  fila: { anexos_excluidos: unknown; fotos: unknown; incluir_licencia_sanitaria?: boolean | null } | undefined,
+): SeleccionPdf {
   if (!fila) return SELECCION_POR_DEFECTO;
   const fotos = jsonDe<unknown>(fila.fotos, null);
-  const { [CLAVE_LICENCIA]: licencia, ...anexosExcluidos } = jsonDe<AnexosGuardados>(fila.anexos_excluidos, {});
+  const { [CLAVE_LICENCIA]: licenciaAntigua, ...anexosExcluidos } = jsonDe<AnexosGuardados>(fila.anexos_excluidos, {});
   return {
-    incluirLicenciaSanitaria: licencia !== false,
+    incluirLicenciaSanitaria: fila.incluir_licencia_sanitaria !== false && licenciaAntigua !== false,
     anexosExcluidos,
     fotos: Array.isArray(fotos) ? fotos.filter((id): id is string => typeof id === 'string') : null,
   };
@@ -45,18 +48,17 @@ export class KyselySeleccionPdf implements SeleccionPdfRepository {
   async seleccion(documentoId: string, contexto?: ContextoTransaccional): Promise<SeleccionGuardada> {
     const fila = await this.ejecutor(contexto)
       .selectFrom('documentos_seleccion_pdf')
-      .select(['anexos_excluidos', 'fotos', 'version'])
+      .select(['anexos_excluidos', 'fotos', 'incluir_licencia_sanitaria', 'version'])
       .where('documento_id', '=', documentoId)
       .executeTakeFirst();
     return { seleccion: seleccionDeFila(fila), version: fila?.version ?? 0 };
   }
 
   async guardar(documentoId: string, { seleccion, version }: SeleccionGuardada, actor: ActorDocumento, contexto?: ContextoTransaccional) {
-    const anexos = seleccion.incluirLicenciaSanitaria
-      ? seleccion.anexosExcluidos
-      : { ...seleccion.anexosExcluidos, [CLAVE_LICENCIA]: false };
+    // Sin la clave antigua: la columna manda desde la 041.
     const valores = {
-      anexos_excluidos: JSON.stringify(anexos),
+      anexos_excluidos: JSON.stringify(seleccion.anexosExcluidos),
+      incluir_licencia_sanitaria: seleccion.incluirLicenciaSanitaria,
       fotos: seleccion.fotos === null ? null : JSON.stringify(seleccion.fotos),
       version,
       actualizado_por_usuario: actor.usuario.toUpperCase(),

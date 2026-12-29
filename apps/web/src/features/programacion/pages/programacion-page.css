@@ -159,7 +159,7 @@
   flex-direction: column;
   gap: 4px;
 }
-.prog-fecha span {
+.prog-fecha > label {
   font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;

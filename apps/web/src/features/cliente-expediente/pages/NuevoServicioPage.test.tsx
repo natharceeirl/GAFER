@@ -73,6 +73,10 @@ describe('NuevoServicioPage — alta de servicio', () => {
     render(<NuevoServicioPage {...propsBase} onRegistrar={onRegistrar} />);
     completarAlta();
     expect(screen.getByLabelText('Dosis referencial para este servicio')).toHaveValue('1 bloque por estación');
+    // B2: explica de dónde sale la dosis y para qué la usa el técnico.
+    expect(screen.getByLabelText('Dosis referencial para este servicio')).toHaveAccessibleDescription(
+      'Se toma del catálogo del insumo; ajústela si este servicio usa otra. El técnico la ve como referencia.',
+    );
     expect(screen.queryByRole('checkbox', { name: 'Retirado' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Inactivo' })).not.toBeInTheDocument();
 
