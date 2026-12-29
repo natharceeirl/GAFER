@@ -1,4 +1,6 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConfiguracionSistema } from '../../mantenimiento/domain/configuracion-sistema';
+import type { ConfiguracionRepository } from '../../mantenimiento/domain/ports/configuracion.repository';
 import { NumeracionDocumento } from './numeracion-documento';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
@@ -11,7 +13,7 @@ import { ClienteCodigoMemory } from '../infrastructure/cliente-codigo.memory';
 
 const ACTOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
 
-function montar() {
+function montar(configuracion?: ConfiguracionRepository) {
   const repo = new DocumentoRepositoryMemory();
   const numerador = new NumeradorCorrelativoMemory();
   const clientes = new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' });
@@ -19,7 +21,9 @@ function montar() {
   return {
     repo,
     crear: new CrearDocumentoUseCase(repo, numerador, clientes, tx),
-    transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(numerador, clientes)),
+    transicionar: new TransicionarDocumentoUseCase(
+      repo, tx, new NumeracionDocumento(numerador, clientes), undefined, undefined, undefined, undefined, configuracion,
+    ),
     listar: new ListarDocumentosUseCase(repo),
     obtener: new ObtenerDocumentoUseCase(repo),
   };
@@ -56,6 +60,42 @@ describe('CrearDocumentoUseCase', () => {
 });
 
 describe('TransicionarDocumentoUseCase', () => {
+  it.each(['produccion', 'demo', undefined])('valida la configuración al aprobar en modo %s', async (modo) => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'production' });
+    try {
+      if (modo === undefined) delete process.env.GAFER_MODO_OPERACION;
+      else process.env.GAFER_MODO_OPERACION = modo;
+      const obtenerConfig = jest.fn().mockResolvedValue(
+        new ConfiguracionSistema('global', 'Ing. Carlos Medina Ruiz', '84512', null, '0023-2024-DESA/MINSA'),
+      );
+      const { crear, transicionar, obtener } = montar({ obtener: obtenerConfig, guardar: jest.fn() });
+      const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
+      await transicionar.ejecutar(doc.id, 'CERRADO', ACTOR);
+      await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
+      expect(obtenerConfig).not.toHaveBeenCalled();
+
+      if (modo === 'produccion') {
+        await expect(transicionar.ejecutar(doc.id, 'APROBADO', ACTOR)).rejects.toThrow(
+          new ConflictException(
+            'Actualice la configuración del sistema antes de aprobar documentos oficiales. ' +
+            'Debe reemplazar el nombre del Director Técnico, que aún tiene el valor de demostración. ' +
+            'Debe reemplazar el CIP del Director Técnico, que aún tiene el valor de demostración. ' +
+            'Debe reemplazar la resolución sanitaria, que aún tiene el valor de demostración.',
+          ),
+        );
+        expect(await obtener.ejecutar(doc.id)).toMatchObject({ estado: 'ENVIADO_A_REVISION', numeroCorrelativo: null });
+        obtenerConfig.mockResolvedValue(new ConfiguracionSistema('global', 'Ing. Ana Torres Vega', '72431', null, '0045-2026-DESA/MINSA'));
+      }
+
+      const aprobado = await transicionar.ejecutar(doc.id, 'APROBADO', ACTOR);
+      expect(aprobado.getEstado()).toBe('APROBADO');
+      expect(aprobado.numeroCorrelativo).toBe(1);
+      expect(obtenerConfig).toHaveBeenCalledTimes(modo === 'produccion' ? 2 : 0);
+    } finally {
+      env.restore();
+    }
+  });
+
   it('guarda cada transición en el historial con actor y motivo', async () => {
     const { crear, transicionar, obtener } = montar();
     const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);

@@ -18,6 +18,12 @@
 x-restart: &restart
   restart: unless-stopped
 
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 # Variables comunes de api, worker y migrate (base de datos, Redis y almacenamiento por la red interna).
 x-entorno-app: &entorno-app
   NODE_ENV: production
@@ -26,7 +32,7 @@ x-entorno-app: &entorno-app
   POSTGRES_USER: ${POSTGRES_USER:-gafer}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
   POSTGRES_DB: ${POSTGRES_DB:-gafer}
-  REDIS_URL: redis://redis:6379
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379}
   MINIO_ENDPOINT: http://minio:9000
   MINIO_PUBLIC_ENDPOINT: https://${STORAGE_DOMAIN:?defina STORAGE_DOMAIN}
   MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
@@ -40,6 +46,8 @@ x-build-api: &build-api
 services:
   web:
     <<: *restart
+    logging: *logging
+    mem_limit: ${MEM_LIMIT_WEB:-128m}
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
@@ -73,20 +81,25 @@ services:
 
   api:
     <<: *restart
+    logging: *logging
+    mem_limit: ${MEM_LIMIT_API:-1g}
     build: *build-api
     environment:
       <<: *entorno-app
       PORT: 3000
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET (mínimo 32 caracteres)}
+      GAFER_MODO_OPERACION: ${GAFER_MODO_OPERACION:-demo}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      AUTH_LOGIN_IP_MAX_INTENTOS: ${AUTH_LOGIN_IP_MAX_INTENTOS:-20}
+      AUDITORIA_MEMORIA_MAX: ${AUDITORIA_MEMORIA_MAX:-0}
       # Solo el origen de la web. La app móvil nativa no envía Origin y no depende de esto.
       CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN}}
     healthcheck:
-      # Cualquier respuesta HTTP < 500 (la API exige JWT, así que 401 cuenta como "viva").
       test:
         - CMD
         - node
         - -e
-        - "require('http').get('http://127.0.0.1:3000/api/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+        - "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
       interval: 15s
       timeout: 5s
       start_period: 30s
@@ -110,6 +123,11 @@ services:
       - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.rule=Host(`${DOMAIN}`) && PathPrefix(`/api`)
       - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.entrypoints=websecure
       - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.middlewares=${TRAEFIK_PREFIX:-gafer}-api-headers
+      - traefik.http.middlewares.${TRAEFIK_PREFIX:-gafer}-api-headers.headers.stsseconds=31536000
+      - traefik.http.middlewares.${TRAEFIK_PREFIX:-gafer}-api-headers.headers.contenttypenosniff=true
+      - traefik.http.middlewares.${TRAEFIK_PREFIX:-gafer}-api-headers.headers.framedeny=true
+      - traefik.http.middlewares.${TRAEFIK_PREFIX:-gafer}-api-headers.headers.referrerpolicy=no-referrer
       - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.priority=100
       - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.service=${TRAEFIK_PREFIX:-gafer}-api
       - traefik.http.services.${TRAEFIK_PREFIX:-gafer}-api.loadbalancer.server.port=3000
@@ -117,6 +135,7 @@ services:
   # Un solo uso: aplica las migraciones (idempotentes) y termina. Corre en cada despliegue antes que api y worker.
   migrate:
     build: *build-api
+    logging: *logging
     restart: 'no'
     command: ['node', 'dist/database/migrator.js', 'up']
     environment:
@@ -128,12 +147,15 @@ services:
 
   worker:
     <<: *restart
+    logging: *logging
+    mem_limit: ${MEM_LIMIT_WORKER:-1536m}
     build:
       context: ../..
       dockerfile: apps/worker/Dockerfile
     environment:
       <<: *entorno-app
-      WORKER_PDF_CONCURRENCY: ${WORKER_PDF_CONCURRENCY:-2}
+      WORKER_PDF_CONCURRENCY: ${WORKER_PDF_CONCURRENCY:-1}
+      WORKER_VISTA_PREVIA_CONCURRENCY: ${WORKER_VISTA_PREVIA_CONCURRENCY:-1}
       PDF_ANEXOS_MAX_MB: ${PDF_ANEXOS_MAX_MB:-40}
     healthcheck:
       # Latido que el worker reescribe mientras escucha la cola y Redis responde (apps/worker/src/salud/latido.ts).
@@ -153,6 +175,8 @@ services:
 
   postgres:
     <<: *restart
+    logging: *logging
+    mem_limit: ${MEM_LIMIT_POSTGRES:-2g}
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gafer}
@@ -169,13 +193,31 @@ services:
 
   redis:
     <<: *restart
+    logging: *logging
+    mem_limit: ${MEM_LIMIT_REDIS:-512m}
     image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     # AOF para no perder la cola de PDF ante un reinicio.
-    command: ['redis-server', '--appendonly', 'yes']
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        set -- redis-server --appendonly yes
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          set -- "$$@" --requirepass "$$REDIS_PASSWORD"
+        fi
+        exec docker-entrypoint.sh "$$@"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test:
+        - CMD-SHELL
+        - |
+          if [ -n "$$REDIS_PASSWORD" ]; then
+            export REDISCLI_AUTH="$$REDIS_PASSWORD"
+          fi
+          redis-cli ping | grep -qx PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -183,6 +225,8 @@ services:
 
   minio:
     <<: *restart
+    logging: *logging
+    mem_limit: ${MEM_LIMIT_MINIO:-768m}
     # Misma compilación comunitaria fijada por huella que usan los demás entornos.
     image: ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
     command: server /data --console-address ":9001"
@@ -216,6 +260,7 @@ services:
   # Un solo uso: crea el bucket (si falta) y lo deja privado. La API también lo crea al arrancar; esto lo deja listo
   # antes y falla de forma visible si las credenciales de MinIO están mal.
   minio-init:
+    logging: *logging
     image: ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
     restart: 'no'
     entrypoint: ['/bin/sh', '-c']

@@ -19,4 +19,23 @@ describe('ColaPdfBullmq con Redis caído', () => {
     await expect(cola.encolar('doc-1')).rejects.toThrow(/Redis/);
     await cola.onModuleDestroy();
   }, 10_000);
+
+  it('registra el listener de error una sola vez por conexión (sin listener leak)', async () => {
+    const listeners = { error: 0 };
+    const colaFalsa = {
+      add: jest.fn().mockResolvedValue({ id: '1' }),
+      on: jest.fn((evt: string) => {
+        if (evt === 'error') listeners.error += 1;
+      }),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    const cola = new ColaPdfBullmq();
+    (cola as any).cola = colaFalsa;
+    for (let i = 0; i < 50; i++) {
+      await cola.encolar(`doc-${i}`);
+    }
+    expect(colaFalsa.add).toHaveBeenCalledTimes(50);
+    expect(listeners.error).toBe(0);
+    await cola.onModuleDestroy();
+  });
 });

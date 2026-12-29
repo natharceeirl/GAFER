@@ -4,6 +4,7 @@ import { DatabaseModule } from './database/database.module';
 import { StorageModule } from './shared/infrastructure/storage/storage.module';
 import { AuditoriaModule } from './shared/auditoria/auditoria.module';
 import { AuthModule } from './auth/auth.module';
+import { HealthModule } from './health/health.module';
 import { AuthGuard } from './auth/infrastructure/guards/auth.guard';
 import { RolesGuard } from './auth/infrastructure/guards/roles.guard';
 import { OperacionesModule } from './operaciones/operaciones.module';
@@ -22,6 +23,7 @@ import { PROVEEDOR_VALIDACION_ZOD } from './shared/infrastructure/pipes/validaci
     StorageModule,
     AuditoriaModule,
     AuthModule,
+    HealthModule,
     // Fase 1
     MantenimientoModule,
     ClienteExpedienteModule,

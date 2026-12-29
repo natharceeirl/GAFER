@@ -12,6 +12,7 @@ export class Usuario {
     public readonly usuario: string,
     public readonly claveHash: string | null,
     public readonly estado: 'ACTIVO' | 'INACTIVO' = 'ACTIVO',
+    public readonly sesionValidaDesde: Date | null = null,
   ) {}
 
   get nombreCompleto(): string {

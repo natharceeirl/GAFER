@@ -464,8 +464,42 @@ describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
       expect(await queue.enviarLote('http://api', agregadoId, fetchFn)).toBeNull();
 
       expect(queue.obtenerPendientes()[0].intentos).toBe(1);
-      expect(queue.obtenerPendientes()[0].ultimoError).toBe('Network request failed');
+      expect(queue.obtenerPendientes()[0].ultimoError).toBe('Sin conexión con el servidor. Verifique su red.');
       expect(await intentosEnDb(db)).toBe(1);
+    });
+
+    it('persiste el backoff hasta 300 s, conserva el orden y permite un reintento manual inmediato', async () => {
+      const { db, queue } = await crearColaConOperacion();
+      const send = vi.fn().mockRejectedValue(new Error('sin conexión'));
+      const posterior = { ...dummyOperacion, operationId: '11111111-1111-4111-8111-111111111099' };
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        await queue.enviarLote('http://api', agregadoId, send);
+        await queue.encolar(posterior);
+        const reabierta = new OutboxQueue(db);
+        await reabierta.inicializar();
+        await reabierta.enviarLote('http://api', agregadoId, send);
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(reabierta.obtenerPendientes()).toHaveLength(2);
+
+        for (const [intento, demora] of [5, 15, 45, 120, 300, 300].entries()) {
+          const fila = await db.getFirstAsync<{ next_retry_at: string }>(
+            'SELECT next_retry_at FROM sync_outbox WHERE operation_id = ?;', [dummyOperacion.operationId],
+          );
+          expect(fila?.next_retry_at).toBe(new Date(Date.now() + demora * 1000).toISOString());
+          if (intento === 5) break;
+          vi.setSystemTime(new Date(fila!.next_retry_at));
+          await reabierta.enviarLote('http://api', agregadoId, send);
+        }
+
+        expect(send).toHaveBeenCalledTimes(6);
+        await reabierta.reintentarFallidas(agregadoId);
+        await reabierta.enviarLote('http://api', agregadoId, send);
+        expect(send).toHaveBeenCalledTimes(7);
+      } finally {
+        vi.useRealTimers();
+        await db.closeAsync();
+      }
     });
   });
 

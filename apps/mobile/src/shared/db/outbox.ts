@@ -11,7 +11,7 @@ import {
   LoteSyncResponseSchema,
 } from '@gafer/contracts';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from './sqlite';
-import { SesionVencidaError } from '../api/api-client';
+import { fetchConTimeout, SesionVencidaError, TIMEOUT_SYNC_MS } from '../api/api-client';
 import { log } from '../log';
 import { traducirRechazo } from '../api/mensajes-rechazo';
 
@@ -48,6 +48,7 @@ export interface OutboxRecord {
   sincronizado: boolean;
   rechazado?: boolean;
   ultimoError?: string;
+  proximoReintento?: string | null;
   aggregateSeq?: number;
   priority?: string;
 }
@@ -112,6 +113,7 @@ export const CODIGO_DEMASIADO_GRANDE = 'DEMASIADO_GRANDE';
 export const CODIGO_DEPENDE_DE_FALLIDA = 'DEPENDE_DE_FALLIDA';
 
 const TIPOS_ESTACION = new Set(['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION']);
+const ESPERAS_REINTENTO_MS = [5_000, 15_000, 45_000, 120_000, 300_000];
 
 /**
  * Claves de lo que una operación modifica dentro del servicio, para no reordenar dos operaciones sobre lo mismo:
@@ -246,6 +248,7 @@ export class OutboxQueue {
           sincronizado: fila.status === 'SYNCED',
           rechazado: fila.status === 'REJECTED',
           ultimoError: fila.last_error_message_sanitized ?? undefined,
+          proximoReintento: fila.next_retry_at,
           aggregateSeq: fila.aggregate_seq,
           priority: fila.priority,
         }];
@@ -537,9 +540,13 @@ export class OutboxQueue {
     // En el teléfono las operaciones se agrupan por el id con que se registraron (el del servicio); al enviarlas
     // se declaran con el id de la inspección del servidor.
     const agregadoLocal = opciones?.agregadoLocalId ?? inspeccionId;
-    const pendientes = this.obtenerPendientes()
+    const ordenadas = this.obtenerPendientes()
       .filter((r) => r.operacion.agregadoId === agregadoLocal)
       .sort((a, b) => (a.aggregateSeq ?? 0) - (b.aggregateSeq ?? 0));
+    const ahora = new Date().toISOString();
+    // Una operación diferida retiene también a las posteriores para preservar el orden del agregado.
+    const primeraDiferida = ordenadas.findIndex((r) => r.proximoReintento && r.proximoReintento > ahora);
+    const pendientes = primeraDiferida === -1 ? ordenadas : ordenadas.slice(0, primeraDiferida);
     if (pendientes.length === 0) return null;
 
     // Lo que ya quedó FAILED (en esta pasada o antes) retiene a las operaciones posteriores sobre lo mismo.
@@ -578,7 +585,7 @@ export class OutboxQueue {
       log.warn(`Lote de ${inspeccionId} rechazado: ${motivo}`);
       if (status === 401) {
         // Sesión vencida: las operaciones siguen pendientes y se envían al volver a iniciar sesión.
-        await this.registrarIntentoFallido(tramo, motivo);
+        await this.registrarIntentoFallido(tramo, motivo, { sesionVencida: true });
         throw new SesionVencidaError();
       }
       if (status === 409) {
@@ -667,35 +674,35 @@ export class OutboxQueue {
       operaciones: tramo.map((p) => ({ ...p.operacion, agregadoId: inspeccionId })),
     };
     try {
-      const response = await fetchFn(`${apiUrl}/api/operaciones/inspecciones/${inspeccionId}/sincronizar`, {
+      return await fetchConTimeout<ResultadoTramo>(fetchFn, `${apiUrl}/api/operaciones/inspecciones/${inspeccionId}/sincronizar`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(loteRequest),
-      });
-
-      if (!response.ok) {
-        let detalleError = response.statusText || 'El servidor rechazó el envío';
-        let codigo: unknown;
-        try {
-          const jsonError = (await response.json()) as { message?: unknown; codigo?: unknown } | undefined;
-          const mensajes = Array.isArray(jsonError?.message) ? jsonError.message : [jsonError?.message];
-          detalleError = mensajes.filter((m): m is string => typeof m === 'string' && Boolean(m.trim())).join('\n') || detalleError;
-          codigo = jsonError?.codigo;
-        } catch {
-          // Fallback a statusText
+      }, TIMEOUT_SYNC_MS, async (response) => {
+        if (!response.ok) {
+          let detalleError = response.statusText || 'El servidor rechazó el envío';
+          let codigo: unknown;
+          try {
+            const jsonError = (await response.json()) as { message?: unknown; codigo?: unknown } | undefined;
+            const mensajes = Array.isArray(jsonError?.message) ? jsonError.message : [jsonError?.message];
+            detalleError = mensajes.filter((m): m is string => typeof m === 'string' && Boolean(m.trim())).join('\n') || detalleError;
+            codigo = jsonError?.codigo;
+          } catch {
+            // Fallback a statusText
+          }
+          // D1: el motivo que ve el técnico dice qué hacer, sin identificadores ni código HTTP.
+          const definitivo = [400, 403, 404, 409, 410, 422].includes(response.status);
+          return {
+            tipo: 'rechazo',
+            status: response.status,
+            motivo: definitivo ? traducirRechazo({ codigo, mensaje: detalleError }) : `HTTP ${response.status}: ${detalleError}`,
+          };
         }
-        // D1: el motivo que ve el técnico dice qué hacer, sin identificadores ni código HTTP.
-        const definitivo = [400, 403, 404, 409, 410, 422].includes(response.status);
-        return {
-          tipo: 'rechazo',
-          status: response.status,
-          motivo: definitivo ? traducirRechazo({ codigo, mensaje: detalleError }) : `HTTP ${response.status}: ${detalleError}`,
-        };
-      }
-      return { tipo: 'ok', respuesta: LoteSyncResponseSchema.parse(await response.json()) };
+        return { tipo: 'ok', respuesta: LoteSyncResponseSchema.parse(await response.json()) };
+      });
     } catch (err) {
       return { tipo: 'red', motivo: err instanceof Error && err.message ? err.message : 'Error de red' };
     }
@@ -790,7 +797,7 @@ export class OutboxQueue {
     const estados = incluirRechazadas ? "status IN ('FAILED', 'REJECTED')" : "status = 'FAILED'";
     const { changes } = await this.db.runAsync(
       `UPDATE sync_outbox SET status = 'PENDING', last_error_code = NULL, next_retry_at = NULL
-       WHERE ${estados}${filtro}${this.filtroUsuario};`,
+       WHERE (${estados} OR (status = 'PENDING' AND next_retry_at IS NOT NULL))${filtro}${this.filtroUsuario};`,
       [...(aggregateId ? [aggregateId] : []), ...this.parametrosUsuario],
     );
     await this.inicializar();
@@ -837,30 +844,37 @@ export class OutboxQueue {
   private async registrarIntentoFallido(
     pendientes: OutboxRecord[],
     errorMsg: string,
-    cierre?: { inspeccionId: string },
+    opciones: { inspeccionId?: string; sesionVencida?: boolean } = {},
   ): Promise<void> {
-    const ahora = new Date().toISOString();
+    const instante = Date.now();
+    const ahora = new Date(instante).toISOString();
+    const cierre = opciones.inspeccionId;
     const siguientes = pendientes.map((item) => ({
       item,
       intentos: item.intentos + 1,
+      proximoReintento: cierre || opciones.sesionVencida ? null : new Date(
+        instante + ESPERAS_REINTENTO_MS[Math.min(item.intentos, ESPERAS_REINTENTO_MS.length - 1)],
+      ).toISOString(),
     }));
 
     try {
       if (this.db) {
         await this.db.withExclusiveTransactionAsync(async (tx) => {
-          for (const { item } of siguientes) {
+          for (const { item, proximoReintento } of siguientes) {
             await tx.runAsync(
               `UPDATE sync_outbox 
                SET attempt_count = attempt_count + 1,
                    last_attempt_at = ?,
                    last_error_code = ?,
                    last_error_message_sanitized = ?,
+                   next_retry_at = ?,
                    status = ?
                WHERE operation_id = ?${this.filtroUsuario};`,
               [
                 ahora,
                 cierre ? 'INSPECCION_CERRADA' : null,
                 errorMsg,
+                proximoReintento,
                 cierre ? 'REJECTED' : 'PENDING',
                 item.operacion.operationId,
                 ...this.parametrosUsuario,
@@ -874,7 +888,7 @@ export class OutboxQueue {
                SET sync_status = 'LOCKED',
                    actualizado_en = ?
                WHERE servicio_id = ?${this.usuarioId === undefined ? '' : ' AND usuario_id = ?'};`,
-              [ahora, cierre.inspeccionId, ...this.parametrosUsuario],
+              [ahora, cierre, ...this.parametrosUsuario],
             );
           }
         });
@@ -886,6 +900,7 @@ export class OutboxQueue {
           return {
             ...r,
             intentos: s.intentos,
+            proximoReintento: s.proximoReintento,
             ultimoError: errorMsg,
             ...(cierre ? { sincronizado: false, rechazado: true } : {}),
           };
@@ -899,8 +914,9 @@ export class OutboxQueue {
       );
     }
 
-    for (const { item, intentos } of siguientes) {
+    for (const { item, intentos, proximoReintento } of siguientes) {
       item.intentos = intentos;
+      item.proximoReintento = proximoReintento;
       item.ultimoError = errorMsg;
       if (cierre) {
         item.sincronizado = false;

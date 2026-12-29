@@ -1,5 +1,5 @@
 import type { CrearPlano, Plano, SolicitarSubidaImagenPlano, SubidaImagenPlano } from '@gafer/contracts';
-import { ApiError, ErrorDeConexion, SesionVencidaError } from '../../../shared/api/api-client';
+import { ApiError, ErrorDeConexion, SesionVencidaError, subirConRenovacion } from '../../../shared/api/api-client';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { PlanoLocal, PlanosLocalesRepository } from './planos-locales.repository';
 
@@ -40,11 +40,13 @@ export async function sincronizarPlanosLocales(deps: {
   fs: FilesystemPort;
   api: ClientePlanos;
   token?: string;
+  sesionVigente?: () => boolean;
 }): Promise<ResultadoSyncPlanos> {
   const resultado: ResultadoSyncPlanos = { listos: [], fallidos: [], sinConexion: false };
   const pendientes = await deps.repo.listarParaReintentar();
 
   for (const plano of pendientes) {
+    if (deps.sesionVigente?.() === false) break;
     try {
       await procesarPlano(plano, deps);
       resultado.listos.push(plano.id);
@@ -79,18 +81,14 @@ async function procesarPlano(
   let clave = plano.claveSubida;
   if (!clave) {
     const bytes = await deps.fs.leerBytes(plano.imagenRuta);
-    const subida = await deps.api.solicitarSubidaImagenPlano(
-      plano.id,
-      { contentType: CONTENT_TYPE_IMAGEN_PLANO, tamanoBytes: bytes.byteLength },
-      deps.token,
+    const subida = await subirConRenovacion(
+      () => deps.api.solicitarSubidaImagenPlano(
+        plano.id,
+        { contentType: CONTENT_TYPE_IMAGEN_PLANO, tamanoBytes: bytes.byteLength },
+        deps.token,
+      ),
+      url => deps.api.subirAUrlPrefirmada(url, bytes, CONTENT_TYPE_IMAGEN_PLANO),
     );
-    try {
-      await deps.api.subirAUrlPrefirmada(subida.uploadUrl, bytes, CONTENT_TYPE_IMAGEN_PLANO);
-    } catch (error) {
-      // El almacenamiento (URL prefirmada vencida, por ejemplo) no es una respuesta de la API: se reintenta con otra URL.
-      if (error instanceof ApiError) throw new Error(error.message);
-      throw error;
-    }
     await deps.repo.guardarClaveSubida(plano.id, subida.key);
     clave = subida.key;
   }

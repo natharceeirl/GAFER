@@ -8,6 +8,7 @@ const API = join(__dirname, '../../../../../api/src');
 /** Archivos del API que escriben en `auditoria_eventos`, sin comentarios. */
 const escritores = existsSync(API)
   ? readdirSync(API, { recursive: true, encoding: 'utf8' })
+      .map((ruta) => ruta.replace(/\\/g, '/'))
       .filter((ruta) => ruta.endsWith('.ts') && !ruta.endsWith('.spec.ts') && !ruta.includes('shared/auditoria/'))
       .map((ruta) => ({ ruta, codigo: readFileSync(join(API, ruta), 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '') }))
       .filter(({ codigo }) => /registrarEvento\(|insertInto\('auditoria_eventos'\)|registrarDiferencias\(/.test(codigo))

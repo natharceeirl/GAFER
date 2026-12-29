@@ -25,10 +25,19 @@ export interface OpcionesToken {
   usuario?: string;
 }
 
+export const IDS_TOKEN_PRUEBA: Record<CargoPersonal, string> = {
+  ADMINISTRADOR: '00000000-0000-4000-8000-000000000001',
+  SUPERVISOR: '00000000-0000-4000-8000-000000000002',
+  TECNICO_OPERADOR: '00000000-0000-4000-8000-000000000003',
+};
+
+/** Registro de usuarios sintéticos emitidos con `emitirToken` (no existen en `personal`). */
+export const USUARIOS_SINTETICOS = new Map<string, Usuario>();
+
 /** Emite un token válido para el cargo indicado, sin pasar por el login. */
 export function emitirToken(cargo: CargoPersonal, opciones: OpcionesToken = {}): string {
   const usuario = new Usuario(
-    opciones.id ?? randomUUID(),
+    opciones.id ?? IDS_TOKEN_PRUEBA[cargo],
     '00000000',
     'Prueba',
     cargo,
@@ -37,6 +46,7 @@ export function emitirToken(cargo: CargoPersonal, opciones: OpcionesToken = {}):
     opciones.usuario ?? `${cargo}.PRUEBA`,
     null,
   );
+  USUARIOS_SINTETICOS.set(usuario.id, usuario);
   return new TokenService().generarToken(usuario);
 }
 

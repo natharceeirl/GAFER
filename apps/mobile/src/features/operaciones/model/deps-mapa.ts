@@ -8,11 +8,12 @@ import type { DepsMapa } from './use-mapa-murino';
 import { log } from '../../../shared/log';
 
 /** Dependencias reales del Mapa Murino (SQLite, documentos de la app, cámara y servidor). */
-export function crearDepsMapaPorDefecto(token: string | null | undefined, usuarioId?: string): DepsMapa {
+export function crearDepsMapaPorDefecto(token: string | null | undefined, usuarioId?: string): DepsMapa | undefined {
+  if (!usuarioId) return undefined;
   return {
     api: new MobileApiClient(),
     token: token || undefined,
-    planosLocales: new PlanosLocalesRepository(),
+    planosLocales: new PlanosLocalesRepository(usuarioId),
     cacheMapa: new MapaVisitaCacheRepository(),
     fs: obtenerFilesystem(),
     capturador: obtenerCapturadorImagenPlano(),

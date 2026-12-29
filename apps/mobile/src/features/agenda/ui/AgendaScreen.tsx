@@ -53,6 +53,7 @@ import { fuente } from '../../../shared/theme/tipografia';
 import { log } from '../../../shared/log';
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary';
 import { usePrecargaPlanos } from '../../operaciones/model/precarga-planos';
+import { contarPendientesCierreSesion } from '../model/pendientes-cierre-sesion';
 
 /** Tope visual para contadores: evita que un número enorme desborde chips y pestañas. */
 function formatearConteo(n: number): string {
@@ -290,21 +291,34 @@ export const AgendaScreen: React.FC = () => {
   );
 
   // Guarda de cierre de sesión para prevención de pérdida de datos offline
-  const handleCerrarSesion = () => {
-    const cantidadBorradores = borradoresActivos.length;
-    const mensajeAdvertencia =
-      cantidadBorradores > 1
-        ? `Tiene ${cantidadBorradores} servicios en curso que aún no se enviaron; se quedan guardados en el teléfono. Sin señal no podrá volver a ingresar hasta tener red. ¿Cerrar sesión?`
-        : cantidadBorradores === 1
-          ? 'Tiene un servicio en curso que aún no se envió; se queda guardado en el teléfono. Sin señal no podrá volver a ingresar hasta tener red. ¿Cerrar sesión?'
-          : 'Sin señal no podrá volver a ingresar hasta tener Wi-Fi o datos móviles. ¿Cerrar sesión?';
+  const handleCerrarSesion = async () => {
+    const usuarioId = usuario?.id;
+    if (!usuarioId) return;
+    const sigueEnSesion = () => {
+      const actual = useAuthStore.getState();
+      return actual.usuario?.id === usuarioId && actual.token === token;
+    };
+    let aviso = '';
+    try {
+      const pendientes = await contarPendientesCierreSesion(usuarioId);
+      if (pendientes && Object.values(pendientes).some(cantidad => cantidad > 0)) {
+        const { borradores, cierres, operaciones, archivos, planos } = pendientes;
+        aviso = `Pendientes en este teléfono\nBorradores: ${borradores} · Cierres: ${cierres} · Operaciones: ${operaciones}\nArchivos: ${archivos} · Planos: ${planos}\n\n`;
+      }
+    } catch (error) {
+      log.warn('No se pudieron contar los pendientes antes de cerrar sesión:', error);
+      aviso = 'No se pudo consultar cuántos datos siguen pendientes.\n\n';
+    }
+    if (!sigueEnSesion()) return;
 
-    Alert.alert('Cerrar sesión', mensajeAdvertencia, [
+    const mensaje = `${aviso}Los datos guardados se conservarán. Para volver a ingresar necesita Internet. ¿Cerrar sesión?`;
+    Alert.alert('Cerrar sesión', mensaje, [
       { text: 'Seguir en la app', style: 'cancel' },
       {
         text: 'Cerrar sesión',
         style: 'destructive',
         onPress: async () => {
+          if (!sigueEnSesion()) return;
           // El borrador queda en disco (no se pierde trabajo sin sincronizar), pero sale
           // de la pantalla: el siguiente técnico que use el celular no lo ve.
           descargarBorrador();

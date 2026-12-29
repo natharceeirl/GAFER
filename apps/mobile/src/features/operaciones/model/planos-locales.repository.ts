@@ -62,7 +62,10 @@ const COLUMNAS =
 
 /** Cola local de planos creados sin señal: se crean y suben al servidor cuando hay conexión. */
 export class PlanosLocalesRepository {
-  constructor(private readonly db: SqliteDatabasePort = obtenerBaseDeDatos()) {}
+  constructor(
+    readonly usuarioId: string,
+    private readonly db: SqliteDatabasePort = obtenerBaseDeDatos(),
+  ) {}
 
   async crear(datos: {
     id: string;
@@ -72,11 +75,12 @@ export class PlanosLocalesRepository {
     ancho: number;
     alto: number;
   }): Promise<PlanoLocal> {
+    if (!this.usuarioId) throw new Error('Inicie sesión para crear un plano.');
     const ahora = new Date().toISOString();
     await this.db.runAsync(
-      `INSERT INTO planos_locales (id, proyecto_id, nombre, imagen_ruta, ancho, alto, estado, intentos, creado_en, actualizado_en)
-       VALUES (?, ?, ?, ?, ?, ?, 'PENDIENTE_CREAR', 0, ?, ?);`,
-      [datos.id, datos.proyectoId, datos.nombre, datos.imagenRuta, datos.ancho, datos.alto, ahora, ahora],
+      `INSERT INTO planos_locales (id, usuario_id, proyecto_id, nombre, imagen_ruta, ancho, alto, estado, intentos, creado_en, actualizado_en)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDIENTE_CREAR', 0, ?, ?);`,
+      [datos.id, this.usuarioId, datos.proyectoId, datos.nombre, datos.imagenRuta, datos.ancho, datos.alto, ahora, ahora],
     );
     return {
       ...datos,
@@ -89,14 +93,14 @@ export class PlanosLocalesRepository {
   }
 
   async obtener(id: string): Promise<PlanoLocal | null> {
-    const fila = await this.db.getFirstAsync<FilaPlanoLocal>(`SELECT ${COLUMNAS} FROM planos_locales WHERE id = ?;`, [id]);
+    const fila = await this.db.getFirstAsync<FilaPlanoLocal>(`SELECT ${COLUMNAS} FROM planos_locales WHERE id = ? AND usuario_id = ?;`, [id, this.usuarioId]);
     return fila ? aPlanoLocal(fila) : null;
   }
 
   async listarPorProyecto(proyectoId: string): Promise<PlanoLocal[]> {
     const filas = await this.db.getAllAsync<FilaPlanoLocal>(
-      `SELECT ${COLUMNAS} FROM planos_locales WHERE proyecto_id = ? ORDER BY creado_en ASC;`,
-      [proyectoId],
+      `SELECT ${COLUMNAS} FROM planos_locales WHERE proyecto_id = ? AND usuario_id = ? ORDER BY creado_en ASC;`,
+      [proyectoId, this.usuarioId],
     );
     return filas.map(aPlanoLocal);
   }
@@ -107,7 +111,8 @@ export class PlanosLocalesRepository {
    */
   async listarPendientes(): Promise<PlanoLocal[]> {
     const filas = await this.db.getAllAsync<FilaPlanoLocal>(
-      `SELECT ${COLUMNAS} FROM planos_locales WHERE estado <> 'LISTO' ORDER BY creado_en ASC;`,
+      `SELECT ${COLUMNAS} FROM planos_locales WHERE usuario_id = ? AND estado <> 'LISTO' ORDER BY creado_en ASC;`,
+      [this.usuarioId],
     );
     return filas.map(aPlanoLocal);
   }
@@ -115,14 +120,15 @@ export class PlanosLocalesRepository {
   /** Planos que la cola reintenta sola (ni completos ni rechazados), del más antiguo al más reciente. */
   async listarParaReintentar(): Promise<PlanoLocal[]> {
     const filas = await this.db.getAllAsync<FilaPlanoLocal>(
-      `SELECT ${COLUMNAS} FROM planos_locales WHERE estado NOT IN ('LISTO', 'ERROR_DEFINITIVO') ORDER BY creado_en ASC;`,
+      `SELECT ${COLUMNAS} FROM planos_locales WHERE usuario_id = ? AND estado NOT IN ('LISTO', 'ERROR_DEFINITIVO') ORDER BY creado_en ASC;`,
+      [this.usuarioId],
     );
     return filas.map(aPlanoLocal);
   }
 
   /** Cambia el nombre con que se crea el plano en el servidor (sin tocar su estado). */
   async renombrar(id: string, nombre: string): Promise<void> {
-    await this.db.runAsync(`UPDATE planos_locales SET nombre = ?, actualizado_en = ? WHERE id = ?;`, [nombre, new Date().toISOString(), id]);
+    await this.db.runAsync(`UPDATE planos_locales SET nombre = ?, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`, [nombre, new Date().toISOString(), id, this.usuarioId]);
   }
 
   /**
@@ -134,15 +140,16 @@ export class PlanosLocalesRepository {
     if (!limpio) throw new Error('Escriba el nombre del plano.');
     if (limpio.length > 100) throw new Error('El nombre del plano no puede superar 100 caracteres.');
     await this.db.runAsync(
-      `UPDATE planos_locales SET nombre = ?, estado = 'PENDIENTE_CREAR', clave_subida = NULL, intentos = 0, ultimo_error = NULL, actualizado_en = ? WHERE id = ?;`,
-      [limpio, new Date().toISOString(), id],
+      `UPDATE planos_locales SET nombre = ?, estado = 'PENDIENTE_CREAR', clave_subida = NULL, intentos = 0, ultimo_error = NULL, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`,
+      [limpio, new Date().toISOString(), id, this.usuarioId],
     );
   }
 
   /** Cuántos planos siguen reintentándose y cuántos rechazó el servidor (para la barra de estado de envío). */
   async contarPendientesYErrores(): Promise<{ pendientes: number; errores: number }> {
     const filas = await this.db.getAllAsync<{ estado: string; n: number }>(
-      `SELECT estado, COUNT(*) AS n FROM planos_locales GROUP BY estado;`,
+      `SELECT estado, COUNT(*) AS n FROM planos_locales WHERE usuario_id = ? GROUP BY estado;`,
+      [this.usuarioId],
     );
     let pendientes = 0;
     let errores = 0;
@@ -155,38 +162,39 @@ export class PlanosLocalesRepository {
 
   async marcarCreado(id: string): Promise<void> {
     await this.db.runAsync(
-      `UPDATE planos_locales SET estado = 'PENDIENTE_IMAGEN', ultimo_error = NULL, actualizado_en = ? WHERE id = ?;`,
-      [new Date().toISOString(), id],
+      `UPDATE planos_locales SET estado = 'PENDIENTE_IMAGEN', ultimo_error = NULL, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`,
+      [new Date().toISOString(), id, this.usuarioId],
     );
   }
 
   async guardarClaveSubida(id: string, clave: string): Promise<void> {
-    await this.db.runAsync(`UPDATE planos_locales SET clave_subida = ?, actualizado_en = ? WHERE id = ?;`, [
+    await this.db.runAsync(`UPDATE planos_locales SET clave_subida = ?, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`, [
       clave,
       new Date().toISOString(),
       id,
+      this.usuarioId,
     ]);
   }
 
   async marcarListo(id: string): Promise<void> {
     await this.db.runAsync(
-      `UPDATE planos_locales SET estado = 'LISTO', ultimo_error = NULL, actualizado_en = ? WHERE id = ?;`,
-      [new Date().toISOString(), id],
+      `UPDATE planos_locales SET estado = 'LISTO', ultimo_error = NULL, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`,
+      [new Date().toISOString(), id, this.usuarioId],
     );
   }
 
   /** El servidor rechazó el plano: deja de reintentarse y conserva el motivo. */
   async marcarErrorDefinitivo(id: string, error: string): Promise<void> {
     await this.db.runAsync(
-      `UPDATE planos_locales SET estado = 'ERROR_DEFINITIVO', intentos = intentos + 1, ultimo_error = ?, actualizado_en = ? WHERE id = ?;`,
-      [error, new Date().toISOString(), id],
+      `UPDATE planos_locales SET estado = 'ERROR_DEFINITIVO', intentos = intentos + 1, ultimo_error = ?, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`,
+      [error, new Date().toISOString(), id, this.usuarioId],
     );
   }
 
   async registrarFallo(id: string, error: string): Promise<void> {
     await this.db.runAsync(
-      `UPDATE planos_locales SET intentos = intentos + 1, ultimo_error = ?, actualizado_en = ? WHERE id = ?;`,
-      [error, new Date().toISOString(), id],
+      `UPDATE planos_locales SET intentos = intentos + 1, ultimo_error = ?, actualizado_en = ? WHERE id = ? AND usuario_id = ?;`,
+      [error, new Date().toISOString(), id, this.usuarioId],
     );
   }
 }

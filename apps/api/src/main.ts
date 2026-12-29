@@ -17,10 +17,33 @@ const LIMITE_CUERPO_JSON = '5mb';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const expressApp = app as NestExpressApplication;
+  expressApp.disable('x-powered-by');
+
+  // Confiar en el proxy inverso (Traefik/Caddy) para que req.ip refleje la IP real del cliente sin confiar
+  // en cabeceras X-Forwarded-For enviadas directamente por clientes externos (SEC-03).
+  const trustProxyRaw = process.env.TRUST_PROXY?.trim();
+  const trustProxy =
+    trustProxyRaw === undefined || trustProxyRaw === ''
+      ? process.env.NODE_ENV === 'production'
+        ? 1
+        : false
+      : /^\d+$/.test(trustProxyRaw)
+        ? Number(trustProxyRaw)
+        : trustProxyRaw === 'true';
+  expressApp.set('trust proxy', trustProxy);
+
+  // Cabeceras HTTP básicas de seguridad (SEC-02). HSTS se establece en el proxy TLS (Traefik/Caddy).
+  expressApp.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
 
   // El lote de sincronización del móvil lleva la firma del cliente como data URL dentro del acta de campo: el límite
   // por defecto de Express (100 kb) lo rechazaba con 500 y el servicio quedaba sin enviar para siempre.
-  (app as NestExpressApplication).useBodyParser('json', { limit: LIMITE_CUERPO_JSON });
+  expressApp.useBodyParser('json', { limit: LIMITE_CUERPO_JSON });
 
   // CORS: abierto por defecto (desarrollo); en producción se limita con CORS_ORIGINS. La app móvil nativa no envía Origin.
   app.enableCors(opcionesCors(process.env.CORS_ORIGINS));
@@ -84,31 +107,37 @@ Este backend implementa la **Fase 1: Mantenimiento y Operaciones** conforme a la
   }
   const swaggerConfig = swaggerBuilder.build();
 
-  // cleanupOpenApiDoc completa el documento con los esquemas que salen de los DTO de zod
-  const document = cleanupOpenApiDoc(SwaggerModule.createDocument(app, swaggerConfig));
+  const exponerDocs =
+    process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
+  if (exponerDocs) {
+    // cleanupOpenApiDoc completa el documento con los esquemas que salen de los DTO de zod
+    const document = cleanupOpenApiDoc(SwaggerModule.createDocument(app, swaggerConfig));
 
-  // Endpoint para exponer el OpenAPI en formato JSON crudo
-  app.getHttpAdapter().get('/docs-json', (_req, res) => {
-    res.json(document);
-  });
+    // Endpoint para exponer el OpenAPI en formato JSON crudo
+    app.getHttpAdapter().get('/docs-json', (_req, res) => {
+      res.json(document);
+    });
 
-  // Montar interfaz interactiva de Scalar en /docs
-  app.use(
-    '/docs',
-    apiReference({
-      content: document,
-      theme: 'purple',
-    }),
-  );
+    // Montar interfaz interactiva de Scalar en /docs
+    app.use(
+      '/docs',
+      apiReference({
+        content: document,
+        theme: 'purple',
+      }),
+    );
+  }
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`[GAFER-API] Servidor corriendo en http://localhost:${port}`);
-  console.log(
-    `[GAFER-API] Documentación interactiva Scalar en http://localhost:${port}/docs`,
-  );
-  console.log(
-    `[GAFER-API] Especificación OpenAPI JSON en http://localhost:${port}/docs-json`,
-  );
+  if (exponerDocs) {
+    console.log(
+      `[GAFER-API] Documentación interactiva Scalar en http://localhost:${port}/docs`,
+    );
+    console.log(
+      `[GAFER-API] Especificación OpenAPI JSON en http://localhost:${port}/docs-json`,
+    );
+  }
 }
 bootstrap();

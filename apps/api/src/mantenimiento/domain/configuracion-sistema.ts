@@ -51,3 +51,28 @@ export class ConfiguracionSistema {
     }
   }
 }
+
+export function esModoOperacionProduccion(env = process.env): boolean {
+  return env.GAFER_MODO_OPERACION?.trim().toLowerCase() === 'produccion';
+}
+
+export function validarConfiguracionParaEmisionOficial(
+  config?: Partial<Pick<ConfiguracionSistema, 'directorNombre' | 'directorCip' | 'resolucionSanitaria'>> | null,
+): string[] {
+  // Valores de arranque de la migración 001.
+  const campos = [
+    { valor: config?.directorNombre, nombre: 'el nombre del Director Técnico', semilla: 'Ing. Carlos Medina Ruiz' },
+    { valor: config?.directorCip, nombre: 'el CIP del Director Técnico', semilla: '84512' },
+    { valor: config?.resolucionSanitaria, nombre: 'la resolución sanitaria', semilla: '0023-2024-DESA/MINSA' },
+  ];
+  const errores: string[] = [];
+  for (const { valor, nombre, semilla } of campos) {
+    const limpio = valor?.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!limpio) {
+      errores.push(`Debe configurar ${nombre}`);
+    } else if (limpio === semilla.toLowerCase()) {
+      errores.push(`Debe reemplazar ${nombre}, que aún tiene el valor de demostración`);
+    }
+  }
+  return errores;
+}

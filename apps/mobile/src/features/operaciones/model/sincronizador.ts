@@ -126,7 +126,10 @@ export async function sincronizarServicio(
   const pendientes = deps.outbox.obtenerPendientes().filter((p) => p.operacion.agregadoId === servicioId);
   const envio = deps.envios ? await deps.envios.obtener(servicioId) : null;
   const cierrePendiente = envio?.cierre === 'PENDIENTE';
-  if (pendientes.length === 0 && !cierrePendiente) return { servicioId, estado: 'SIN_PENDIENTES' };
+  if (pendientes.length === 0 && !cierrePendiente) {
+    const conArchivos = deps.usuarioId && (await deps.archivos.listarInspeccionesConArchivosPendientes(deps.usuarioId, servicioId)).length > 0;
+    if (!conArchivos) return { servicioId, estado: 'SIN_PENDIENTES' };
+  }
   if (pendientes.length === 0 && (await deps.outbox.contarRechazadas(servicioId)) > 0) {
     return { servicioId, estado: 'DATOS_RECHAZADOS', error: MENSAJE_OPERACIONES_RECHAZADAS };
   }
@@ -298,13 +301,14 @@ function tieneInsumosOEquipos(datos: CerrarInspeccion | null): boolean {
 export async function sincronizarPendientes(deps: DepsSincronizador): Promise<ResultadoSincronizacionServicio[]> {
   // 0. Planos creados en el teléfono: primero, para que las estaciones que los usan tengan plano en el servidor.
   let planosSinSubir = new Set<string>();
-  if (deps.planosLocales) {
+  if (deps.usuarioId && deps.planosLocales?.usuarioId === deps.usuarioId) {
     try {
       const resultadoPlanos = await sincronizarPlanosLocales({
         repo: deps.planosLocales,
         fs: deps.fs,
         api: deps.api as unknown as ClientePlanos,
         token: deps.token,
+        sesionVigente: deps.sesionVigente,
       });
       // Un plano que no sube no debe quedar en silencio: el motivo queda en el log del dispositivo.
       for (const f of resultadoPlanos.fallidos) log.warn(`Plano ${f.planoId} sin subir: ${f.error}`);
@@ -317,7 +321,8 @@ export async function sincronizarPendientes(deps: DepsSincronizador): Promise<Re
 
   const conOperaciones = deps.outbox.obtenerPendientes().map((p) => p.operacion.agregadoId);
   const porCerrar = deps.envios ? await deps.envios.listarCierresPendientes() : [];
-  const servicios = [...new Set([...conOperaciones, ...porCerrar])];
+  const conArchivos = deps.usuarioId ? await deps.archivos.listarInspeccionesConArchivosPendientes(deps.usuarioId) : [];
+  const servicios = [...new Set([...conOperaciones, ...porCerrar, ...conArchivos])];
   const resultados: ResultadoSincronizacionServicio[] = [];
   for (const servicioId of servicios) {
     if (deps.sesionVigente?.() === false) break;

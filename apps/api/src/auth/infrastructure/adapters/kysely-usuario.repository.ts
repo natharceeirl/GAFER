@@ -46,6 +46,7 @@ export class KyselyUsuarioRepository implements UsuarioRepository {
       row.usuario ?? '',
       row.clave_hash,
       row.estado,
+      row.sesion_valida_desde ?? null,
     );
   }
 }

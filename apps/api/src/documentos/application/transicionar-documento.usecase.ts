@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { esModoOperacionProduccion, validarConfiguracionParaEmisionOficial } from '../../mantenimiento/domain/configuracion-sistema';
+import { CONFIGURACION_REPOSITORY, ConfiguracionRepository } from '../../mantenimiento/domain/ports/configuracion.repository';
 import { ACTOR_SISTEMA, ActorDocumento, AnulacionNoPermitidaError, Documento, EstadoDocumento, MotivoObligatorioError } from '../domain/documento';
 import { DOCUMENTO_REPOSITORY, DocumentoRepository } from '../domain/ports/documento.repository';
 import { INSPECCION_ORIGEN, InspeccionOrigenPort } from '../domain/ports/inspeccion-origen.port';
@@ -19,6 +21,7 @@ export class TransicionarDocumentoUseCase {
     @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
     @Optional() private readonly verificarEvidencias?: VerificarEvidenciasUseCase,
     @Optional() @Inject(ALMACEN_VISTA_PREVIA) private readonly vistasPrevias?: AlmacenVistaPreviaPort,
+    @Optional() @Inject(CONFIGURACION_REPOSITORY) private readonly configuracion?: ConfiguracionRepository,
   ) {}
 
   private readonly logger = new Logger(TransicionarDocumentoUseCase.name);
@@ -53,6 +56,12 @@ export class TransicionarDocumentoUseCase {
   ): Promise<{ documento: Documento; estadoAnterior: EstadoDocumento }> {
     if (nuevoEstado === 'ANULADO' && actor.rol !== 'ADMINISTRADOR' && actor.rol !== 'SUPERVISOR') {
       throw new ForbiddenException('Solo el Administrador o el Supervisor puede anular un documento');
+    }
+    if (nuevoEstado === 'APROBADO' && this.configuracion && esModoOperacionProduccion()) {
+      const errores = validarConfiguracionParaEmisionOficial(await this.configuracion.obtener());
+      if (errores.length > 0) {
+        throw new ConflictException(`Actualice la configuración del sistema antes de aprobar documentos oficiales. ${errores.join('. ')}.`);
+      }
     }
     const consultaInspeccion = (nuevoEstado === 'APROBADO' && (this.inspecciones || this.verificarEvidencias))
       || (nuevoEstado === 'OBSERVADO' && this.inspecciones);

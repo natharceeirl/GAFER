@@ -53,6 +53,7 @@ Decisiones principales:
 
 - Un servidor con Dokploy instalado (Linux x86_64; mínimo recomendado 2 vCPU, 4 GB de RAM y 40 GB de disco: la
   construcción de imágenes consume memoria y espacio).
+- En un VPS de **8 GB de RAM**, se recomiendan **4 GB de swap** para los picos durante la construcción de imágenes.
 - Puertos 80 y 443 abiertos hacia Internet (los gestiona Traefik de Dokploy).
 - Dos registros DNS A/AAAA apuntando a la IP del servidor: `DOMAIN` (p. ej. `gafer.example.com`) y
   `STORAGE_DOMAIN` (p. ej. `archivos.gafer.example.com`).
@@ -85,9 +86,22 @@ guarda en un `.env` junto al archivo de compose y el compose las toma con `${VAR
 | `CORS_ORIGINS` | No | Orígenes permitidos por la API; vacío = `https://DOMAIN` |
 | `STORAGE_CORS_ORIGINS` | No | Orígenes permitidos por MinIO; vacío = `https://DOMAIN` |
 | `TRAEFIK_PREFIX` | No | Prefijo de routers de Traefik; por defecto `gafer`. Único por instancia en el servidor |
-| `WORKER_PDF_CONCURRENCY`, `PDF_ANEXOS_MAX_MB` | No | Por defecto `2` y `40` |
+| `WORKER_PDF_CONCURRENCY`, `WORKER_VISTA_PREVIA_CONCURRENCY` | No | Por defecto `1` por cola. Cada worker puede procesar hasta **2 trabajos simultáneos**, uno por cola |
+| `PDF_ANEXOS_MAX_MB` | No | Por defecto `40` MB de anexos por PDF |
+| `MEM_LIMIT_WEB`, `MEM_LIMIT_API`, `MEM_LIMIT_WORKER` | No | Por defecto `128m`, `1g`, `1536m` |
+| `MEM_LIMIT_POSTGRES`, `MEM_LIMIT_REDIS`, `MEM_LIMIT_MINIO` | No | Por defecto `2g`, `512m`, `768m` |
+| `REDIS_PASSWORD`, `REDIS_URL` | No | Véase la configuración de Redis debajo |
+| `GAFER_MODO_OPERACION` | No | Modo entregado a la API. Por defecto `demo` |
+| `ENABLE_API_DOCS` | No | Por defecto `false` |
+| `AUTH_LOGIN_IP_MAX_INTENTOS` | No | Por defecto `20` por IP cada 15 minutos. `0` desactiva el límite |
+| `AUDITORIA_MEMORIA_MAX` | No | Por defecto `0`, que desactiva la retención de eventos de auditoría en memoria |
 
 Si falta una variable obligatoria, el despliegue se detiene con un mensaje `defina ...`.
+
+Para una demo con Redis sin autenticación, deje `REDIS_PASSWORD` y `REDIS_URL` vacíos. Se usa `redis://redis:6379`.
+Para activar la autenticación, configure ambos valores en el mismo despliegue. Use `redis://:CLAVE@redis:6379` como
+`REDIS_URL` con la misma clave de `REDIS_PASSWORD`, codificada para URL si contiene caracteres especiales.
+Los ocho contenedores rotan sus logs JSON (hasta tres archivos de 10 MB por contenedor).
 
 ### 3. Dominios
 
@@ -98,8 +112,12 @@ ruta `/api` con prioridad mayor que la web).
 
 Los certificados los emite Traefik con el resolvedor `letsencrypt` de Dokploy (puede tardar unos segundos tras el
 primer despliegue).
+El router HTTPS de la API aplica HSTS, `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy`.
 
 ### 4. Desplegar
+
+La imagen de la API debe incluir `GET /api/health` y responder HTTP `200` sin credenciales. Dokploy marcará `api`
+como `unhealthy` si se despliega una revisión anterior a la que incorpora esa ruta.
 
 Pulse **Deploy**. Orden esperado en el registro:
 
@@ -133,9 +151,8 @@ docker exec -it <contenedor-api> node dist/database/crear-usuario.js \
 Reemplace `gafer.example.com` y `archivos.gafer.example.com` por sus dominios.
 
 ```bash
-# 1. La API responde a través de Traefik: un JSON de NestJS ({"message":"Cannot GET /api/",...,"statusCode":404}).
-#    Si en cambio llega el texto plano "404 page not found", es Traefik: la ruta /api no está registrada.
-curl -s https://gafer.example.com/api/
+# 1. La API responde HTTP 200 y Traefik añade las cabeceras de seguridad.
+curl -sS -D - -o /dev/null https://gafer.example.com/api/health
 
 # 2. La web responde y sirve la SPA (200) y HTTP redirige a HTTPS (301/308).
 curl -s -o /dev/null -w '%{http_code}\n' https://gafer.example.com/
@@ -162,9 +179,31 @@ Prueba funcional mínima:
 1. Iniciar sesión en `https://DOMAIN` con el administrador.
 2. Subir una ficha técnica de un insumo (prueba la URL prefirmada de subida a `STORAGE_DOMAIN`) y abrirla
    (descarga prefirmada).
-3. Desde la app móvil apuntando a `https://DOMAIN/api`, iniciar sesión con un técnico y **sincronizar** una
+3. Desde la app móvil apuntando a `https://DOMAIN`, iniciar sesión con un técnico y **sincronizar** una
    inspección de prueba con foto y firma. Comprobar en la web que llegó y que el PDF se generó (lo genera el worker;
    si queda en cola, revisar el registro de `worker`).
+
+## Builds Android con EAS
+
+Desde `apps/mobile` use el perfil correspondiente en `eas.json`.
+
+| Perfil y entorno EAS | Android | `EXPO_PUBLIC_APP_ENV` |
+|---|---|---|
+| `development` | APK interno con cliente de desarrollo | `development` |
+| `preview` | APK interno para demo y pruebas | `demo` |
+| `production` | AAB para la tienda | `production` |
+
+En el proyecto Expo, abra **Environment variables** y cree `EXPO_PUBLIC_API_URL` con visibilidad **Plain text**
+en el entorno del build. Use el origen HTTPS real, sin `/api`, porque el cliente agrega esa ruta. Para sustituir la
+URL de un build, edite la variable de ese entorno y ejecute, por ejemplo, `eas build --platform android --profile preview`.
+El nuevo valor se incorpora al empaquetar. `https://reemplazar-dominio-api.invalid` es un valor de ejemplo que los
+builds release rechazan. Configure la URL solo en EAS, porque el `env` de `eas.json` tiene prioridad para nombres
+duplicados. Véase [Variables de entorno en Expo Build](https://docs.expo.dev/eas/environment-variables/usage/#using-environment-variables-with-expo-build).
+
+Los tres perfiles entregan `EXPO_PUBLIC_LIMPIEZA_LOCAL_DIAS="0"` como valor predeterminado para desactivar la limpieza
+local. Para actualizar instalaciones existentes de `pe.gafer.campo`, conserve la firma de la instalación y use un
+`versionCode` superior. Una firma distinta impide la actualización directa. Si la distribución usa Google Play App
+Signing, mantenga la clave de carga registrada. Véase [Firma de apps Android](https://developer.android.com/studio/publish/app-signing).
 
 ## Actualizar
 

@@ -49,6 +49,30 @@ describe('subirArchivosPendientes', () => {
     expect(await fs.existe(foto.local_path_relative)).toBe(true);
   });
 
+  it.each([true, false])('renueva una sola vez un 403 del PUT (éxito al renovar: %s)', async exito => {
+    const foto = await repo.guardarFoto({ inspectionId: INS, buffer: new Uint8Array([0xff, 0xd8, 1, 2, 0xff, 0xd9]), actorId: ACTOR });
+    const errorS3 = new ApiError('URL vencida', 403);
+    const api = {
+      solicitarUrlSubida: vi.fn()
+        .mockResolvedValueOnce({ key: 'original', uploadUrl: 'https://s3/original' })
+        .mockResolvedValueOnce({ key: 'renovada', uploadUrl: 'https://s3/renovada' }),
+      subirAUrlPrefirmada: vi.fn().mockRejectedValueOnce(errorS3),
+      confirmarEvidencia: vi.fn().mockResolvedValue(true),
+    };
+    if (!exito) api.subirAUrlPrefirmada.mockRejectedValueOnce(errorS3);
+
+    const resultado = await subirArchivosPendientes(INS, { repo, fs, api, token: 't', inspeccionServidorId: INS_SERVIDOR });
+    expect(api.solicitarUrlSubida).toHaveBeenCalledTimes(2);
+    expect(api.solicitarUrlSubida.mock.calls[0]).toEqual(api.solicitarUrlSubida.mock.calls[1]);
+    expect(api.subirAUrlPrefirmada.mock.calls.map(([url]) => url)).toEqual(['https://s3/original', 'https://s3/renovada']);
+    expect(resultado.fallidos).toHaveLength(exito ? 0 : 1);
+    expect(resultado.rechazados).toEqual([]);
+    expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe(exito ? 'UPLOADED' : 'PENDING');
+    if (exito) expect(api.confirmarEvidencia).toHaveBeenCalledWith('renovada', 't');
+    else expect(api.confirmarEvidencia).not.toHaveBeenCalled();
+    expect(await fs.existe(foto.local_path_relative)).toBe(true);
+  });
+
   it('tras subir confirma la evidencia al servidor y la marca confirmada', async () => {
     const foto = await repo.guardarFoto({ inspectionId: INS, buffer: new Uint8Array([0xff, 0xd8, 7, 0xff, 0xd9]), actorId: ACTOR });
     const api = {

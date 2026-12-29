@@ -9,7 +9,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "pe.gafer.campo",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-icon-monochrome.png",
@@ -39,6 +39,12 @@
           "backgroundColor": "#FFFFFF"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e319acc4-b822-4a2b-af7f-38529c542b97"
+      }
+    },
+    "owner": "otrevor"
   }
 }

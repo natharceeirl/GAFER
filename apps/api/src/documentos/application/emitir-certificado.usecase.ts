@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { CertificadoSaneamiento, EmitirCertificado } from '@gafer/contracts';
+import { esModoOperacionProduccion, validarConfiguracionParaEmisionOficial } from '../../mantenimiento/domain/configuracion-sistema';
+import { CONFIGURACION_REPOSITORY, ConfiguracionRepository } from '../../mantenimiento/domain/ports/configuracion.repository';
 import { armarCertificado, FechasCertificadoInvalidasError, motivoNoEmitible } from '../domain/certificado-saneamiento';
 import { ActorDocumento, Documento } from '../domain/documento';
 import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY, CertificadoOrigenPort, CertificadoRepository, RELOJ_CERTIFICADO } from '../domain/ports/certificado.port';
@@ -33,9 +35,16 @@ export class EmitirCertificadoUseCase {
     @Inject(CERTIFICADO_REPOSITORY) private readonly certificados: CertificadoRepository,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     @Optional() private readonly solicitarPdf?: SolicitarPdfDocumentoUseCase,
+    @Optional() @Inject(CONFIGURACION_REPOSITORY) private readonly configuracion?: ConfiguracionRepository,
   ) {}
 
   async ejecutar(informeId: string, actor: ActorDocumento, fechas: EmitirCertificado): Promise<{ documento: Documento; datos: CertificadoSaneamiento }> {
+    if (this.configuracion && esModoOperacionProduccion()) {
+      const errores = validarConfiguracionParaEmisionOficial(await this.configuracion.obtener());
+      if (errores.length > 0) {
+        throw new ConflictException(`Actualice la configuración del sistema antes de emitir certificados oficiales. ${errores.join('. ')}.`);
+      }
+    }
     const resultado = await this.transaccion.ejecutar(async (contexto) => {
       const informe = await this.repo.buscarPorId(informeId, contexto);
       if (!informe) throw new NotFoundException(`Documento ${informeId} no encontrado`);

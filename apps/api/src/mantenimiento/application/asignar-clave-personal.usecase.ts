@@ -45,9 +45,10 @@ export class AsignarClavePersonalUseCase {
     const hash = await generarHashClave(command.clave);
 
     await this.db.transaction().execute(async (trx) => {
+      const ahora = new Date();
       const actualizado = await trx
         .updateTable('personal')
-        .set({ clave_hash: hash, updated_at: new Date() })
+        .set({ clave_hash: hash, sesion_valida_desde: ahora, updated_at: ahora })
         .where('id', '=', command.personalId)
         .returning('usuario')
         .executeTakeFirstOrThrow();
