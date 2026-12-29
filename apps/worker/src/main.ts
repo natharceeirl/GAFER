@@ -26,8 +26,16 @@ async function bootstrap() {
   // Healthcheck: late mientras la cola está activa y Redis responde (sin cola offline: un PING sin conexión falla al instante).
   const redisSalud = new Redis({ ...(conexionRedis() as RedisOptions), enableOfflineQueue: false, maxRetriesPerRequest: 1 });
   redisSalud.on('error', () => undefined); // el worker de BullMQ ya registra los errores de Redis
-  // Al recibir SIGTERM, enableShutdownHooks cierra la app y vuelve a emitir la señal: el proceso termina igual.
-  iniciarLatido(async () => consumer.estaEscuchando() && vistaPrevia.estaEscuchando() && (await redisSalud.ping()) === 'PONG');
+  // Al recibir SIGTERM, enableShutdownHooks cierra la app y vuelve a emitir la señal: cerramos también la conexión de salud.
+  const detenerLatido = iniciarLatido(
+    async () => consumer.estaEscuchando() && vistaPrevia.estaEscuchando() && (await redisSalud.ping()) === 'PONG',
+  );
+  const cerrarRecursosSalud = () => {
+    detenerLatido?.();
+    redisSalud.disconnect();
+  };
+  process.once('SIGTERM', cerrarRecursosSalud);
+  process.once('SIGINT', cerrarRecursosSalud);
 
   logger.log('Worker listo — a la espera de jobs (PDF; fotos y alertas de vencimiento aún sin implementar).');
 }

@@ -48,7 +48,7 @@ export class ColaPdfBullmq implements ColaPdfPort, OnModuleDestroy {
       ]);
     } catch (error) {
       // Se descarta la conexión rota: el próximo intento abre una nueva.
-      this.cola = null;
+      if (this.cola === cola) this.cola = null;
       void cola.close().catch(() => undefined);
       throw error;
     } finally {
@@ -57,16 +57,20 @@ export class ColaPdfBullmq implements ColaPdfPort, OnModuleDestroy {
   }
 
   private abrir(): Queue<TrabajoGenerarPdf> {
-    this.cola ??= new Queue<TrabajoGenerarPdf>(COLA_GENERAR_PDF, {
-      connection: { ...conexionRedis(), connectTimeout: 3_000, maxRetriesPerRequest: null },
-      defaultJobOptions: OPCIONES_TRABAJO_PDF,
-    });
-    // Sin este oyente un Redis caído sería una excepción sin capturar del proceso.
-    this.cola.on('error', () => undefined);
+    if (!this.cola) {
+      const cola = new Queue<TrabajoGenerarPdf>(COLA_GENERAR_PDF, {
+        connection: { ...conexionRedis(), connectTimeout: 3_000, maxRetriesPerRequest: null },
+        defaultJobOptions: OPCIONES_TRABAJO_PDF,
+      });
+      // Sin este oyente un Redis caído sería una excepción sin capturar del proceso. Se registra una sola vez, al crear.
+      cola.on('error', () => undefined);
+      this.cola = cola;
+    }
     return this.cola;
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.cola?.close();
+    this.cola = null;
   }
 }

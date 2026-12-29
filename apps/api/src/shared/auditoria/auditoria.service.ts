@@ -37,10 +37,22 @@ function parseJsonb<T = Record<string, unknown>>(val: unknown, fallback: T | nul
   return val as T;
 }
 
+const DEFAULT_MEMORIA_EVENTOS_MAX = 200;
+
+function resolverLimiteMemoriaEventos(): number {
+  const raw = process.env.AUDITORIA_MEMORIA_MAX;
+  if (raw !== undefined && raw.trim() !== '') {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return Math.floor(n);
+  }
+  return process.env.NODE_ENV === 'production' ? 0 : DEFAULT_MEMORIA_EVENTOS_MAX;
+}
+
 @Injectable()
 export class AuditoriaService {
   private readonly logger = new Logger(AuditoriaService.name);
   private readonly memoriaEventos: EventoAuditoria[] = [];
+  private readonly maxMemoriaEventos: number;
 
   constructor(
     @Optional()
@@ -49,15 +61,22 @@ export class AuditoriaService {
     @Optional()
     @Inject(PERSONAL_REPOSITORY)
     private readonly personalRepo?: PersonalRepository,
-  ) {}
+  ) {
+    this.maxMemoriaEventos = resolverLimiteMemoriaEventos();
+  }
 
   async registrar(entrada: EventoAuditoria): Promise<void> {
-    // El cuerpo de la petición puede traer contraseñas o tokens (login, refresh): nunca se guardan ni se loguean.
+    // El cuerpo de la petición puede traer contraseñas, tokens, firmas o fotos: nunca se guardan ni se loguean.
     const evento: EventoAuditoria = {
       ...entrada,
       camposModificados: redactarCamposSensibles(entrada.camposModificados),
     };
-    this.memoriaEventos.push(evento);
+    if (this.maxMemoriaEventos > 0) {
+      if (this.memoriaEventos.length >= this.maxMemoriaEventos) {
+        this.memoriaEventos.shift();
+      }
+      this.memoriaEventos.push(evento);
+    }
     this.logger.log(`[auditoria] ${JSON.stringify(evento)}`);
   }
 
@@ -174,7 +193,7 @@ export class AuditoriaService {
         payload_nuevo: params.payloadNuevo
           ? JSON.stringify(redactarCamposSensibles(params.payloadNuevo))
           : null,
-        detalles: JSON.stringify(params.detalles ?? {}),
+        detalles: JSON.stringify(redactarCamposSensibles(params.detalles ?? {})),
       })
       .returningAll()
       .executeTakeFirstOrThrow();

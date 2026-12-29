@@ -7,6 +7,7 @@ import {
 import { Observable, from } from 'rxjs';
 import { mergeMap } from 'rxjs/operators';
 import { AuditoriaService, EventoAuditoria } from './auditoria.service';
+import { resumirPayloadAuditoria } from './redactar-sensibles';
 
 @Injectable()
 export class AuditoriaInterceptor implements NestInterceptor {
@@ -40,7 +41,7 @@ export class AuditoriaInterceptor implements NestInterceptor {
       actor,
       handler,
       timestamp: new Date().toISOString(),
-      camposModificados: req?.body ?? null,
+      camposModificados: resumirPayloadAuditoria(req?.body),
     });
 
     if (url.includes('/operaciones/inspecciones')) {
