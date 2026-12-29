@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { Badge } from '../../../shared/ui/atoms/Badge';
-import { Button } from '../../../shared/ui/atoms/Button';
 import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { mensajeDeError } from '../../../shared/api/errores';
@@ -9,7 +8,7 @@ import { EstadoCargando, EstadoError } from '../../cliente-expediente/components
 import { etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { useTecnicosProgramables, useVisitasDelDia, useVisitasDelMes } from '../api/use-programacion';
 import { AccionesVisita } from '../components/AccionesVisita';
-import { CalendarioMensual } from '../components/CalendarioMensual';
+import { CalendarioMensual, NavegacionMes } from '../components/CalendarioMensual';
 import { FormularioVisita } from '../components/FormularioVisita';
 import { primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
 import { ESTADOS_VISITA, type PreseleccionVisita, type VisitaProgramacion } from '../model/programacion';
@@ -86,15 +85,11 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
 
       <div className="prog-page__cuerpo">
         <section aria-labelledby="prog-agenda-t">
-          <div className="prog-agenda__cabecera">
-            <h2 id="prog-agenda-t" className="prog-titulo">
-              Agenda
-            </h2>
-            <div className="prog-controles" role="group" aria-label="Vista de agenda">
-              <Button type="button" variant="secondary" aria-pressed={!mensual} onClick={() => setMensual(false)}>Vista diaria</Button>
-              <Button type="button" variant="secondary" aria-pressed={mensual} onClick={() => setMensual(true)}>Calendario mensual</Button>
-            </div>
-            {!mensual ? (
+          <h2 id="prog-agenda-t" className="prog-oculto">Agenda</h2>
+          <div className="prog-barra">
+            {mensual ? (
+              <NavegacionMes mes={mes} hoy={hoy} onCambiarMes={setMes} />
+            ) : (
               <div className="prog-fecha">
                 <label htmlFor="prog-fecha-agenda">Ver agenda del</label>
                 <CampoFecha
@@ -113,11 +108,15 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
                   }}
                 />
               </div>
-            ) : null}
+            )}
+            <div className="prog-vista" role="group" aria-label="Vista de agenda">
+              <button type="button" aria-label="Vista diaria" aria-pressed={!mensual} onClick={() => setMensual(false)}>Diaria</button>
+              <button type="button" aria-label="Calendario mensual" aria-pressed={mensual} onClick={() => setMensual(true)}>Mensual</button>
+            </div>
           </div>
           {mensual ? (
             <>
-              <CalendarioMensual mes={mes} hoy={hoy} visitas={visitasMes.data ?? []} onCambiarMes={setMes} onElegirDia={elegirDia} />
+              <CalendarioMensual mes={mes} hoy={hoy} visitas={visitasMes.data ?? []} onElegirDia={elegirDia} />
               {visitasMes.isPending ? <EstadoCargando mensaje="Cargando visitas del mes…" /> : null}
               {visitasMes.isError ? <EstadoError mensaje={mensajeDeError(visitasMes.error)} onReintentar={() => void visitasMes.refetch()} /> : null}
             </>

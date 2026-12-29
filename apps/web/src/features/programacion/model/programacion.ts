@@ -9,6 +9,13 @@ export const ESTADOS_VISITA: Record<EstadoCampo, { etiqueta: string; color: Colo
   EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
 };
 
+export type EstadoEnCalendario = EstadoCampo | 'ATRASADA';
+
+/** En el calendario, una visita que sigue pendiente después de su fecha se muestra como atrasada. */
+export function estadoEnCalendario({ fecha, estadoCampo }: Pick<VisitaProgramacion, 'fecha' | 'estadoCampo'>, hoy: string): EstadoEnCalendario {
+  return estadoCampo === 'PENDIENTE' && fecha < hoy ? 'ATRASADA' : estadoCampo;
+}
+
 export interface DatosVisita {
   clienteId: string;
   proyectoId: string;

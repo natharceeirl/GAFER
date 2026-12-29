@@ -99,6 +99,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     const dia = await within(tabla).findByRole('button', { name: /17 de febrero.*1 visita$/ });
     expect(dia).toHaveTextContent('08:30 KAPPA');
     expect(dia).toHaveTextContent(/DRT.*En curso/);
+    expect(screen.getByRole('list', { name: 'Visitas del mes por estado' })).toHaveTextContent(/^En curso1$/);
     const consultas = llamadasApi(fetchMock, 'GET', '/operaciones/visitas').map(([url]) => new URL(String(url)).searchParams);
     expect(consultas.some((p) => p.get('desde') === `${FEBRERO}-01` && p.get('hasta') === finFebrero)).toBe(true);
 
