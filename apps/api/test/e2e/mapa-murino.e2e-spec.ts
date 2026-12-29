@@ -187,20 +187,52 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
 
       const ajeno = await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', otro.id);
       expect(ajeno.status).toBe(403);
-      expect(ajeno.body.message).toBe('Solo el técnico titular de la visita puede registrar su mapa murino');
+      expect(ajeno.body.message).toBe('La visita está asignada a otro técnico: su mapa lo registra el técnico titular o quien participa en su inspección');
       expect((await verMapa(plano.id, visitaId)).status).toBe(404);
 
       expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'SUPERVISOR')).status).toBe(200);
       expect((await verMapa(plano.id, visitaId)).status).toBe(200);
     });
 
-    it('una visita sin titular la registran el Supervisor y el Administrador, no un Técnico', async () => {
+    it('una visita sin titular la registran un Técnico, el Supervisor y el Administrador, y sigue sin titular', async () => {
       const plano = (await crearPlano()).body;
       const tecnico = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
       const visitaId = await crearVisita('2026-03-01');
-      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', tecnico.id)).status).toBe(403);
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', tecnico.id)).status).toBe(200);
       expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'SUPERVISOR')).status).toBe(200);
       expect((await registrar(plano.id, visitaId, [instalar(A, 1), instalar(B, 2)], 'ADMINISTRADOR')).status).toBe(200);
+      const { rows } = await t.db.query('SELECT tecnico_titular_id FROM visitas WHERE id = $1', [visitaId]);
+      expect(rows[0].tecnico_titular_id).toBeNull();
+    });
+
+    it('un Técnico que participa en la inspección de la visita de otro titular registra su mapa', async () => {
+      const plano = (await crearPlano()).body;
+      const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const otro = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const visitaId = await crearVisita('2026-03-01', '08:00', proyectoId, titular.id);
+      await t.db.query(
+        `INSERT INTO inspecciones (id, servicio_id, visita_id, codigo_inspeccion, fecha_ejecucion, estado, tecnicos_participantes)
+         SELECT gen_random_uuid(), servicio_id, id, 'INSP-PARTICIPA', fecha, 'BORRADOR', jsonb_build_array(jsonb_build_object('id', $2::text, 'nombre', 'Otro')) FROM visitas WHERE id = $1`,
+        [visitaId, otro.id],
+      );
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', otro.id)).status).toBe(200);
+    });
+
+    it.each(['CERRADO', 'ENVIADO_A_REVISION', 'APROBADO'])('con la inspección en %s un Técnico ya no cambia el mapa (409); el Supervisor sí', async (estado) => {
+      const plano = (await crearPlano()).body;
+      const tecnico = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const visitaId = await crearVisita('2026-03-01');
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', tecnico.id)).status).toBe(200);
+      await t.db.query(
+        `INSERT INTO inspecciones (id, servicio_id, visita_id, codigo_inspeccion, fecha_ejecucion, estado, tecnicos_participantes)
+         SELECT gen_random_uuid(), servicio_id, id, 'INSP-CERRADA', fecha, $2, '[]'::jsonb FROM visitas WHERE id = $1`,
+        [visitaId, estado],
+      );
+      expect((await registrar(plano.id, visitaId, [instalar(B, 2)], 'TECNICO_OPERADOR', tecnico.id)).status).toBe(409);
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1), instalar(B, 2)], 'SUPERVISOR')).status).toBe(200);
+      // Devuelta al técnico para corregir: vuelve a poder registrarlo.
+      await t.db.query("UPDATE inspecciones SET estado = 'OBSERVADO' WHERE visita_id = $1", [visitaId]);
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', tecnico.id)).status).toBe(200);
     });
 
     it('el Supervisor crea planos y las peticiones sin sesión responden 401', async () => {

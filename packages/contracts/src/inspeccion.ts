@@ -62,9 +62,11 @@ export type CampoCeboRaticida = (typeof CAMPOS_CEBO_RATICIDA)[number];
  */
 export function faltantesCeboDe(
   tipo: TipoDispositivo,
-  inspeccion: Partial<Pick<InspeccionRegistrada, CampoCeboRaticida>>,
+  inspeccion: Partial<Pick<InspeccionRegistrada, CampoCeboRaticida | 'estadoEstacion'>>,
 ): CampoCeboRaticida[] {
   if (tipo !== 'CEBO_RATICIDA') return [];
+  // Sin acceso o extraviada: nadie vio el cebo, así que no se exige declararlo.
+  if (inspeccion.estadoEstacion === 'SIN_ACCESO' || inspeccion.estadoEstacion === 'EXTRAVIADA') return [];
   return CAMPOS_CEBO_RATICIDA.filter((campo) => inspeccion[campo] === undefined);
 }
 

@@ -34,6 +34,13 @@ export interface MapaRepository {
   buscarPlano(planoId: string): Promise<PlanoMapa | null>;
   listarPlanos(proyectoId: string): Promise<PlanoMapa[]>;
   buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null>;
+  /** ¿El técnico figura entre los participantes de una inspección vinculada a la visita? */
+  participaEnVisita(visitaId: string, tecnicoId: string): Promise<boolean>;
+  /**
+   * ¿La visita tiene su inspección cerrada, en revisión o aprobada, sin otra abierta posterior? Se deriva de las
+   * inspecciones: `visitas.estado_campo` no se actualiza al cerrar.
+   */
+  tieneInspeccionCerrada(visitaId: string): Promise<boolean>;
   /**
    * Regla única del permiso de planos del Técnico: es titular de al menos una visita del proyecto que no está en
    * revisión, o el proyecto tiene algún servicio contratado activo (atención en sede sin visita programada, GAF-114:

@@ -70,9 +70,16 @@ describe('PlanosMapaController: quién registra el mapa de una visita', () => {
     expect(await controller.visitas(plano.id)).toEqual([]);
   });
 
-  it('un Técnico recibe 403 si la visita no tiene titular', async () => {
-    const { registrar } = await armar(null);
-    await expect(registrar(usuario('TECNICO_OPERADOR', TITULAR))).rejects.toThrow(PermisoMapaError);
+  it('una visita sin titular la registra cualquier Técnico, y sigue sin titular', async () => {
+    const { repo, registrar } = await armar(null);
+    expect((await registrar(usuario('TECNICO_OPERADOR', OTRO_TECNICO))).estaciones).toHaveLength(1);
+    expect((await repo.buscarVisita('v1'))?.tecnicoTitularId).toBeNull();
+  });
+
+  it('un Técnico que participa en la inspección de la visita de otro titular registra su mapa', async () => {
+    const { repo, registrar } = await armar(TITULAR);
+    repo.sembrarParticipantes('v1', [OTRO_TECNICO]);
+    expect((await registrar(usuario('TECNICO_OPERADOR', OTRO_TECNICO))).estaciones).toHaveLength(1);
   });
 
   it.each<CargoPersonal>(['SUPERVISOR', 'ADMINISTRADOR'])('el %s registra aunque no sea el titular, también sin titular', async (cargo) => {

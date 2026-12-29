@@ -9,7 +9,8 @@ import type { EstadoCampo } from '@gafer/contracts';
  * - En otro caso, la columna (PENDIENTE; el Mapa Murino escribe EN_CURSO al registrar estaciones).
  *
  * Una única expresión para la agenda del técnico y la programación de visitas. Requiere la tabla `visitas` en la consulta.
- * No se usa en la condición de edición de la visita ni en el Mapa Murino, que leen la columna a propósito.
+ * El Mapa Murino la usa solo para impedir que un Técnico cambie el mapa de una visita cerrada. La condición de edición
+ * de la visita y el resto del mapa leen la columna a propósito.
  */
 export const ESTADO_CAMPO_DERIVADO = sql<EstadoCampo>`(
   CASE

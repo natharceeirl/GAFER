@@ -83,11 +83,14 @@ export async function resolverFirmasInforme(
   const { tecnico, supervisor } = firmantesInternosDesdeRegistro(campo?.accion ?? null, campo?.payload);
   const registradas = evidencias.filter((e) => e.tipo === 'SIGNATURE');
   const guardada = firmaCliente?.trim();
+  // Fuera de DRT la app no sube la firma del cliente como archivo: viaja dentro del registro de campo (`firma`).
+  const enRegistro = (campo?.payload as { firma?: unknown } | null | undefined)?.firma;
+  const firmaDelRegistro = typeof enRegistro === 'string' ? enRegistro : null;
   const firmas = [
     {
       id: 'firma-cliente',
       etiqueta: 'Conformidad del cliente',
-      valor: responsableNoDisponible ? null : guardada || registradas[registradas.length - 1]?.storageKey,
+      valor: responsableNoDisponible ? null : guardada || registradas[registradas.length - 1]?.storageKey || firmaDelRegistro,
       firmante: null,
     },
     { id: 'firma-tecnico', etiqueta: 'Técnico encargado', valor: tecnico?.firma, firmante: tecnico },

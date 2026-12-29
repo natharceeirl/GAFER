@@ -6,7 +6,7 @@ import { estadoDelMapa } from '../domain/mapa';
 import { IMAGEN_PLANO_REPOSITORY, ImagenPlanoRepository } from '../domain/ports/imagen-plano.repository';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
 import { AtencionEnSede, MAPA_SYNC_REPOSITORY, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
-import { ActorMapa, ConflictoMapaError, LimiteMapaExcedidoError, PermisoMapaError, ReglaMapaError, verificarPermisoDeRegistro } from '../domain/registro-visita';
+import { ActorMapa, ConflictoMapaError, LimiteMapaExcedidoError, PermisoMapaError, ReglaMapaError, requiereParticipar, verificarPermisoDeRegistro } from '../domain/registro-visita';
 import {
   acumularEstaciones,
   OperacionEstacionSync,
@@ -114,8 +114,11 @@ export class ProyectarSyncEnMapaUseCase {
   }
 
   /**
-   * Solo el titular de la visita (o un Administrador o Supervisor) escribe su mapa: si alguna operación de estación la
-   * hizo otra persona sin ese permiso, el mapa no se escribe. Registra a nombre de quien hizo la última operación.
+   * Misma regla que el registro directo (`verificarPermisoDeRegistro`): el titular, cualquier técnico si la visita no
+   * tiene titular, quien participa en la inspección vinculada a ella, o un Administrador o Supervisor. Si alguna
+   * operación de estación la hizo otra persona, el mapa no se escribe. Registra a nombre de quien hizo la última
+   * operación; el titular de la visita no cambia. Una inspección sin vincular no da participación: si el mapa se
+   * resolvió a la visita que otro técnico tiene ese día, esa visita no se toca.
    */
   private async actorQueRegistra(visitaId: string, operaciones: readonly OperacionEstacionConActor[]): Promise<{ actor: ActorMapa } | { motivos: string[] }> {
     const deEstacion = operaciones.filter((op) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(op.tipo));
@@ -130,14 +133,12 @@ export class ProyectarSyncEnMapaUseCase {
         continue;
       }
       try {
-        verificarPermisoDeRegistro({ id, cargo }, titular);
+        const actor = { id, cargo };
+        const participa = requiereParticipar(actor, titular) && (await this.mapa.participaEnVisita(visitaId, id));
+        verificarPermisoDeRegistro(actor, titular, participa);
       } catch (error) {
         if (!(error instanceof PermisoMapaError)) throw error;
-        motivos.push(
-          titular === null
-            ? `La visita no tiene técnico titular: el mapa lo registra un Supervisor o Administrador (operaciones de ${id})`
-            : `El técnico ${id} no es el titular de la visita: solo el titular registra su mapa murino`,
-        );
+        motivos.push(`El técnico ${id} no es el titular de la visita ni participa en su inspección: no registra su mapa murino`);
       }
     }
     if (motivos.length > 0) return { motivos };

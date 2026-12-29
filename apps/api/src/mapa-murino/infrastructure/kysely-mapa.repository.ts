@@ -1,3 +1,4 @@
+import { ESTADO_CAMPO_DERIVADO } from '../../operaciones/infrastructure/adapters/estado-campo-visita';
 import { Inject, Injectable } from '@nestjs/common';
 import { tipoDispositivoDesdeTipoEstacion, tipoEstacionDe } from '@gafer/contracts';
 import type { InspeccionRegistrada, TipoDispositivo } from '@gafer/contracts';
@@ -115,6 +116,26 @@ export class KyselyMapaRepository implements MapaRepository {
           tecnicoTitularId: fila.tecnico_titular_id,
         }
       : null;
+  }
+
+  async participaEnVisita(visitaId: string, tecnicoId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('inspecciones')
+      .select('id')
+      .where('visita_id', '=', visitaId)
+      .where(sql<boolean>`tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${tecnicoId}::text))`)
+      .limit(1)
+      .executeTakeFirst();
+    return fila !== undefined;
+  }
+
+  async tieneInspeccionCerrada(visitaId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('visitas')
+      .select(ESTADO_CAMPO_DERIVADO.as('estado'))
+      .where('id', '=', visitaId)
+      .executeTakeFirst();
+    return fila?.estado === 'EN_REVISION';
   }
 
   async tecnicoPuedeGestionarPlanos(proyectoId: string, tecnicoId: string): Promise<boolean> {

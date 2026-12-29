@@ -67,6 +67,10 @@ describe('Trampas sin cebo (GAF-102)', () => {
     expect(faltantesCeboDe('CEBO_RATICIDA', {})).toEqual(['tipoCebo', 'cantidadGramos', 'lote', 'vencimiento']);
     expect(faltantesCeboDe('CEBO_RATICIDA', { tipoCebo: 'BLOQUE_10G', cantidadGramos: 0, lote: 'L-1', vencimiento: '2027-01-31' })).toEqual([]);
     expect(faltantesCeboDe('CEBO_RATICIDA', { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20 })).toEqual(['lote', 'vencimiento']);
+    // Nadie la inspeccionó: no se puede declarar su cebo.
+    expect(faltantesCeboDe('CEBO_RATICIDA', { estadoEstacion: 'SIN_ACCESO' })).toEqual([]);
+    expect(faltantesCeboDe('CEBO_RATICIDA', { estadoEstacion: 'EXTRAVIADA' })).toEqual([]);
+    expect(faltantesCeboDe('CEBO_RATICIDA', { estadoEstacion: 'SIN_ACTIVIDAD' })).toHaveLength(4);
   });
   it.each(['TRAMPA_GOMA', 'TRAMPA_GOLPE', 'TRAMPA_CAPTURA', 'TRAMPA_SIN_ESPECIFICAR'] as const)(
     'una %s no exige datos de cebo (el atrayente es opcional)',

@@ -222,7 +222,7 @@ describe('Sincronización de campo: participantes, servicios recurrentes y titul
       expect(auditoria.rows[0].n).toBe(0);
     });
 
-    it('un técnico no titular que declara el actorId del titular no escribe el mapa: queda PENDIENTE', async () => {
+    it('un participante no titular que declara el actorId del titular escribe el mapa por participar, y todo queda a su propio nombre', async () => {
       // El otro técnico se suma a la inspección abierta en sede (trabajo en cuadrilla) antes de vincularla a la visita.
       const insp = await prepararInspeccion(async () => {
         expect((await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, otroTecnico)).status).toBe(201);
@@ -233,10 +233,9 @@ describe('Sincronización de campo: participantes, servicios recurrentes y titul
 
       expect(res.status).toBe(201);
       expect(res.body.procesadas).toHaveLength(1);
-      expect(res.body.mapa.estado).toBe('PENDIENTE');
-      expect(res.body.mapa.motivos.join(' ')).toContain('no es el titular');
+      expect(res.body.mapa.estado).toBe('ACTUALIZADO');
       const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
-      expect(enMapa.rows[0].n).toBe(0);
+      expect(enMapa.rows[0].n).toBe(1);
       const auditoria = await t.db.query("SELECT actor_id, payload_nuevo FROM inspecciones_auditoria WHERE inspeccion_id = $1 AND accion = 'REGISTRO_ESTACION'", [insp]);
       expect(auditoria.rows).toHaveLength(1);
       expect(auditoria.rows[0].actor_id).toBe(otroId);

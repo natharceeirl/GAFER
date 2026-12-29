@@ -21,6 +21,7 @@ export class MapaRepositoryMemory implements MapaRepository {
   private readonly numeros = new Map<string, Map<number, string>>();
 
   private readonly proyectosConServicioActivo = new Set<string>();
+  private readonly participantes = new Map<string, Set<string>>();
 
   sembrarServicioActivo(proyectoId: string): void {
     this.proyectosConServicioActivo.add(proyectoId);
@@ -90,6 +91,19 @@ export class MapaRepositoryMemory implements MapaRepository {
   async buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null> {
     const visita = this.visitas.get(visitaId);
     return visita ? { ...visita } : null;
+  }
+
+  /** Participantes de la inspección vinculada a la visita. */
+  sembrarParticipantes(visitaId: string, tecnicoIds: readonly string[]): void {
+    this.participantes.set(visitaId, new Set(tecnicoIds));
+  }
+
+  async participaEnVisita(visitaId: string, tecnicoId: string): Promise<boolean> {
+    return this.participantes.get(visitaId)?.has(tecnicoId) ?? false;
+  }
+
+  async tieneInspeccionCerrada(visitaId: string): Promise<boolean> {
+    return this.visitas.get(visitaId)?.estadoCampo === 'EN_REVISION';
   }
 
   async tecnicoPuedeGestionarPlanos(proyectoId: string, tecnicoId: string): Promise<boolean> {

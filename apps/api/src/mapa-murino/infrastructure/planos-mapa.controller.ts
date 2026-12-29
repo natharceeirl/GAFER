@@ -121,13 +121,14 @@ export class PlanosMapaController {
       'Reemplaza el registro de la visita en ese plano (hasta 100 estaciones). La estación instalada no se inspecciona hasta la visita siguiente; ' +
       'una reubicada conserva su aura y guarda de dónde vino; una que no figura se considera retirada. ' +
       'Responde 409 si la visita está en revisión o si ya hay visitas posteriores con registro en el plano. ' +
-      'Un Técnico solo registra el mapa de una visita de la que es titular (403 en otro caso, también si la visita no tiene titular).',
+      'Un Técnico registra el mapa de una visita de la que es titular, de una visita sin titular o de una en cuya inspección ya participa; ' +
+      'la visita asignada a otro técnico responde 403 y la que ya tiene su inspección cerrada, 409, hasta que se la devuelvan. El titular de la visita no cambia al registrar.',
   })
   @ApiParam({ name: 'planoId', description: 'UUID del plano' })
   @ApiParam({ name: 'visitaId', description: 'UUID de la visita' })
   @ApiOkResponse({ description: 'Mapa resultante de la visita' })
   @ApiResponse({ status: 400, description: 'Datos inválidos o reglas del mapa incumplidas', type: BadRequestErrorDto })
-  @ApiResponse({ status: 403, description: 'El Técnico no es el titular de la visita' })
+  @ApiResponse({ status: 403, description: 'La visita está asignada a otro técnico y el Técnico no participa en su inspección' })
   @ApiResponse({ status: 404, description: 'Plano o visita no encontrados', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'Límite de 100 estaciones, número ya usado, visita en revisión o visitas posteriores' })
   async registrar(
