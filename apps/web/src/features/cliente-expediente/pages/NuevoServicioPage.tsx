@@ -283,112 +283,6 @@ export function NuevoServicioPage({
             </Campo>
           </Bloque>
 
-          <Bloque titulo="Insumos autorizados y dosis">
-            {catalogos}
-            <Campo
-              id="ser-buscar-insumo"
-              label="Agregar insumo"
-              obligatorio
-              ancho="completo"
-              error={visibles.insumos}
-              ayuda="Seleccione al menos un insumo. La dosis se precarga desde el catálogo y se puede ajustar."
-            >
-              <Combobox
-                id="ser-buscar-insumo"
-                ariaLabel="Agregar insumo"
-                ariaInvalid={Boolean(visibles.insumos)}
-                placeholder="Buscar por nombre, principio activo o registro DIGESA…"
-                mensajeVacio="No hay insumos disponibles que coincidan con la búsqueda."
-                opciones={opcionesInsumos}
-                valor=""
-                disabled={cargandoCatalogos && insumos.length === 0}
-                onChange={(id) => {
-                  const insumo = insumos.find((i) => i.id === id);
-                  if (insumo) alternarInsumo(id, insumo.dosisEstandar);
-                }}
-              />
-            </Campo>
-            {datos.insumos.length > 0 ? (
-              <ul className="ff-checks ff-campo--completo">
-                {datos.insumos.map((id) => {
-                  const insumo = insumos.find((i) => i.id === id);
-                  return (
-                    <li key={id} className="ff-check">
-                      <input type="checkbox" id={`ser-insumo-${id}`} checked onChange={() => alternarInsumo(id, '')} />
-                      <label htmlFor={`ser-insumo-${id}`} className="ff-check__nombre">
-                        {insumo?.nombreComercial ?? `Insumo ${id.slice(0, 8)}`}
-                      </label>
-                      {insumo ? <span className="ff-check__detalle">{detalleInsumo(insumo)}</span> : null}
-                      <div className="ff-check__dosis">
-                        <Campo
-                          id={`ser-dosis-${id}`}
-                          label="Dosis referencial para este servicio"
-                          ayuda={AYUDA_DOSIS}
-                          obligatorio
-                        >
-                          <input
-                            id={`ser-dosis-${id}`}
-                            aria-invalid={Boolean(visibles.dosis && !datos.dosis[id]?.trim()) || undefined}
-                            aria-describedby={visibles.dosis ? 'ser-dosis-error' : `ser-dosis-${id}-ayuda`}
-                            type="text"
-                            required
-                            value={datos.dosis[id] ?? ''}
-                            onChange={(e) => set('dosis', { ...datos.dosis, [id]: e.target.value })}
-                          />
-                        </Campo>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-            {visibles.dosis ? (
-              <span id="ser-dosis-error" className="ff-campo__error ff-campo--completo">{visibles.dosis}</span>
-            ) : null}
-          </Bloque>
-        </div>
-        <div className="alta-columna">
-          <Bloque titulo="Equipos asignados">
-            <Campo
-              id="ser-buscar-equipo"
-              label="Agregar equipo"
-              obligatorio
-              ancho="completo"
-              error={visibles.equipos}
-              ayuda="Seleccione al menos un equipo. Los equipos fuera de servicio no se pueden agregar."
-            >
-              <Combobox
-                id="ser-buscar-equipo"
-                ariaLabel="Agregar equipo"
-                ariaInvalid={Boolean(visibles.equipos)}
-                placeholder="Buscar por nombre, código o tipo…"
-                mensajeVacio="No hay equipos disponibles que coincidan con la búsqueda."
-                opciones={opcionesEquipos}
-                valor=""
-                disabled={cargandoCatalogos && equipos.length === 0}
-                onChange={(id) => {
-                  if (id) alternarEquipo(id);
-                }}
-              />
-            </Campo>
-            {datos.equipos.length > 0 ? (
-              <ul className="ff-checks ff-campo--completo">
-                {datos.equipos.map((id) => {
-                  const equipo = equipos.find((e) => e.id === id);
-                  return (
-                    <li key={id} className="ff-check">
-                      <input type="checkbox" id={`ser-equipo-${id}`} checked onChange={() => alternarEquipo(id)} />
-                      <label htmlFor={`ser-equipo-${id}`} className="ff-check__nombre">
-                        {equipo?.nombre ?? `Equipo ${id.slice(0, 8)}`}
-                      </label>
-                      {equipo ? <span className="ff-check__detalle">{detalleEquipo(equipo)}</span> : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </Bloque>
-
           <Bloque titulo="Certificado">
             <Opciones
               nombre="¿Requiere certificado? (obligatorio)"
@@ -467,6 +361,112 @@ export function NuevoServicioPage({
                 <option value="USD">Dólares (USD $)</option>
               </select>
             </Campo>
+          </Bloque>
+        </div>
+        <div className="alta-columna">
+          <Bloque titulo="Insumos autorizados y dosis">
+            {catalogos}
+            <Campo
+              id="ser-buscar-insumo"
+              label="Agregar insumo"
+              obligatorio
+              ancho="completo"
+              error={visibles.insumos}
+              ayuda="Seleccione al menos un insumo. La dosis se precarga desde el catálogo y se puede ajustar."
+            >
+              <Combobox
+                id="ser-buscar-insumo"
+                ariaLabel="Agregar insumo"
+                ariaInvalid={Boolean(visibles.insumos)}
+                placeholder="Buscar por nombre, principio activo o registro DIGESA…"
+                mensajeVacio="No hay insumos disponibles que coincidan con la búsqueda."
+                opciones={opcionesInsumos}
+                valor=""
+                disabled={cargandoCatalogos && insumos.length === 0}
+                onChange={(id) => {
+                  const insumo = insumos.find((i) => i.id === id);
+                  if (insumo) alternarInsumo(id, insumo.dosisEstandar);
+                }}
+              />
+            </Campo>
+            {datos.insumos.length > 0 ? (
+              <ul className="ff-checks ff-campo--completo">
+                {datos.insumos.map((id) => {
+                  const insumo = insumos.find((i) => i.id === id);
+                  return (
+                    <li key={id} className="ff-check">
+                      <input type="checkbox" id={`ser-insumo-${id}`} checked onChange={() => alternarInsumo(id, '')} />
+                      <label htmlFor={`ser-insumo-${id}`} className="ff-check__nombre">
+                        {insumo?.nombreComercial ?? `Insumo ${id.slice(0, 8)}`}
+                      </label>
+                      {insumo ? <span className="ff-check__detalle">{detalleInsumo(insumo)}</span> : null}
+                      <div className="ff-check__dosis">
+                        <Campo
+                          id={`ser-dosis-${id}`}
+                          label="Dosis referencial para este servicio"
+                          ayuda={AYUDA_DOSIS}
+                          obligatorio
+                        >
+                          <input
+                            id={`ser-dosis-${id}`}
+                            aria-invalid={Boolean(visibles.dosis && !datos.dosis[id]?.trim()) || undefined}
+                            aria-describedby={visibles.dosis ? 'ser-dosis-error' : `ser-dosis-${id}-ayuda`}
+                            type="text"
+                            required
+                            value={datos.dosis[id] ?? ''}
+                            onChange={(e) => set('dosis', { ...datos.dosis, [id]: e.target.value })}
+                          />
+                        </Campo>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {visibles.dosis ? (
+              <span id="ser-dosis-error" className="ff-campo__error ff-campo--completo">{visibles.dosis}</span>
+            ) : null}
+          </Bloque>
+
+          <Bloque titulo="Equipos asignados">
+            <Campo
+              id="ser-buscar-equipo"
+              label="Agregar equipo"
+              obligatorio
+              ancho="completo"
+              error={visibles.equipos}
+              ayuda="Seleccione al menos un equipo. Los equipos fuera de servicio no se pueden agregar."
+            >
+              <Combobox
+                id="ser-buscar-equipo"
+                ariaLabel="Agregar equipo"
+                ariaInvalid={Boolean(visibles.equipos)}
+                placeholder="Buscar por nombre, código o tipo…"
+                mensajeVacio="No hay equipos disponibles que coincidan con la búsqueda."
+                opciones={opcionesEquipos}
+                valor=""
+                disabled={cargandoCatalogos && equipos.length === 0}
+                onChange={(id) => {
+                  if (id) alternarEquipo(id);
+                }}
+              />
+            </Campo>
+            {datos.equipos.length > 0 ? (
+              <ul className="ff-checks ff-campo--completo">
+                {datos.equipos.map((id) => {
+                  const equipo = equipos.find((e) => e.id === id);
+                  return (
+                    <li key={id} className="ff-check">
+                      <input type="checkbox" id={`ser-equipo-${id}`} checked onChange={() => alternarEquipo(id)} />
+                      <label htmlFor={`ser-equipo-${id}`} className="ff-check__nombre">
+                        {equipo?.nombre ?? `Equipo ${id.slice(0, 8)}`}
+                      </label>
+                      {equipo ? <span className="ff-check__detalle">{detalleEquipo(equipo)}</span> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </Bloque>
         </div>
       </div>

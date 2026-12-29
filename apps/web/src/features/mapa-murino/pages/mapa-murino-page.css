@@ -634,7 +634,7 @@
   gap: 10px;
   justify-items: start;
   border-left-color: var(--gf-rojo);
-  color: var(--gf-rojo-ink);
+  color: var(--gf-rojo);
 }
 .mapa-aviso--error p {
   margin: 0;

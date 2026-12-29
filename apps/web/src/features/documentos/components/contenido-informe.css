@@ -143,7 +143,7 @@
 
 .contenido-informe__tabla :is(th, td) {
   padding: 7px 10px;
-  border-bottom: 1px solid var(--gf-rule-hairline);
+  border-bottom: 1px solid var(--gf-rule);
   text-align: left;
   vertical-align: top;
   overflow-wrap: normal;
@@ -218,7 +218,7 @@
 .edicion-contenido__personal li {
   align-items: center;
   padding-bottom: 8px;
-  border-bottom: 2px dashed var(--gf-rule-hairline);
+  border-bottom: 2px dashed var(--gf-rule);
 }
 
 .edicion-contenido__agregar .ff-campo {
