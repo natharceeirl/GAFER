@@ -13,7 +13,7 @@ chmod +x infra/prod/backup/respaldo-pre-despliegue.sh
 
 Qué protege el script:
 - Usa `flock` para impedir respaldos simultáneos.
-- Valida que los 6 contenedores estén arriba, que existan `pg_dump`, `pg_restore`, `psql`, `tar`, `gzip` y que haya espacio libre mínimo (`MIN_FREE_MB=1024`).
+- Valida que los 6 contenedores estén arriba, que existan `pg_dump`, `pg_restore`, `psql`, resuelve el volumen real de MinIO (y lo respalda en solo lectura vía `alpine`, porque la imagen de MinIO no trae `tar`/`gzip`) y comprueba espacio libre mínimo (`MIN_FREE_MB=1024`).
 - Registra en `METADATA.txt` las imágenes/IDs exactos, tamaño de BD y conteo de claves BullMQ en Redis **sin guardar secretos**.
 - Usa `trap ... EXIT INT TERM` para **garantizar `docker unpause`** de `api` y `worker` incluso si algo falla o se interrumpe con `Ctrl+C`.
 - Aplica `umask 077` / `chmod 600` y genera `SHA256SUMS`.

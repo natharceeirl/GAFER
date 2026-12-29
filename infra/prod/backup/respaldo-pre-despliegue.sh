@@ -55,11 +55,11 @@ for c in "$PG_C" "$MINIO_C" "$API_C" "$WORKER_C" "$REDIS_C" "$WEB_C"; do
   [ "$state" = "true" ] || die "Contenedor no está en ejecución: $c"
 done
 
-# 3. Verificar herramientas dentro de los contenedores
+# 3. Verificar herramientas dentro de PostgreSQL y resolver el volumen real de MinIO (MinIO no trae tar/gzip)
 docker exec "$PG_C" sh -c 'command -v pg_dump >/dev/null && command -v pg_restore >/dev/null && command -v psql >/dev/null' \
   || die "Faltan pg_dump/pg_restore/psql dentro de $PG_C"
-docker exec "$MINIO_C" sh -c 'command -v tar >/dev/null && command -v gzip >/dev/null' \
-  || die "Faltan tar/gzip dentro de $MINIO_C"
+MINIO_VOL="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$MINIO_C")"
+[ -n "$MINIO_VOL" ] || die "No se pudo resolver el volumen montado en /data de $MINIO_C"
 
 # 4. Verificar espacio libre en disco antes de escribir
 mkdir -p "$BACKUP_ROOT"
@@ -96,9 +96,9 @@ done
 log "Generando pg_dump de $PG_C..."
 docker exec "$PG_C" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "${OUT}/postgres.dump"
 
-# 8. Respaldar volumen completo de MinIO (/data)
-log "Generando respaldo de MinIO ($MINIO_C:/data)..."
-docker exec "$MINIO_C" tar -czf - -C /data . > "${OUT}/minio-data.tar.gz"
+# 8. Respaldar volumen completo de MinIO en solo lectura vía alpine (la imagen de MinIO no incluye tar/gzip)
+log "Generando respaldo de MinIO (volumen ${MINIO_VOL}:/data:ro)..."
+docker run --rm -v "${MINIO_VOL}:/data:ro" alpine tar -czf - -C /data . > "${OUT}/minio-data.tar.gz"
 
 # 9. Reanudar API y worker explícitamente antes de verificar
 for c in "${PAUSED_CONTAINERS[@]}"; do
