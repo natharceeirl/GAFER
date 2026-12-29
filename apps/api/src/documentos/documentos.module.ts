@@ -34,7 +34,8 @@ import { KyselyReporteRoedoresRepository, MapaMurinoReporteRoedoresOrigen } from
 import { RegenerarReporteRoedoresController, ReportesRoedoresController } from './infrastructure/reportes-roedores.controller';
 import { RegenerarReporteRoedoresUseCase } from './application/regenerar-reporte-roedores.usecase';
 import { MapaMurinoModule } from '../mapa-murino/mapa-murino.module';
-import { MantenimientoModule } from '../mantenimiento/mantenimiento.module';
+import { CONFIGURACION_REPOSITORY } from '../mantenimiento/domain/ports/configuracion.repository';
+import { KyselyConfiguracionRepository } from '../mantenimiento/infrastructure/adapters/kysely-configuracion.repository';
 import { VerificarEvidenciasUseCase } from './application/verificar-evidencias.usecase';
 import { EVIDENCIAS_INSPECCION } from './domain/ports/evidencias-inspeccion.port';
 import { KyselyEvidenciasInspeccion } from './infrastructure/adapters/kysely-evidencias-inspeccion';
@@ -66,7 +67,7 @@ import { AlmacenVistaPreviaS3 } from './infrastructure/adapters/almacen-vista-pr
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
-  imports: [MapaMurinoModule, MantenimientoModule],
+  imports: [MapaMurinoModule],
   controllers: [DocumentosController, ReportesRoedoresController, RegenerarReporteRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController, VistaPreviaController],
   providers: [
     CrearDocumentoUseCase,
@@ -82,6 +83,8 @@ import { AlmacenVistaPreviaS3 } from './infrastructure/adapters/almacen-vista-pr
     ReabrirDocumentoUseCase,
     // Spec §7.7: la reapertura elige un motivo del catálogo "Motivos de modificación".
     { provide: MOTIVOS_MODIFICACION, useClass: KyselyMotivosModificacion },
+    // ONB-01: permite validar configuración real antes de aprobar/emitir en modo producción sin arrastrar AuthModule al worker.
+    { provide: CONFIGURACION_REPOSITORY, useClass: KyselyConfiguracionRepository },
     ObtenerPdfVersionDocumentoUseCase,
     CrearReporteRoedoresUseCase,
     // Spec §4: regenerar el reporte (antes de aprobarlo) con el mapa murino actual, sin anularlo.
