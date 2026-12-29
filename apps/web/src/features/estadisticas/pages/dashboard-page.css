@@ -134,7 +134,7 @@
   color: var(--gf-naranja-ink);
 }
 .dash-semaforo__columna--amarillo .dash-semaforo__cabecera {
-  background: var(--gf-amarillo);
+  background: color-mix(in srgb, var(--gf-amarillo) 85%, var(--gf-ink));
   color: var(--gf-amarillo-ink);
 }
 .dash-semaforo__columna--verde .dash-semaforo__cabecera {
@@ -319,12 +319,12 @@
 }
 .dash-tabla__venc--naranja,
 .dash-tabla__venc--naranja .dash-tabla__sub {
-  color: var(--gf-naranja);
+  color: var(--gf-naranja-texto);
   font-weight: 700;
 }
 .dash-tabla__venc--amarillo,
 .dash-tabla__venc--amarillo .dash-tabla__sub {
-  color: var(--gf-amarillo);
+  color: var(--gf-amarillo-texto);
   font-weight: 700;
 }
 
@@ -451,13 +451,13 @@
   transform: none;
 }
 .dashboard-page .badge--sin-color {
-  color: color-mix(in srgb, var(--gf-sin-color) 65%, var(--gf-ink));
+  color: var(--gf-sin-color-texto);
 }
 .dashboard-page .badge--amarillo {
-  color: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+  color: var(--gf-amarillo-texto);
 }
 .dashboard-page .badge--naranja {
-  color: color-mix(in srgb, var(--gf-naranja) 85%, var(--gf-ink));
+  color: var(--gf-naranja-texto);
 }
 
 /* Alertas: una tarjeta por categoría y un panel lateral para sus acciones. */

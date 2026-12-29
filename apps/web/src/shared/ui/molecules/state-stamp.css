@@ -19,10 +19,10 @@
   color: var(--gf-ink-soft);
 }
 .state-stamp--revision {
-  color: var(--gf-amarillo);
+  color: var(--gf-amarillo-texto);
 }
 .state-stamp--observado {
-  color: var(--gf-naranja);
+  color: var(--gf-naranja-texto);
   transform: rotate(-11deg) scale(1.05);
 }
 .state-stamp--aprobado {

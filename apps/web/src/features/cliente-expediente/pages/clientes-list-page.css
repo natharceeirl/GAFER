@@ -35,7 +35,7 @@
   font-weight: 700;
 }
 .clientes-tabla__venc--atencion {
-  color: var(--gf-amarillo);
+  color: var(--gf-amarillo-texto);
   font-weight: 700;
 }
 .clientes-tabla__venc--normal {

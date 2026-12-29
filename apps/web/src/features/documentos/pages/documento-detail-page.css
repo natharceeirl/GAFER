@@ -124,7 +124,7 @@
 }
 #doc-aprobar-bloqueo {
   font-weight: 600;
-  color: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+  color: var(--gf-amarillo-texto);
 }
 
 .documento-confirmacion__botones {
@@ -208,7 +208,7 @@
   background: color-mix(in srgb, var(--gf-naranja-ink) 70%, var(--gf-panel));
 }
 .documento-observacion h2 {
-  color: color-mix(in srgb, var(--gf-naranja) 85%, var(--gf-ink));
+  color: var(--gf-naranja-texto);
 }
 .documento-seccion .documento-observacion__motivo {
   font-weight: 600;
@@ -322,7 +322,7 @@
   font-weight: 700;
 }
 .documento-evidencia__estado--pendiente {
-  color: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+  color: var(--gf-amarillo-texto);
 }
 .documento-evidencia__estado--recibida {
   color: var(--gf-verde);

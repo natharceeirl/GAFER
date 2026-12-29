@@ -20,15 +20,15 @@
 }
 .bandeja-page .badge--sin-color,
 .documento-page .badge--sin-color {
-  color: color-mix(in srgb, var(--gf-sin-color) 65%, var(--gf-ink));
+  color: var(--gf-sin-color-texto);
 }
 .bandeja-page .badge--amarillo,
 .documento-page .badge--amarillo {
-  color: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+  color: var(--gf-amarillo-texto);
 }
 .bandeja-page .badge--naranja,
 .documento-page .badge--naranja {
-  color: color-mix(in srgb, var(--gf-naranja) 85%, var(--gf-ink));
+  color: var(--gf-naranja-texto);
 }
 
 /* estado del PDF: icono + texto en el tono, sin caja */

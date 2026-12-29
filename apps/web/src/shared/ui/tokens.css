@@ -44,6 +44,11 @@
   --gf-sin-color: #8c8670;
   --gf-sin-color-ink: #f1efe6;
 
+  /* los mismos tonos como texto sobre un panel: reforzados con tinta para pasar AA en los dos temas */
+  --gf-amarillo-texto: color-mix(in srgb, var(--gf-amarillo) 75%, var(--gf-ink));
+  --gf-naranja-texto: color-mix(in srgb, var(--gf-naranja) 80%, var(--gf-ink));
+  --gf-sin-color-texto: color-mix(in srgb, var(--gf-sin-color) 65%, var(--gf-ink));
+
   /* tipografía */
   --gf-font-ui: 'Archivo', system-ui, sans-serif;
   --gf-font-stamp: 'Big Shoulders Display', 'Archivo', sans-serif;
