@@ -13,6 +13,7 @@ import { enumerarRutas, RutaRegistrada } from '../../test/support/rutas';
  */
 const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['POST /api/auth/login', 'público'],
+  ['GET /api/health', 'público'],
   ['GET /api/auth/perfil', 'AST'],
   ['GET /api/auth/verificar-admin', 'A'],
   ['GET /api/auth/verificar-gestion', 'AS'],
@@ -218,10 +219,10 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
     expect(sinProteger).toEqual([]);
   });
 
-  it('las únicas rutas públicas son el login', () => {
+  it('las únicas rutas públicas son el login y el chequeo de salud', () => {
     const publicas = rutas.filter((r) => r.publica).map((r) => `${r.metodo} ${r.ruta}`);
 
-    expect(publicas).toEqual(['POST /api/auth/login']);
+    expect(publicas.sort()).toEqual(['GET /api/health', 'POST /api/auth/login']);
   });
 
   it('ninguna ruta pública declara roles, y los roles declarados son cargos válidos', () => {
