@@ -1837,23 +1837,23 @@ describe('Recorrido de estaciones', () => {
       expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(claveEstacion({ numero: 2 }));
     });
 
-    it('la baldosa "+ N" cierra la cuadrícula y agrega la siguiente sin ubicar', () => {
+    it('sin planos oculta el botón "+ N" y pide agregar el plano del local antes de crear estaciones', () => {
       const { p } = sinPlanos({}, []);
       testRuntime.render(RecorridoEstaciones, p);
-      expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toBe('Agregar la estación 1');
-      presionar('boton-agregar-estacion');
-      expect(p.onAgregarEstacion).toHaveBeenCalledTimes(1);
-      expect(testRuntime.queryByTestId('cantidad-agregar-5')).toBeNull();
+      expect(testRuntime.queryByTestId('boton-agregar-estacion')).toBeNull();
+      expect(p.onAgregarEstacion).not.toHaveBeenCalled();
       expect(testRuntime.queryByTestId('panel-estacion-vacio')).not.toBeNull();
-      expect(testRuntime.getTextContent()).toContain('Agregue el plano del local para ubicarlas, o toque + para registrarlas en lista.');
+      expect(testRuntime.getTextContent()).toContain(
+        'Aún no hay un plano cargado para esta sede. Agregue el plano del local para ubicar las estaciones.',
+      );
     });
 
-    it('con estaciones la baldosa lleva el número que se creará y se oculta si está bloqueada', () => {
+    it('sin planos pero con estaciones previas sigue permitiendo verlas sin ofrecer agregar más', () => {
       const { p } = sinPlanos({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
-      expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toBe('Agregar la estación 3');
-      testRuntime.render(RecorridoEstaciones, { ...p, bloqueada: true });
       expect(testRuntime.queryByTestId('boton-agregar-estacion')).toBeNull();
+      expect(testRuntime.queryByTestId('tile-estacion-1')).not.toBeNull();
+      expect(testRuntime.queryByTestId('tile-estacion-2')).not.toBeNull();
     });
 
     it('celular, Lista con estación elegida: la cuadrícula toma 30 % y el panel 70 %', () => {

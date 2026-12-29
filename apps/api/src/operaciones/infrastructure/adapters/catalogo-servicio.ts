@@ -202,10 +202,11 @@ export async function cargarUltimaVisitaServicios(
 
   for (const inspeccion of inspecciones) {
     const payload = aObjeto(payloadPorInspeccion.get(inspeccion.id));
-    const contacto = contactoDesdePayload(payload);
+    const acta = aObjeto(actaPorInspeccion.get(inspeccion.id));
+    const contacto = contactoDesdePayload(payload) ?? contactoDesdeActa(acta);
     const diagnostico = diagnosticoDesdePayload(payload);
     const insumos = lotesInsumosDesdePayload(payload);
-    const cebo = ceboDesdeActa(aObjeto(actaPorInspeccion.get(inspeccion.id)));
+    const cebo = ceboDesdeActa(acta);
     const areas = typeof payload.areas === 'string' ? payload.areas.trim() : '';
     const metodos = Array.isArray(payload.metodos)
       ? [...new Set(payload.metodos
@@ -259,6 +260,33 @@ function contactoDesdePayload(payload: Record<string, unknown>): UltimaVisitaSer
   const nombre = textoLimpio(payload.firmanteNombre);
   const cargo = textoLimpio(payload.firmanteCargo);
   return nombre ? { nombre, cargo } : undefined;
+}
+
+/** Contacto desde el acta DRT (`firmas.clienteConformidad*`); respaldo cuando el evento de campo no trae contacto. */
+function contactoDesdeActa(acta: Record<string, unknown>): UltimaVisitaServicio['contacto'] {
+  const firmas = aObjeto(acta.firmas);
+  if (firmas.responsableNoDisponible === true) return undefined;
+  const nombre = textoLimpio(firmas.clienteConformidadNombre);
+  const cargo = textoLimpio(firmas.clienteConformidadCargo);
+  return nombre ? { nombre, cargo } : undefined;
+}
+
+/** Contacto por defecto desde la sede (`proyectos`), con respaldo en el cliente (`clientes`). */
+export function contactoSedeDesdeFila(f: {
+  sede_contacto_nombre?: string | null;
+  sede_contacto_cargo?: string | null;
+  cliente_contacto_nombre?: string | null;
+  cliente_contacto_cargo?: string | null;
+}): { nombre: string; cargo: string } | null {
+  const sedeNombre = textoLimpio(f.sede_contacto_nombre);
+  if (sedeNombre) {
+    return { nombre: sedeNombre, cargo: textoLimpio(f.sede_contacto_cargo) };
+  }
+  const clienteNombre = textoLimpio(f.cliente_contacto_nombre);
+  if (clienteNombre) {
+    return { nombre: clienteNombre, cargo: textoLimpio(f.cliente_contacto_cargo) };
+  }
+  return null;
 }
 
 /** Diagnóstico, acciones, observaciones y recomendaciones (el nivel de infestación cambia en cada visita). */

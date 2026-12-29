@@ -8,6 +8,7 @@ import {
   calcularResultadosDrt,
   ceboParaEstacion,
   ceboVisitaDesdeInsumos,
+  componentesRaticidaAutorizados,
   drtLocalDesdeActa,
   estacionUsaCeboVisita,
   ceboVisitaEnActa,
@@ -314,10 +315,24 @@ describe('datos locales de la visita en el borrador', () => {
       CEBO_VISITA_VACIO,
     );
     const sinDatos = ceboVisitaDesdeInsumos([
-      { insumoId: 'x', nombreComercial: 'DemoRaticida Bloque B', principioActivo: 'Brodifacoum' },
+      { insumoId: 'x', nombreComercial: 'DemoRaticida X', principioActivo: 'Brodifacoum' },
     ]);
     // Solo el componente activo sale del catálogo (requisito 10); el resto queda vacío.
     expect(sinDatos).toEqual({ ...CEBO_VISITA_VACIO, componenteActivo: 'Brodifacoum' });
+    // Bloque sin gramaje explícito infiere BLOQUE_10G por defecto; 5 g conserva BLOQUE_5G.
+    expect(
+      ceboVisitaDesdeInsumos([{ insumoId: 'x', nombreComercial: 'DemoRaticida Bloque B', principioActivo: 'Brodifacoum' }]).tipoCebo,
+    ).toBe('BLOQUE_10G');
+    expect(
+      ceboVisitaDesdeInsumos([
+        { insumoId: 'x', nombreComercial: 'DemoRaticida', principioActivo: 'Brodifacoum', presentacion: 'BLOQUE' } as never,
+      ]).tipoCebo,
+    ).toBe('BLOQUE_10G');
+    expect(
+      ceboVisitaDesdeInsumos([
+        { insumoId: 'x', nombreComercial: 'DemoRaticida Bloque 5 g', principioActivo: 'Brodifacoum' },
+      ]).tipoCebo,
+    ).toBe('BLOQUE_5G');
     const conDatos = ceboVisitaDesdeInsumos([
       {
         insumoId: 'x',
@@ -333,7 +348,7 @@ describe('datos locales de la visita en el borrador', () => {
   });
 
   it('toma el cebo de la última visita (§8.2) y el lote único vigente del inventario (D2a-2)', () => {
-    const raticida = { insumoId: 'x', nombreComercial: 'DemoRaticida Bloque B', principioActivo: 'Brodifacoum' };
+    const raticida = { insumoId: 'x', nombreComercial: 'DemoRaticida X', principioActivo: 'Brodifacoum' };
     const previo = { tipoCebo: 'BLOQUE_10G', componenteActivo: 'Brodifacoum', cantidadGramos: 20, lote: 'L-PREVIO', vencimiento: '2027-01-31' };
 
     // Sin inventario descargado: el de la última visita.
@@ -345,6 +360,20 @@ describe('datos locales de la visita en el borrador', () => {
     expect(ceboVisitaDesdeInsumos([conInventario], previo, '2026-12-01')).toMatchObject({ lote: 'L-NUEVO', vencimiento: '2027-09-30', tipoCebo: 'BLOQUE_10G' });
     // Una formulación que ya no existe se ignora.
     expect(ceboVisitaDesdeInsumos([raticida], { ...previo, tipoCebo: 'RARO' }, '2026-12-01').tipoCebo).toBeUndefined();
+  });
+
+  it('lista principios activos únicos de los raticidas autorizados', () => {
+    expect(
+      componentesRaticidaAutorizados([
+        'solo-id',
+        { insumoId: 'i1', nombreComercial: 'Cipermetrina 25', principioActivo: 'Cipermetrina' },
+        { insumoId: 'r1', nombreComercial: 'Klerat Bloque', principioActivo: 'Brodifacoum' },
+        { insumoId: 'r2', nombreComercial: 'Otro Brodifacoum', principioActivo: 'brodifacoum ' },
+        { insumoId: 'r3', nombreComercial: 'Roemat Bloque', principioActivo: 'Bromadiolona' },
+        { insumoId: 'r4', nombreComercial: 'Raticida sin principio' },
+      ]),
+    ).toEqual(['Brodifacoum', 'Bromadiolona']);
+    expect(componentesRaticidaAutorizados(undefined)).toEqual([]);
   });
 });
 

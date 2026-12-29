@@ -113,6 +113,10 @@ const AreasContratoShape = {
  * Visita de la agenda del técnico: la visita programada más lo del cliente, la sede y el servicio que la app
  * necesita para trabajar sin conexión (GAF-112). La sede es el proyecto; el técnico titular se informa solo por nombre.
  */
+/** Contacto por defecto de una sede (con respaldo en el cliente) para precargar la conformidad en la primera visita. */
+export const ContactoSedeSchema = z.object({ nombre: z.string(), cargo: z.string() });
+export type ContactoSede = z.infer<typeof ContactoSedeSchema>;
+
 export const VisitaAgendaSchema = VisitaProgramadaSchema.extend({
   clienteRazonSocial: z.string(),
   sedeNombre: z.string(),
@@ -121,6 +125,7 @@ export const VisitaAgendaSchema = VisitaProgramadaSchema.extend({
   servicioTipo: TipoServicioSchema,
   tipoServicio: TipoServicioSchema,
   requiereCertificado: z.boolean(),
+  contactoSede: ContactoSedeSchema.nullish(),
   insumosAutorizados: z.array(InsumoAgendaSchema),
   dosisReferencial: z.record(z.string()),
   equiposAutorizados: z.array(EquipoAgendaSchema),
@@ -162,6 +167,7 @@ export const SedeAtencionSchema = z.object({
   sedeNombre: z.string(),
   sedeDireccion: z.string(),
   distrito: z.string(),
+  contactoSede: ContactoSedeSchema.nullish(),
   servicios: z.array(ServicioAtencionSchema),
 });
 export type SedeAtencion = z.infer<typeof SedeAtencionSchema>;

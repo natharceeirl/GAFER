@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { VisitaAgenda } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
-import { cargarCatalogoServicios, cargarUltimaVisitaServicios, superficiesContrato } from './catalogo-servicio';
+import { cargarCatalogoServicios, cargarUltimaVisitaServicios, contactoSedeDesdeFila, superficiesContrato } from './catalogo-servicio';
 import { ESTADO_CAMPO_DERIVADO } from './estado-campo-visita';
 import { AgendaRepository, FiltroAgenda } from '../../domain/ports/agenda.repository';
 
@@ -28,8 +28,12 @@ export class KyselyAgendaRepository implements AgendaRepository {
         'visitas.observaciones',
         ESTADO_CAMPO_DERIVADO.as('estado_campo'),
         'clientes.razon_social',
+        'clientes.contacto_nombre as cliente_contacto_nombre',
+        'clientes.contacto_cargo as cliente_contacto_cargo',
         'proyectos.nombre as sede_nombre',
         'proyectos.direccion_sede',
+        'proyectos.contacto_nombre as sede_contacto_nombre',
+        'proyectos.contacto_cargo as sede_contacto_cargo',
         'servicios_contratados.tipo_servicio',
         'servicios_contratados.requiere_certificado',
         'servicios_contratados.insumos_autorizados',
@@ -80,6 +84,7 @@ export class KyselyAgendaRepository implements AgendaRepository {
       dosisReferencial: f.dosis_referencial,
       tecnicoTitularNombre: f.titular_nombres ? `${f.titular_nombres} ${f.titular_apellidos}` : null,
       servicioObservaciones: f.servicio_observaciones,
+      contactoSede: contactoSedeDesdeFila(f),
       ultimaVisita: ultimaVisitaPorServicio.get(f.servicio_id) ?? null,
       ...superficiesContrato(f),
     }));

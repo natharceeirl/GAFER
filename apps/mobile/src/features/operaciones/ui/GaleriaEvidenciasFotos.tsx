@@ -4,7 +4,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   Image,
   Modal,
   useWindowDimensions,
@@ -15,6 +14,7 @@ import { fuente } from '../../../shared/theme/tipografia';
 import { Icono, estiloFilaIcono } from '../../../shared/ui/Icono';
 import { StatusBadge } from '../../../shared/ui/StatusBadge';
 import { avisar } from '../../../shared/ui/AvisoBreve';
+import { mostrarDialogo } from '../../../shared/ui/DialogoConfirmacion';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { bytesABase64 } from '../../../shared/utils/base64';
 import { ArchivosLocalRepository, type UploadStatusLocal } from '../model/archivos-local.repository';
@@ -344,7 +344,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     if (soloLectura) {
       return;
     }
-    Alert.alert('¿Eliminar esta foto?', 'Se quita del registro del servicio.', [
+    mostrarDialogo('¿Eliminar esta foto?', 'Se quita del registro del servicio.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Eliminar', style: 'destructive', onPress: () => void eliminarFoto(fotoId) },
     ]);

@@ -17,6 +17,7 @@ import { fuente } from './src/shared/theme/tipografia';
 import { log } from './src/shared/log';
 import { ErrorBoundary } from './src/shared/ui/ErrorBoundary';
 import { AvisoBreveHost } from './src/shared/ui/AvisoBreve';
+import { DialogoHost } from './src/shared/ui/DialogoConfirmacion';
 import { sincronizarAlReconectar } from './src/features/operaciones/model/sincronizar-al-reconectar';
 import { verificarConfiguracionApi } from './src/shared/api/api-client';
 
@@ -187,6 +188,8 @@ export default function App() {
         {CONFIGURACION_API.ok ? <AppContent /> : <ConfiguracionApiInvalida motivo={CONFIGURACION_API.motivo} />}
         {/* Aviso breve común (0.6): informa sin bloquear la pantalla. */}
         <AvisoBreveHost />
+        {/* Confirmaciones y advertencias con los tokens visuales de GAFER. */}
+        <DialogoHost />
       </ErrorBoundary>
     </SafeAreaProvider>
   );

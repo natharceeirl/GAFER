@@ -3,7 +3,7 @@ import { Kysely } from 'kysely';
 import { SedeAtencion, UltimaVisitaServicio } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
 import { SedesAtencionRepository } from '../../domain/ports/sedes-atencion.repository';
-import { cargarCatalogoServicios, cargarUltimaVisitaServicios, superficiesContrato } from './catalogo-servicio';
+import { cargarCatalogoServicios, cargarUltimaVisitaServicios, contactoSedeDesdeFila, superficiesContrato } from './catalogo-servicio';
 
 @Injectable()
 export class KyselySedesAtencionRepository implements SedesAtencionRepository {
@@ -28,8 +28,12 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
         'proyectos.nombre as sede_nombre',
         'proyectos.direccion_sede',
         'proyectos.distrito',
+        'proyectos.contacto_nombre as sede_contacto_nombre',
+        'proyectos.contacto_cargo as sede_contacto_cargo',
         'clientes.id as cliente_id',
         'clientes.razon_social',
+        'clientes.contacto_nombre as cliente_contacto_nombre',
+        'clientes.contacto_cargo as cliente_contacto_cargo',
       ])
       .where('servicios_contratados.estado', '=', 'ACTIVO')
       .where('servicios_contratados.estado_trabajo', 'not in', ['CONCLUIDO', 'CANCELADO'])
@@ -55,6 +59,7 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
           sedeNombre: f.sede_nombre,
           sedeDireccion: f.direccion_sede,
           distrito: f.distrito,
+          contactoSede: contactoSedeDesdeFila(f),
           servicios: [],
         };
         sedes.set(f.proyecto_id, sede);

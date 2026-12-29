@@ -6,7 +6,6 @@ import {
   ScrollView,
   Pressable,
   TouchableOpacity,
-  Alert,
   TextInput,
   Image,
   BackHandler,
@@ -77,6 +76,7 @@ import {
   calcularResultadosDrt,
   cambiarCapturaEspecie,
   ceboVisitaDesdeInsumos,
+  componentesRaticidaAutorizados,
   drtLocalDesdeActa,
   DRT_LOCAL_VACIO,
   estacionCoincideConCebo,
@@ -170,6 +170,7 @@ import { esperaAutoguardado } from '../model/autoguardado';
 import { SelectorLote } from './SelectorLote';
 import { log } from '../../../shared/log';
 import { avisar } from '../../../shared/ui/AvisoBreve';
+import { mostrarDialogo } from '../../../shared/ui/DialogoConfirmacion';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 
@@ -422,6 +423,7 @@ function construirFormularioBase(
       insumosAutorizados: cfg?.insumosAutorizados,
       dosisReferencial: cfg?.dosisReferencial,
       equiposAutorizados: cfg?.equiposAutorizados,
+      contactoSede: cfg?.contactoSede,
       ultimaVisita: cfg?.ultimaVisita,
     },
     tecnicoNombre,
@@ -1322,7 +1324,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   };
 
   const confirmarBorrarFirma = () => {
-    Alert.alert('¿Borrar la firma del cliente?', 'Tendrá que pedirle que firme de nuevo.', [
+    mostrarDialogo('¿Borrar la firma del cliente?', 'Tendrá que pedirle que firme de nuevo.', [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Borrar firma',
@@ -1466,9 +1468,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
     const actorId = actorIdCheck.data;
 
-    Alert.alert(
+    mostrarDialogo(
       'Finalizar servicio',
-      'Se generará el documento, ya no podrá editarlo y se enviará cuando haya conexión.',
+      `Horario: ${formActual.horaInicio || '--:--'} a ${formActual.horaFin || '--:--'}.\n\nSe generará el documento, ya no podrá editarlo y se enviará cuando haya conexión.`,
       [
         { text: 'Revisar datos', style: 'cancel' },
         {
@@ -1553,7 +1555,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
     const ok = await guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current);
     if (!ok) {
-      Alert.alert(
+      mostrarDialogo(
         'No se pudo guardar',
         'Los últimos cambios no se guardaron en el teléfono. Si sale ahora, se pierden.',
         [
@@ -1907,6 +1909,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           />
         </View>
         {error ? <Text style={styles.textoErrorInline}>{error}</Text> : null}
+        <Text testID="ayuda-hora-fin" style={styles.textoAyudaCertificado}>
+          {esHoraValida(formulario.horaFin)
+            ? 'Se completó automáticamente al llegar al cierre; puede ajustarla si terminó antes.'
+            : 'Si la deja vacía, se guardará automáticamente la hora actual al finalizar.'}
+        </Text>
       </View>
     );
   };
@@ -1918,8 +1925,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ? (formulario.drtLocal as { insumoCebo?: { id?: string } }).insumoCebo?.id
       : undefined;
     const { insumos } = formularioConSaldo;
-    return insumos.find((i) => idCebo && i.insumoId === idCebo)
-      ?? insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio && i.lotesDisponibles)
+    return insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio)
+      ?? insumos.find((i) => idCebo && i.insumoId === idCebo)
       ?? insumos.find((i) => i.lotesDisponibles?.length);
   };
 
@@ -1938,6 +1945,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       <Text style={styles.tituloSeccionDetalle} accessibilityRole="header">Cebo de la visita</Text>
       <PasoCeboVisitaDrt
         cebo={drtUi.drtLocal.ceboVisita}
+        componentesAutorizados={componentesRaticidaAutorizados(formularioConSaldo.insumos)}
         lotesDisponibles={insumoCebo?.lotesDisponibles}
         lotesActualizadosEn={insumoCebo?.lotesActualizadosEn}
         bloqueada={estaBloqueada}
@@ -2013,8 +2021,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onCambio={(h) => cambiar('horaInicio', h)}
               deshabilitado={estaBloqueada}
             />
+            <Text style={styles.textoAyudaCertificado}>
+              La hora de término se registra al cerrar en el último paso.
+            </Text>
             </View>
-            <View style={styles.campoInsumo}>{renderHoraTermino()}</View>
             <View style={styles.campoInsumo}>
               <Text style={styles.labelInput}>Áreas atendidas</Text>
               <TextInput
@@ -2567,6 +2577,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       case 'conformidad':
         return (
           <View style={styles.pasoCuerpo}>
+            <View style={styles.campoInsumo}>{renderHoraTermino()}</View>
             {formulario.requiereCertificado ? (
               <View testID="certificado-entregado" style={styles.campoLleno}>
                 <Text style={styles.labelInput}>¿Se entregó el certificado? (*)</Text>

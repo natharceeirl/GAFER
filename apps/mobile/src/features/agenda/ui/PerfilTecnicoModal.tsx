@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   ScrollView,
@@ -12,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
-import { Button } from '../../../shared/ui';
+import { Button, mostrarDialogo } from '../../../shared/ui';
 import { PreferenciasTecnicoRepository } from '../../operaciones/model/preferencias-tecnico.repository';
 import { FirmaPadModal, type ResultadoFirma } from '../../operaciones/ui/FirmaPadModal';
 
@@ -97,7 +96,7 @@ function PerfilTecnicoAbierto({
   };
 
   const confirmarQuitarFirma = () => {
-    Alert.alert('¿Quitar la firma habitual?', 'Dejará de estar disponible para reutilizarla al cerrar visitas.', [
+    mostrarDialogo('¿Quitar la firma habitual?', 'Dejará de estar disponible para reutilizarla al cerrar visitas.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Quitar firma', style: 'destructive', onPress: quitarFirma },
     ]);

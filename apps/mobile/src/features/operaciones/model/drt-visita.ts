@@ -376,9 +376,27 @@ function formulacionDe(i: InsumoConfigLeve): TipoCeboDrt | undefined {
   if (/\bliquido\b/.test(t)) return 'LIQUIDO';
   if (/bloque/.test(t)) {
     if (/\b5\s*g\b/.test(t)) return 'BLOQUE_5G';
-    if (/\b10\s*g\b/.test(t)) return 'BLOQUE_10G';
+    return 'BLOQUE_10G';
   }
   return undefined;
+}
+
+/** Principios activos únicos de los insumos raticidas autorizados para el servicio. */
+export function componentesRaticidaAutorizados(
+  insumos: ReadonlyArray<string | InsumoConfigLeve> | undefined,
+): string[] {
+  const vistos = new Set<string>();
+  const resultado: string[] = [];
+  for (const item of insumos ?? []) {
+    if (typeof item !== 'object' || item === null || !esRaticida(item)) continue;
+    const principio = item.principioActivo?.trim();
+    if (!principio) continue;
+    const clave = principio.toLowerCase();
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    resultado.push(principio);
+  }
+  return resultado;
 }
 
 /**

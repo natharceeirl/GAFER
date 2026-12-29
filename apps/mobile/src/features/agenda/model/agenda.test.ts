@@ -8,6 +8,7 @@ import {
   ordenarAgendaPorHora,
   filtrarAgendaPorTecnico,
   filtrarSedesActivas,
+  filtrarYOrdenarCerrados,
   agruparSedesPorCliente,
   extraerTiposServicioSedes,
   construirListaAgendaHoy,
@@ -603,6 +604,38 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
         expect(VisitaProgramadaSchema.safeParse(item).success).toBe(true);
         expect(ActaServicioDrtSchema.innerType().shape.servicioId.safeParse(item.servicioId).success).toBe(true);
       }
+    });
+  });
+
+  describe('filtrarYOrdenarCerrados', () => {
+    const base = {
+      servicioId: '22222222-2222-2222-2222-222222222222',
+      versionSync: 1,
+      tecnicosParticipantes: [],
+      puedeSolicitarCorreccion: false,
+    };
+    const lista = [
+      { ...base, id: '1', codigoInspeccion: 'INF-001', estado: 'APROBADO' as const, fechaEjecucion: '2026-12-20', clienteRazonSocial: 'Alicorp', sedeNombre: 'Callao', servicioTipo: 'DRT' },
+      { ...base, id: '2', codigoInspeccion: 'INF-002', estado: 'ENVIADO_A_REVISION' as const, fechaEjecucion: '2026-12-21', clienteRazonSocial: 'Bimbo', sedeNombre: 'Ate', servicioTipo: 'DSF' },
+      { ...base, id: '3', codigoInspeccion: 'INF-003', estado: 'OBSERVADO' as const, fechaEjecucion: '2026-12-19', clienteRazonSocial: 'Frigosur', sedeNombre: 'Lurín', servicioTipo: 'DSS', observacion: { motivo: 'Falta foto de trampa', fecha: '2026-12-22T10:00:00Z', autor: { usuario: 'SUP', rol: 'SUPERVISOR' as const }, documentoId: '33333333-3333-3333-3333-333333333333', documentoCodigo: null } },
+      { ...base, id: '4', codigoInspeccion: 'INF-004', estado: 'CERRADO' as const, fechaEjecucion: '2026-12-22', clienteRazonSocial: 'Gloria', sedeNombre: 'Huachipa', servicioTipo: 'LRA' },
+    ];
+
+    it('pone siempre los observados primero conservando el orden relativo del resto', () => {
+      expect(filtrarYOrdenarCerrados(lista, 'TODOS', '').map((x) => x.id)).toEqual(['3', '1', '2', '4']);
+    });
+
+    it('filtra por estado agrupando CERRADO junto a ENVIADO_A_REVISION', () => {
+      expect(filtrarYOrdenarCerrados(lista, 'OBSERVADO', '').map((x) => x.id)).toEqual(['3']);
+      expect(filtrarYOrdenarCerrados(lista, 'ENVIADO_A_REVISION', '').map((x) => x.id)).toEqual(['2', '4']);
+      expect(filtrarYOrdenarCerrados(lista, 'APROBADO', '').map((x) => x.id)).toEqual(['1']);
+    });
+
+    it('busca sin distinguir mayúsculas ni tildes en sede, cliente, código, fecha u observación', () => {
+      expect(filtrarYOrdenarCerrados(lista, 'TODOS', 'lurin').map((x) => x.id)).toEqual(['3']);
+      expect(filtrarYOrdenarCerrados(lista, 'TODOS', 'inf-002').map((x) => x.id)).toEqual(['2']);
+      expect(filtrarYOrdenarCerrados(lista, 'TODOS', 'foto de trampa').map((x) => x.id)).toEqual(['3']);
+      expect(filtrarYOrdenarCerrados(lista, 'TODOS', '2026-12-22').map((x) => x.id)).toEqual(['4']);
     });
   });
 });

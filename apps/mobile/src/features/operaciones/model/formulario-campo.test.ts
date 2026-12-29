@@ -623,6 +623,35 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.firma).toBeNull();
     });
 
+    it('en primera visita precarga contactoSede cuando no hay ultimaVisita, y prioriza ultimaVisita.contacto', () => {
+      const primera = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: servicioDss({
+          contactoSede: { nombre: 'María Sede', cargo: 'Jefa de Operaciones' },
+          ultimaVisita: null,
+        }),
+      });
+      expect(primera.firmanteNombre).toBe('María Sede');
+      expect(primera.firmanteCargo).toBe('Jefa de Operaciones');
+
+      const siguiente = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: servicioDss({
+          contactoSede: { nombre: 'María Sede', cargo: 'Jefa de Operaciones' },
+          ultimaVisita: {
+            fecha: '2026-11-03',
+            metodos: [],
+            equipos: [],
+            contacto: { nombre: 'Rosa Díaz', cargo: 'Jefa de almacén' },
+          },
+        }),
+      });
+      expect(siguiente.firmanteNombre).toBe('Rosa Díaz');
+      expect(siguiente.firmanteCargo).toBe('Jefa de almacén');
+    });
+
     it('con un solo insumo lo marca «Aplicado», con las zonas de las áreas atendidas y el lote único del inventario', () => {
       const f = crearFormularioCampo({
         cliente: mockCliente,

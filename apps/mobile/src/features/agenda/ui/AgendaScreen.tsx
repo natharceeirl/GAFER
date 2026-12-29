@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   BackHandler,
   Modal,
 } from 'react-native';
@@ -20,6 +19,8 @@ import { useAuthStore } from '../../auth/model/use-auth-store';
 import {
   useAgendaStore,
   filtrarSedesActivas,
+  filtrarYOrdenarCerrados,
+  FiltroEstadoCerrado,
   agruparSedesPorCliente,
   extraerTiposServicioSedes,
   construirListaAgendaHoy,
@@ -44,6 +45,7 @@ import { EnviosServicioRepository } from '../../operaciones/model/envios-servici
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository, UltimaVisitaCacheRepository } from '../model/sedes-cache.repository';
 import { avisar } from '../../../shared/ui/AvisoBreve';
+import { mostrarDialogo } from '../../../shared/ui/DialogoConfirmacion';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
@@ -143,6 +145,8 @@ export const AgendaScreen: React.FC = () => {
   const [servicioDetalle, setServicioDetalle] = useState<ResumenServicioTecnico | null>(null);
   const [modalDetalleVisible, setModalDetalleVisible] = useState(false);
   const [abrirModalConCorreccion, setAbrirModalConCorreccion] = useState(false);
+  const [busquedaCerrados, setBusquedaCerrados] = useState('');
+  const [filtroEstadoCerrados, setFiltroEstadoCerrados] = useState<FiltroEstadoCerrado>('TODOS');
 
   const tecnicoId = usuario?.id || 'tecnico-defecto-id';
   // El token de 8 horas venció: los datos siguen en el teléfono y se envían al volver a iniciar sesión.
@@ -312,7 +316,7 @@ export const AgendaScreen: React.FC = () => {
     if (!sigueEnSesion()) return;
 
     const mensaje = `${aviso}Los datos guardados se conservarán. Para volver a ingresar necesita Internet. ¿Cerrar sesión?`;
-    Alert.alert('Cerrar sesión', mensaje, [
+    mostrarDialogo('Cerrar sesión', mensaje, [
       { text: 'Seguir en la app', style: 'cancel' },
       {
         text: 'Cerrar sesión',
@@ -399,7 +403,7 @@ export const AgendaScreen: React.FC = () => {
       .filter(Boolean)
       .join('\n\n');
 
-    Alert.alert('Descartar borrador', mensaje, [
+    mostrarDialogo('Descartar borrador', mensaje, [
       { text: 'Cancelar', style: 'cancel' },
       ...(tieneDatos
         ? [
@@ -440,7 +444,7 @@ export const AgendaScreen: React.FC = () => {
     const mensaje = cierreRechazado
       ? 'Se descartarán los datos rechazados y se cancelará la solicitud de cierre. Lo que ya recibió el servidor se conserva.'
       : 'Se descartarán solo los datos rechazados. Si el cierre sigue pendiente, se enviará con los datos restantes.';
-    Alert.alert('Descartar envío rechazado', `${mensaje} Esta acción no se puede deshacer.`, [
+    mostrarDialogo('Descartar envío rechazado', `${mensaje} Esta acción no se puede deshacer.`, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Descartar', style: 'destructive',
@@ -510,6 +514,19 @@ export const AgendaScreen: React.FC = () => {
     () => serviciosCerrados.filter((s) => s.estado === 'OBSERVADO').length,
     [serviciosCerrados],
   );
+  const enRevisionCount = useMemo(
+    () => serviciosCerrados.filter((s) => s.estado === 'ENVIADO_A_REVISION' || s.estado === 'CERRADO').length,
+    [serviciosCerrados],
+  );
+  const aprobadosCount = useMemo(
+    () => serviciosCerrados.filter((s) => s.estado === 'APROBADO').length,
+    [serviciosCerrados],
+  );
+  const cerradosVisibles = useMemo(
+    () => filtrarYOrdenarCerrados(serviciosCerrados, filtroEstadoCerrados, busquedaCerrados),
+    [serviciosCerrados, filtroEstadoCerrados, busquedaCerrados],
+  );
+  const hayFiltroCerradosActivo = busquedaCerrados.trim().length > 0 || filtroEstadoCerrados !== 'TODOS';
 
   const toggleClienteExpandido = (clienteId: string) => {
     setClientesExpandidos((prev) => {
@@ -1213,6 +1230,56 @@ export const AgendaScreen: React.FC = () => {
         </View>
       ) : null}
 
+      {/* Buscador y filtros de Cerrados */}
+      {vistaActiva === 'CERRADOS' && serviciosCerrados.length > 0 ? (
+        <View style={styles.buscadorContenedor}>
+          <View style={styles.buscadorFila}>
+            <TextInput
+              testID="input-buscar-cerrados"
+              style={styles.inputBuscador}
+              placeholder="Buscar cliente, sede, código o fecha"
+              accessibilityLabel="Buscar servicio cerrado"
+              placeholderTextColor={TOKENS.placeholder}
+              value={busquedaCerrados}
+              onChangeText={setBusquedaCerrados}
+            />
+            {busquedaCerrados.length > 0 ? (
+              <TouchableOpacity
+                testID="boton-limpiar-busqueda-cerrados"
+                style={styles.botonLimpiarBusqueda}
+                onPress={() => setBusquedaCerrados('')}
+                accessibilityRole="button"
+                accessibilityLabel="Limpiar búsqueda de cerrados"
+              >
+                <Icono nombre="cerrar" color={TOKENS.inkSoft} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chipsServiciosFila}
+          >
+            {([
+              { valor: 'TODOS', etiqueta: `Todos (${serviciosCerrados.length})` },
+              { valor: 'OBSERVADO', etiqueta: `Observados (${observadosCount})` },
+              { valor: 'ENVIADO_A_REVISION', etiqueta: `En revisión (${enRevisionCount})` },
+              { valor: 'APROBADO', etiqueta: `Aprobados (${aprobadosCount})` },
+            ] as const).map((opcion) => (
+              <Chip
+                key={opcion.valor}
+                testID={`chip-filtro-cerrados-${opcion.valor}`}
+                etiqueta={opcion.etiqueta}
+                seleccionado={filtroEstadoCerrados === opcion.valor}
+                onPress={() => setFiltroEstadoCerrados(opcion.valor)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {/* Lista de Fichas de Campo */}
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.cuerpo}>
         {cargando || (vistaActiva === 'CERRADOS' && cargandoCerrados) ? (
@@ -1226,16 +1293,23 @@ export const AgendaScreen: React.FC = () => {
           </View>
         ) : vistaActiva === 'CERRADOS' ? (
           <FlatList
-            data={serviciosCerrados}
+            data={cerradosVisibles}
             keyExtractor={(item) => item.id}
             renderItem={renderItemServicioCerrado}
+            keyboardShouldPersistTaps="handled"
             refreshing={cargandoCerrados}
             onRefresh={cargarServiciosCerrados}
             contentContainerStyle={styles.listaContenido}
             ListEmptyComponent={
               <View style={styles.vacioContenedor}>
-                <Text style={styles.vacioTitulo}>Sin servicios cerrados</Text>
-                <Text style={styles.vacioSubtitulo}>Todavía no tiene servicios cerrados.</Text>
+                <Text style={styles.vacioTitulo}>
+                  {hayFiltroCerradosActivo ? 'Sin resultados' : 'Sin servicios cerrados'}
+                </Text>
+                <Text style={styles.vacioSubtitulo}>
+                  {hayFiltroCerradosActivo
+                    ? 'Ningún servicio cerrado coincide con el filtro o la búsqueda actual.'
+                    : 'Todavía no tiene servicios cerrados.'}
+                </Text>
               </View>
             }
           />

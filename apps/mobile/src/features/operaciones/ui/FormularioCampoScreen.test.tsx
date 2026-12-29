@@ -292,6 +292,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       horaInicio,
     };
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), formularioInicial });
+    irAPasoCampo(testRuntime, 'conformidad');
 
     const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
     tocarCampo('selector-hora-fin-mas-1h');
@@ -308,13 +309,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
     irAPasoCampo(testRuntime, 'conformidad');
-    irAPasoCampo(testRuntime, 'personal');
     const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
     expect(valor()).toBe('14:20');
 
     vi.setSystemTime(new Date(2026, 11, 27, 15, 35));
-    irAPasoCampo(testRuntime, 'conformidad');
     irAPasoCampo(testRuntime, 'personal');
+    irAPasoCampo(testRuntime, 'conformidad');
     expect(valor()).toBe('14:20');
   });
 
@@ -325,7 +325,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
     tocarCampo('boton-cerrar-inspeccion');
-    irAPasoCampo(testRuntime, 'personal');
+    irAPasoCampo(testRuntime, 'conformidad');
     expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'))).toBe('14:20');
   });
 

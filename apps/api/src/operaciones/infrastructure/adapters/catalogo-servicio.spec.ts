@@ -9,7 +9,7 @@ import {
   QueryResult,
 } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
-import { cargarCatalogoServicios, cargarUltimaVisitaServicios } from './catalogo-servicio';
+import { cargarCatalogoServicios, cargarUltimaVisitaServicios, contactoSedeDesdeFila } from './catalogo-servicio';
 
 function crearKyselyMock(...resultados: unknown[][]) {
   const consultas: CompiledQuery[] = [];
@@ -272,5 +272,68 @@ describe('cargarUltimaVisitaServicios', () => {
       [{ inspeccion_id: 'i', accion: 'REGISTRO_SERVICIO_CAMPO', payload_nuevo: { firmanteNombre: 'Ana', firmanteCargo: 'X', responsableNoDisponible: true } }],
     );
     expect((await cargarUltimaVisitaServicios(db, ['s'])).get('s')?.contacto).toBeUndefined();
+  });
+
+  it('toma el contacto del acta DRT cuando el evento de campo no lo trae', async () => {
+    const { db } = crearKyselyMock(
+      [{ id: 'i', servicio_id: 's-drt', fecha: '2026-11-25', snapshot_catalogos: {} }],
+      [
+        {
+          inspeccion_id: 'i',
+          accion: 'REGISTRO_SERVICIO_DRT',
+          payload_nuevo: {
+            firmas: {
+              clienteConformidadNombre: 'Carlos Vega',
+              clienteConformidadCargo: 'Supervisor de Calidad',
+              responsableNoDisponible: false,
+            },
+          },
+        },
+      ],
+    );
+    expect((await cargarUltimaVisitaServicios(db, ['s-drt'])).get('s-drt')?.contacto).toEqual({
+      nombre: 'Carlos Vega',
+      cargo: 'Supervisor de Calidad',
+    });
+  });
+
+  it('si el acta DRT marca responsableNoDisponible no propone contacto', async () => {
+    const { db } = crearKyselyMock(
+      [{ id: 'i', servicio_id: 's-drt', fecha: '2026-11-25', snapshot_catalogos: {} }],
+      [
+        {
+          inspeccion_id: 'i',
+          accion: 'REGISTRO_SERVICIO_DRT',
+          payload_nuevo: {
+            firmas: {
+              clienteConformidadNombre: 'Carlos Vega',
+              clienteConformidadCargo: 'Supervisor',
+              responsableNoDisponible: true,
+            },
+          },
+        },
+      ],
+    );
+    expect((await cargarUltimaVisitaServicios(db, ['s-drt'])).get('s-drt')?.contacto).toBeUndefined();
+  });
+
+  it('contactoSedeDesdeFila prioriza la sede y usa el cliente como respaldo', () => {
+    expect(
+      contactoSedeDesdeFila({
+        sede_contacto_nombre: 'Rosa Sede',
+        sede_contacto_cargo: 'Jefa Planta',
+        cliente_contacto_nombre: 'Luis Cliente',
+        cliente_contacto_cargo: 'Gerente',
+      }),
+    ).toEqual({ nombre: 'Rosa Sede', cargo: 'Jefa Planta' });
+    expect(
+      contactoSedeDesdeFila({
+        sede_contacto_nombre: '  ',
+        sede_contacto_cargo: '',
+        cliente_contacto_nombre: 'Luis Cliente',
+        cliente_contacto_cargo: 'Gerente',
+      }),
+    ).toEqual({ nombre: 'Luis Cliente', cargo: 'Gerente' });
+    expect(contactoSedeDesdeFila({})).toBeNull();
   });
 });

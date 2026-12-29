@@ -5,7 +5,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Alert,
   TextInput,
   BackHandler,
   KeyboardAvoidingView,
@@ -33,6 +32,7 @@ import { useBorradorStore } from '../model/use-borrador-store';
 import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
 import { fechaHoy } from '../../../shared/ui/tiempo';
 import { avisar } from '../../../shared/ui/AvisoBreve';
+import { mostrarDialogo } from '../../../shared/ui/DialogoConfirmacion';
 import { CampoDecimal } from './drt/CampoDecimal';
 import { calcularFaltantes, claveEstacionDeFaltante, type Faltante } from '../model/acta-faltantes';
 import { prellenarActaDesdeFormulario } from '../model/acta-prellenado';
@@ -305,7 +305,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     }
     const ok = await guardarActa(ultimaActaRef.current);
     if (!ok) {
-      Alert.alert(
+      mostrarDialogo(
         'No se pudo guardar',
         'El acta no quedó guardada en el teléfono. Si sale ahora puede perder los últimos cambios.',
         [
@@ -363,8 +363,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
     // 1-3. Qué falta (esquema, estaciones, conformidad y firma), dicho con nombres claros y llevando al técnico
     // al primer dato pendiente (GAF-117).
-    const pendientes = calcularFaltantes(acta);
-    const resultado = ActaServicioDrtSchema.safeParse(acta);
+    const actaConHora = acta.horaTermino?.trim() ? acta : { ...acta, horaTermino: horaActualIso() };
+    if (actaConHora !== acta) {
+      actualizarCampoActa((p) => (p.horaTermino?.trim() ? p : { ...p, horaTermino: actaConHora.horaTermino }));
+    }
+    const pendientes = calcularFaltantes(actaConHora);
+    const resultado = ActaServicioDrtSchema.safeParse(actaConHora);
     if (pendientes.length > 0 || !resultado.success) {
       setIntentoFinalizar(true);
       setErrorValidacion(null);
@@ -401,7 +405,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     }
     const userId = actorIdCheck.data;
 
-    Alert.alert(
+    mostrarDialogo(
       'Finalizar servicio',
       '¿Confirma que desea cerrar el acta de servicio DRT? Quedará guardada en el teléfono y se enviará sola cuando haya conexión.',
       [

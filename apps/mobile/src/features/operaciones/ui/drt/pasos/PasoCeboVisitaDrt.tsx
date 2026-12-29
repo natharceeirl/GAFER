@@ -13,6 +13,8 @@ const GRAMOS_RAPIDOS = [5, 10, 20, 40] as const;
 
 export interface PasoCeboVisitaDrtProps {
   cebo: CeboVisita;
+  /** Principios activos de los insumos raticidas autorizados del servicio. */
+  componentesAutorizados?: readonly string[];
   lotesDisponibles?: readonly LoteConUso[];
   bloqueada: boolean;
   errorDe: (campo: string) => string | null;
@@ -29,6 +31,7 @@ export interface PasoCeboVisitaDrtProps {
  */
 export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
   cebo,
+  componentesAutorizados,
   lotesDisponibles,
   lotesActualizadosEn,
   bloqueada,
@@ -97,6 +100,24 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
           ) : null}
 
           <Text style={[styles.campoEtiqueta, local.texto16]}>Componente activo</Text>
+          {componentesAutorizados && componentesAutorizados.length > 0 ? (
+            <View testID="cebo-componentes-autorizados" style={styles.chipsContenedor}>
+              {componentesAutorizados.map((comp) => {
+                const seleccionado =
+                  cebo.componenteActivo?.trim().toLowerCase() === comp.trim().toLowerCase();
+                return (
+                  <Chip
+                    key={`comp-${comp}`}
+                    testID={`cebo-componente-chip-${comp}`}
+                    etiqueta={comp}
+                    seleccionado={seleccionado}
+                    deshabilitado={bloqueada}
+                    onPress={() => onCambiar({ componenteActivo: comp })}
+                  />
+                );
+              })}
+            </View>
+          ) : null}
           <TextInput
             testID="input-cebo-visita-componente"
             style={estiloInput}

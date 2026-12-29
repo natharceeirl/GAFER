@@ -395,6 +395,8 @@ export interface ConfigServicioBorrador {
   insumosAutorizados?: Array<string | InsumoServicioConfig>;
   dosisReferencial?: Record<string, string>;
   equiposAutorizados?: Array<string | EquipoCatalogoItem>;
+  /** Contacto por defecto de la sede (respaldo del cliente) para la primera visita. */
+  contactoSede?: { nombre: string; cargo: string } | null;
   ultimaVisita?: UltimaVisitaServicio | null;
   /** Superficie a tratar del contrato (§7.3), en m²: precarga «Área tratada (m²)» del acta DRT. */
   areaTratarM2?: number | null;
@@ -686,7 +688,7 @@ export function crearFormularioCampo({
 
   const detalleInicial = hidratarDetalleDesdeUltimaVisita(tipoServicio, ultimaVisita?.detalleServicio);
   const diagnostico = ultimaVisita?.diagnostico;
-  const contacto = ultimaVisita?.contacto;
+  const contacto = ultimaVisita?.contacto ?? servicio.contactoSede ?? undefined;
 
   // D2a-8: con un solo insumo autorizado viene marcado «Aplicado» (en DRT lo decide el cebo de la visita).
   const insumosIniciales = tipoServicio !== 'DRT' && insumosAplicados.length === 1

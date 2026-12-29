@@ -35,6 +35,7 @@ export function bloquesDelPaso(clave: ClavePasoCampo): readonly BloqueCierre[] {
 
 /** Mapea un faltante del acta DRT a la clave del paso unificado donde se corrige. */
 export function clavePasoDeFaltanteDrt(f: Faltante): ClavePasoCampo | null {
+  if (f.campo === 'horaTermino') return 'conformidad';
   switch (f.seccion) {
     case 1:
     case 2: // La Actividad se elige en Datos del servicio.

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { ActividadDrt, EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDispositivoElegible } from '@gafer/contracts';
 import { LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
+import { mostrarDialogo } from '../../../../../shared/ui/DialogoConfirmacion';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
 import { claveEstacion, seInstalaHoy, sinInspeccion, tipoDispositivoEnPlanilla } from '../../../model/estaciones-drt';
 import {
@@ -456,7 +457,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       const v = vivo.current;
       if (v.bloqueada || !v.planoId || !v.mapa) return;
       const planoActual = v.planoId;
-      Alert.alert(`Retirar estación ${numero}`, 'La estación se quita del plano en esta visita. ¿Desea retirarla?', [
+      mostrarDialogo(`Retirar estación ${numero}`, 'La estación se quita del plano en esta visita. ¿Desea retirarla?', [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Retirar',
@@ -617,7 +618,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const totalPendientes = pendientes + pendientesOtros + (actualPendiente ? 1 : 0);
   const pedirNoInspeccionar = useCallback(() => {
     if (!motivoNoInspeccion) return;
-    Alert.alert(
+    mostrarDialogo(
       totalPendientes === 1 ? 'Dejar 1 estación sin inspección' : `Dejar ${totalPendientes} estaciones sin inspección`,
       `Quedarán registradas como «Sin inspección» con el motivo «${motivoNoInspeccion}». Las que ya revisó no cambian.`,
       [
@@ -657,18 +658,17 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     setPlanoElegido(id);
   }, [vaciarPila]);
 
-  // Con planos, "+ N" lleva al plano en Editar (la estación nace ubicada al tocar); sin planos crea la estación sin plano.
+  // Con planos, "+ N" lleva al plano en Editar (la estación nace ubicada al tocar); sin planos no se crean estaciones.
   const agregarDesdeLista = useCallback(() => {
-    if (vivo.current.mapa && vivo.current.mapa.planos.length > 0) {
-      vaciarPila();
-      setFichaEnEdicion(false);
-      setVistaElegida('plano');
-      setUnaSola(true);
-      setModoElegido('editar');
+    if (!vivo.current.mapa || vivo.current.mapa.planos.length === 0) {
       return;
     }
-    onAgregarEstacion();
-  }, [onAgregarEstacion, vaciarPila]);
+    vaciarPila();
+    setFichaEnEdicion(false);
+    setVistaElegida('plano');
+    setUnaSola(true);
+    setModoElegido('editar');
+  }, [vaciarPila]);
 
   // Lista por planta: solo las del plano activo; las que no tienen plano (o con uno inexistente) van aparte.
   const { enPlanoActivo, sinPlanoAsignado } = useMemo(() => {
@@ -770,7 +770,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         sinPlano={sinPlanoAsignado}
         seleccionada={estacionSeleccionada}
         bloqueada={bloqueada}
-        siguienteNumero={numeroNuevo}
+        siguienteNumero={hayPlanos ? numeroNuevo : null}
         agregaEnPlano={hayPlanos}
         onSeleccionar={seleccionar}
         onAgregar={agregarDesdeLista}
@@ -830,7 +830,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
           : mapa && mapa.planos.length === 0
-            ? 'Aún no hay estaciones. Agregue el plano del local para ubicarlas, o toque + para registrarlas en lista.'
+            ? 'Aún no hay un plano cargado para esta sede. Agregue el plano del local para ubicar las estaciones.'
             : 'Aún no hay estaciones. Toque + para crear la primera.'
       }
       onSeleccionar={seleccionar}

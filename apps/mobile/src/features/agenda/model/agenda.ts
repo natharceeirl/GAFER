@@ -57,6 +57,7 @@ export interface ItemAgenda extends VisitaProgramada {
   numeroOrden?: string;
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
   servicioObservaciones?: string | null;
+  contactoSede?: { nombre: string; cargo: string } | null;
   ultimaVisita?: UltimaVisitaServicio | null;
   /** Superficie a tratar del contrato (§7.3), en m². Agendas guardadas antes no la traen. */
   areaTratarM2?: number | null;
@@ -71,6 +72,7 @@ export interface SedeActiva {
   nombre: string;
   direccionSede: string;
   distrito: string;
+  contactoSede?: { nombre: string; cargo: string } | null;
   servicios: ServicioAtencion[];
 }
 
@@ -82,6 +84,7 @@ export function aSedeActiva(sede: SedeAtencion): SedeActiva {
     nombre: sede.sedeNombre,
     direccionSede: sede.sedeDireccion,
     distrito: sede.distrito,
+    ...(sede.contactoSede ? { contactoSede: sede.contactoSede } : {}),
     servicios: sede.servicios,
   };
 }
@@ -731,6 +734,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.insumosAutorizados !== undefined ||
       visita.dosisReferencial !== undefined ||
       visita.equiposAutorizados !== undefined ||
+      visita.contactoSede !== undefined ||
       visita.ultimaVisita !== undefined ||
       visita.areaTratarM2 != null;
 
@@ -757,6 +761,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
               insumosAutorizados: visita.insumosAutorizados,
               dosisReferencial: visita.dosisReferencial,
               equiposAutorizados: visita.equiposAutorizados,
+              ...(visita.contactoSede !== undefined ? { contactoSede: visita.contactoSede } : {}),
               ...(visita.ultimaVisita !== undefined ? { ultimaVisita: visita.ultimaVisita } : {}),
               ...(visita.areaTratarM2 != null ? { areaTratarM2: visita.areaTratarM2 } : {}),
             }
@@ -803,6 +808,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         insumosAutorizados: servicio.insumosAutorizados,
         dosisReferencial: servicio.dosisReferencial,
         equiposAutorizados: servicio.equiposAutorizados,
+        ...(sede.contactoSede !== undefined ? { contactoSede: sede.contactoSede } : {}),
         ...(ultimaVisita !== undefined ? { ultimaVisita } : {}),
         ...(servicio.areaTratarM2 != null ? { areaTratarM2: servicio.areaTratarM2 } : {}),
       },
@@ -912,3 +918,57 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     });
   },
 }));
+
+export type FiltroEstadoCerrado = 'TODOS' | 'OBSERVADO' | 'ENVIADO_A_REVISION' | 'APROBADO';
+
+function normalizarBusquedaCerrado(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Filtra y ordena la lista de servicios cerrados para el técnico:
+ * - Permite filtrar por estado (`EN_REVISION` agrupa `ENVIADO_A_REVISION` y `CERRADO`).
+ * - Permite buscar sin distinguir mayúsculas ni tildes por cliente, sede, código, tipo, fecha u observación.
+ * - Siempre muestra los `OBSERVADO` primero, conservando el orden relativo dentro de cada grupo.
+ */
+export function filtrarYOrdenarCerrados(
+  lista: readonly ResumenServicioTecnico[],
+  filtroEstado: FiltroEstadoCerrado,
+  busqueda: string,
+): ResumenServicioTecnico[] {
+  const termino = normalizarBusquedaCerrado(busqueda);
+  const filtrados = lista.filter((s) => {
+    if (filtroEstado === 'OBSERVADO' && s.estado !== 'OBSERVADO') return false;
+    if (
+      filtroEstado === 'ENVIADO_A_REVISION' &&
+      s.estado !== 'ENVIADO_A_REVISION' &&
+      s.estado !== 'CERRADO'
+    ) {
+      return false;
+    }
+    if (filtroEstado === 'APROBADO' && s.estado !== 'APROBADO') return false;
+
+    if (!termino) return true;
+    const pajar = normalizarBusquedaCerrado(
+      [
+        s.clienteRazonSocial,
+        s.sedeNombre,
+        s.codigoInspeccion,
+        s.servicioTipo,
+        s.fechaEjecucion,
+        s.observacion?.motivo,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    );
+    return pajar.includes(termino);
+  });
+
+  const observados = filtrados.filter((s) => s.estado === 'OBSERVADO');
+  const resto = filtrados.filter((s) => s.estado !== 'OBSERVADO');
+  return [...observados, ...resto];
+}
