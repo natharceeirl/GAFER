@@ -28,7 +28,7 @@ import { ARCHIVO_ALMACENADO } from '../../src/shared/ports/archivo-almacenado.po
 import { ALMACEN_IMAGEN_PLANO } from '../../src/mapa-murino/domain/ports/almacen-imagen-plano';
 import { AlmacenImagenPlanoMemory } from '../../src/mapa-murino/infrastructure/almacen-imagen-plano.memory';
 import { TEST_DATABASE_URL } from './config';
-import { CARGOS, IDS_TOKEN_PRUEBA } from './auth';
+import { CARGOS, IDS_TOKEN_PRUEBA, USUARIOS_SINTETICOS } from './auth';
 
 export interface TestApp {
   app: INestApplication;
@@ -49,6 +49,8 @@ export interface TestApp {
 
 /** Enciende la aplicación con la misma configuración que main.ts, en un puerto libre. */
 export async function createTestApp(): Promise<TestApp> {
+  // Evitar que el rate limit por IP (SEC-03) bloquee decenas de logins desde 127.0.0.1 en las suites e2e.
+  process.env.AUTH_LOGIN_IP_MAX_INTENTOS ??= '0';
   const cola = new ColaPdfMemory();
   const almacen = new AlmacenPdfMemory();
   const colaVistaPrevia = new ColaVistaPreviaMemory();
@@ -84,7 +86,10 @@ export async function createTestApp(): Promise<TestApp> {
         );
         return {
           buscarPorUsuario: (u: string) => real.buscarPorUsuario(u),
-          buscarPorId: async (id: string) => sinteticos.get(id) ?? real.buscarPorId(id),
+          buscarPorId: async (id: string) => {
+            const realUser = await real.buscarPorId(id);
+            return realUser ?? sinteticos.get(id) ?? USUARIOS_SINTETICOS.get(id) ?? null;
+          },
         };
       },
     })
