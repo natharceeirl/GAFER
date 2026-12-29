@@ -1,0 +1,19 @@
+# Solo se sube lo necesario para compilar la web (apps/web + packages/contracts).
+/*
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/tsconfig.base.json
+!/vercel.json
+!/apps
+!/packages
+/apps/api/*
+!/apps/api/package.json
+/apps/worker/*
+!/apps/worker/package.json
+/apps/mobile/*
+!/apps/mobile/package.json
+node_modules
+dist
+.env
+.env.*

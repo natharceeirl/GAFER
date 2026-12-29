@@ -12,6 +12,7 @@ coverage-e2e/
 .codegraph/
 .claude/
 .atl/
+.vercel/
 # Documentos entregados por GAFER: contienen datos reales de sus clientes (confidencial)
 docs_empresa/
 # Documentos de trabajo con información de GAFER (especificación, propuestas, presentaciones)
