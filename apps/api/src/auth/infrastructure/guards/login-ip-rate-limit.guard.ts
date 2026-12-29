@@ -17,10 +17,7 @@ function leerEnteroPositivo(valor: string | undefined, porDefecto: number): numb
 }
 
 function extraerIp(req: any): string {
-  const forwarded = req?.headers?.['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
+  // Usar req.ip resuelto por Express según `trust proxy`, evitando confiar directamente en X-Forwarded-For del cliente.
   return String(req?.ip || req?.socket?.remoteAddress || 'desconocida');
 }
 

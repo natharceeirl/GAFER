@@ -20,6 +20,19 @@ async function bootstrap() {
   const expressApp = app as NestExpressApplication;
   expressApp.disable('x-powered-by');
 
+  // Confiar en el proxy inverso (Traefik/Caddy) para que req.ip refleje la IP real del cliente sin confiar
+  // en cabeceras X-Forwarded-For enviadas directamente por clientes externos (SEC-03).
+  const trustProxyRaw = process.env.TRUST_PROXY?.trim();
+  const trustProxy =
+    trustProxyRaw === undefined || trustProxyRaw === ''
+      ? process.env.NODE_ENV === 'production'
+        ? 1
+        : false
+      : /^\d+$/.test(trustProxyRaw)
+        ? Number(trustProxyRaw)
+        : trustProxyRaw === 'true';
+  expressApp.set('trust proxy', trustProxy);
+
   // Cabeceras HTTP básicas de seguridad (SEC-02). HSTS se establece en el proxy TLS (Traefik/Caddy).
   expressApp.use((_req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

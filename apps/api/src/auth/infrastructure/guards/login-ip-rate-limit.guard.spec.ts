@@ -49,6 +49,16 @@ describe('LoginIpRateLimitGuard (SEC-03)', () => {
     expect(guard.canActivate(contextoDe('10.0.0.2').ctx)).toBe(true);
   });
 
+  it('ignora X-Forwarded-For falsificado y usa req.ip resuelto por el proxy confiable', () => {
+    process.env.AUTH_LOGIN_IP_MAX_INTENTOS = '2';
+    process.env.AUTH_LOGIN_IP_VENTANA_MS = '60000';
+    const guard = new LoginIpRateLimitGuard();
+
+    expect(guard.canActivate(contextoDe('203.0.113.10', '1.1.1.1').ctx)).toBe(true);
+    expect(guard.canActivate(contextoDe('203.0.113.10', '2.2.2.2').ctx)).toBe(true);
+    expect(() => guard.canActivate(contextoDe('203.0.113.10', '3.3.3.3').ctx)).toThrow(HttpException);
+  });
+
   it('se desactiva cuando AUTH_LOGIN_IP_MAX_INTENTOS=0', () => {
     process.env.AUTH_LOGIN_IP_MAX_INTENTOS = '0';
     const guard = new LoginIpRateLimitGuard();
