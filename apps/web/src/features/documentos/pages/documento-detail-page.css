@@ -407,7 +407,7 @@
     flex: 1 1 auto;
     min-height: 0;
   }
-  #informe-vista-previa .documento-pdf__marco {
+  #documento-panel-previa .documento-pdf__marco {
     min-height: 70dvh;
   }
 }
