@@ -12,8 +12,13 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Kysely } from 'kysely';
 import { Pool } from 'pg';
+import { CargoPersonal } from '@gafer/contracts';
 import { AppModule } from '../../src/app.module';
 import { KYSELY_DATABASE } from '../../src/database/database.module';
+import { GaferDatabase } from '../../src/database/types';
+import { USUARIO_REPOSITORY, UsuarioRepository } from '../../src/auth/domain/ports/usuario.repository';
+import { Usuario } from '../../src/auth/domain/usuario';
+import { KyselyUsuarioRepository } from '../../src/auth/infrastructure/adapters/kysely-usuario.repository';
 import { DomainExceptionFilter } from '../../src/shared/infrastructure/filters/domain-exception.filter';
 import { ALMACEN_PDF, COLA_PDF, LECTOR_ANEXOS } from '../../src/documentos/domain/ports/pdf.ports';
 import { AlmacenPdfMemory, ColaPdfMemory } from '../../src/documentos/infrastructure/pdf.memory';
@@ -66,6 +71,23 @@ export async function createTestApp(): Promise<TestApp> {
     .useValue(almacen)
     .overrideProvider(ALMACEN_IMAGEN_PLANO)
     .useValue(imagenesPlano)
+    .overrideProvider(USUARIO_REPOSITORY)
+    .useFactory({
+      inject: [KYSELY_DATABASE],
+      factory: (db: Kysely<GaferDatabase>): UsuarioRepository => {
+        const real = new KyselyUsuarioRepository(db);
+        const sinteticos = new Map<string, Usuario>(
+          CARGOS.map((cargo: CargoPersonal) => [
+            IDS_TOKEN_PRUEBA[cargo],
+            new Usuario(IDS_TOKEN_PRUEBA[cargo], '00000000', 'Prueba', cargo, cargo, '999999999', `${cargo}.PRUEBA`, null, 'ACTIVO'),
+          ]),
+        );
+        return {
+          buscarPorUsuario: (u: string) => real.buscarPorUsuario(u),
+          buscarPorId: async (id: string) => sinteticos.get(id) ?? real.buscarPorId(id),
+        };
+      },
+    })
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });
 
@@ -75,16 +97,6 @@ export async function createTestApp(): Promise<TestApp> {
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();
   const db = new Pool({ connectionString: TEST_DATABASE_URL });
-  // SEC-01: AuthGuard verifica el usuario en `personal`. Garantizamos los 3 usuarios de prueba sintéticos (sin clave).
-  for (let i = 0; i < CARGOS.length; i++) {
-    const cargo = CARGOS[i];
-    await db.query(
-      `INSERT INTO personal (id, dni, nombres, apellidos, cargo, telefono, usuario, estado)
-       VALUES ($1, $2, 'Prueba', $3, $4, '999999999', $5, 'ACTIVO')
-       ON CONFLICT (id) DO NOTHING`,
-      [IDS_TOKEN_PRUEBA[cargo], `8888000${i}`, cargo, cargo, `${cargo}.PRUEBA`],
-    );
-  }
 
   return {
     app,
