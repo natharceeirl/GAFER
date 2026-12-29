@@ -14,7 +14,7 @@ import {
   type DrtLocal,
 } from './drt-visita';
 import { esTrampa } from './estaciones-drt';
-import { buscarLoteInventario, claveLote } from './lotes-inventario';
+import { buscarLoteInventario, claveLote, loteQueVencePrimero, type LoteConUso } from './lotes-inventario';
 import { numeroOVacio } from './numeros';
 
 export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio' | 'areas' | 'proyectoNombre'>;
@@ -247,6 +247,8 @@ export interface LoteSugeridoInsumo {
   vencimiento?: string;
   cantidadDisponible?: number;
   unidadMedida?: string;
+  /** Parte ya restada del saldo por lo que este teléfono aún no envía. */
+  sinEnviar?: number;
 }
 
 export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: string): LoteSugeridoInsumo[] {
@@ -264,8 +266,8 @@ export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: st
     }
   }
 
-  const inventario = formulario.insumos.find((insumo) => insumo.insumoId === id)?.lotesDisponibles ?? [];
-  for (const { lote, fechaVencimiento, cantidadDisponible, unidadMedida } of inventario) {
+  const inventario: readonly LoteConUso[] = formulario.insumos.find((insumo) => insumo.insumoId === id)?.lotesDisponibles ?? [];
+  for (const { lote, fechaVencimiento, cantidadDisponible, unidadMedida, sinEnviar } of inventario) {
     const limpio = lote.trim();
     if (!limpio) continue;
     const clave = limpio.toLowerCase();
@@ -276,6 +278,7 @@ export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: st
       ...(vencimiento ? { vencimiento } : {}),
       cantidadDisponible,
       unidadMedida,
+      ...(sinEnviar ? { sinEnviar } : {}),
     });
   }
   return [...sugeridos.values()];
@@ -293,8 +296,9 @@ export function editarInsumoAplicado(
   }
   if (insumo && !insumo.lote?.trim()) {
     const lotes = lotesSugeridosInsumo(formulario, id);
-    if (lotes.length === 1) {
-      const { lote, vencimiento } = lotes[0];
+    const propuesto = lotes.length === 1 ? lotes[0] : loteQueVencePrimero(insumo.lotesDisponibles, formulario.fecha);
+    if (propuesto) {
+      const { lote, vencimiento } = propuesto;
       cambio = { lote, ...(vencimiento && vacio(insumo.vencimiento) ? { vencimiento } : {}), ...cambio };
     }
   }
@@ -373,12 +377,16 @@ export function sincronizarActaConFormulario(
     // La dirección real de la sede manda; un acta vieja que guardó el nombre de la sede se corrige.
     sedeDireccion: direccionReal || (!vacio(acta.sedeDireccion) ? acta.sedeDireccion : formulario.proyectoNombre),
     ...(areas ? { areas } : {}),
-    observacionesCliente: formulario.observacionesCliente?.trim() || acta.observacionesCliente,
+    // El formulario manda, también cuando el técnico borró el texto; el acta solo si el borrador no tenía el campo.
+    observacionesCliente: formulario.observacionesCliente?.trim() ?? acta.observacionesCliente,
     fecha: formulario.fecha || acta.fecha,
     horaInicio: formulario.horaInicio || acta.horaInicio,
     horaTermino: formulario.horaFin || acta.horaTermino,
     fotos: formulario.fotos ?? [],
-    resultadosRecomendaciones: diagnosticoCombinado || acta.resultadosRecomendaciones,
+    resultadosRecomendaciones:
+      formulario.hallazgosDetalle === undefined && formulario.observacionesLibre === undefined
+        ? acta.resultadosRecomendaciones
+        : diagnosticoCombinado,
     firmas: {
       ...firmasPrevias,
       ...(!sinFirma && formulario.firmaClienteEn ? { firmadoEn: formulario.firmaClienteEn } : {}),

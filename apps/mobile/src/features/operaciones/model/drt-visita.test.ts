@@ -10,13 +10,16 @@ import {
   ceboVisitaDesdeInsumos,
   drtLocalDesdeActa,
   estacionUsaCeboVisita,
+  ceboVisitaEnActa,
   inferirTipoTrampaDesdeEstaciones,
+  tipoTrampaSegunEstaciones,
   nivelInfestacionSugerido,
   proponerNivelInfestacionDrt,
   normalizarDrtLocal,
   propagarCeboVisita,
   renombrarClaveCeboPropio,
   resumenCebo,
+  faltaEnCeboVisita,
   type CeboVisita,
 } from './drt-visita';
 import { hallazgosParaServicio } from './formulario-campo';
@@ -62,6 +65,44 @@ describe('inferirTipoTrampaDesdeEstaciones', () => {
       { tipoDispositivo: 'TRAMPA_GOMA' },
       { tipoDispositivo: 'TRAMPA_CAPTURA' },
     ])).toBe('OTRA');
+  });
+});
+
+describe('ceboVisitaEnActa', () => {
+  const acta = (planillaEstaciones: ItemEstacionPlanilla[]) =>
+    ({ planillaEstaciones, roedoresDetectados: [] }) as unknown as Parameters<typeof ceboVisitaEnActa>[0];
+
+  it('no declara un lote como aplicado si en la visita no se instaló ni se repuso cebo', () => {
+    const r = ceboVisitaEnActa(acta([estacion(1, { cantidadGramos: 20, lote: 'L-1' })]), cebo());
+    expect(r.lotes).toBeUndefined();
+    expect(r.tipoCebo).toBe('BLOQUE_10G');
+  });
+
+  it('con reposición declara el lote y su vencimiento', () => {
+    const r = ceboVisitaEnActa(acta([estacion(1, { cantidadReposicion: 10 })]), cebo());
+    expect(r.lotes).toEqual([{ lote: 'L-1', vencimiento: '2027-05-01' }]);
+  });
+});
+
+describe('tipoTrampaSegunEstaciones', () => {
+  const cebadero = { tipoDispositivo: 'CEBO_RATICIDA' } as const;
+  const goma = { tipoDispositivo: 'TRAMPA_GOMA' } as const;
+  const golpe = { tipoDispositivo: 'TRAMPA_GOLPE' } as const;
+
+  it('«Ninguna» propuesta con el primer cebadero se corrige al colocar después una trampa, aunque se reabra el borrador', () => {
+    expect(tipoTrampaSegunEstaciones('NINGUNA', [cebadero, goma], undefined)).toBe('PEGATINA');
+    expect(tipoTrampaSegunEstaciones('NINGUNA', [cebadero, goma, golpe], undefined)).toBeUndefined();
+  });
+
+  it('lo propuesto en esta sesión sigue a las estaciones; si se mezclan tipos, vuelve a preguntarse', () => {
+    expect(tipoTrampaSegunEstaciones('PEGATINA', [goma, golpe], 'auto')).toBeUndefined();
+    expect(tipoTrampaSegunEstaciones('PEGATINA', [cebadero], 'auto')).toBe('NINGUNA');
+  });
+
+  it('lo que eligió el técnico, o lo guardado que no se contradice, se respeta', () => {
+    expect(tipoTrampaSegunEstaciones('NINGUNA', [goma], 'manual')).toBe('NINGUNA');
+    expect(tipoTrampaSegunEstaciones('JAULA', [goma, golpe], undefined)).toBe('JAULA');
+    expect(tipoTrampaSegunEstaciones(undefined, [], undefined)).toBeUndefined();
   });
 });
 
@@ -182,6 +223,13 @@ describe('cebo de la visita y estaciones', () => {
     const etiqueta = (t: string) => (t === 'BLOQUE_10G' ? 'Bloque 10g' : t);
     expect(resumenCebo(cebo(), etiqueta)).toBe('Bloque 10g · 20 g · Lote L-1 · vence 05/2027');
     expect(resumenCebo(CEBO_VISITA_VACIO, etiqueta)).toBe('sin datos todavía');
+  });
+
+  it('faltaEnCeboVisita nombra lo primero que falta', () => {
+    expect(faltaEnCeboVisita(cebo())).toBeUndefined();
+    expect(faltaEnCeboVisita(CEBO_VISITA_VACIO)).toBe('la formulación');
+    expect(faltaEnCeboVisita({ ...cebo(), lote: ' ' })).toBe('el lote');
+    expect(faltaEnCeboVisita({ ...cebo(), vencimiento: undefined })).toBe('el vencimiento del lote');
   });
 });
 

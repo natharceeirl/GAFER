@@ -555,8 +555,8 @@ export function createReactNativeMock() {
     for (const handler of Array.from(appStateHandlers)) handler(estado);
   };
 
-  const setWindowDimensions = (width: number, height: number) => {
-    ventana = { ...ventana, width, height };
+  const setWindowDimensions = (width: number, height: number, fontScale = 1) => {
+    ventana = { ...ventana, width, height, fontScale };
   };
 
   const reset = () => {

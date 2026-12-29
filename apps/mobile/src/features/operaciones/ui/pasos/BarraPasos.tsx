@@ -6,7 +6,7 @@ import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { estadoAvancePaso } from '../../model/formulario-campo';
 import { disposicionRecorrido } from '../../model/recorrido-estaciones';
-import { ETIQUETA_AVANCE, type ResumenPaso } from './tipos';
+import { cabeEstadoCompleto, ETIQUETA_AVANCE, type ResumenPaso } from './tipos';
 
 export interface BarraPasosProps {
   pasoActual: number;
@@ -48,39 +48,43 @@ const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
   pasos,
   intentoFinalizar,
   onIrAlPaso,
-}) => (
-  <View style={styles.pasos}>
-    {pasos.map((paso) => {
-      const actual = paso.numero === pasoActual;
-      const estado = estadoAvancePaso(paso);
-      const etiqueta = ETIQUETA_AVANCE[estado];
-      const { icono, color } = ESTADO_VISUAL[estado];
-      const colorEstado = intentoFinalizar && estado === 'pendiente' ? TOKENS.rojo : color;
-      return (
-        <Pressable
-          key={paso.numero}
-          testID={`segmento-paso-${paso.numero}`}
-          onPress={() => onIrAlPaso(paso.numero)}
-          accessibilityRole="button"
-          accessibilityLabel={`Paso ${paso.numero}, ${paso.titulo}, ${etiqueta.texto}`}
-          accessibilityState={{ selected: actual }}
-          style={({ pressed }) => [
-            styles.paso,
-            pressed && styles.pasoPresionado,
-            actual && styles.pasoActual,
-            pressed && styles.controlPresionado,
-          ]}
-        >
-          <View style={styles.filaNumeroPaso}>
-            <Text style={styles.numeroPaso}>{paso.numero}</Text>
-            <Icono nombre={icono} tamano="sm" color={colorEstado} />
-          </View>
-          <Text style={[styles.estadoPaso, { color: colorEstado }]}>{etiqueta.abreviado}</Text>
-        </Pressable>
-      );
-    })}
-  </View>
-);
+}) => {
+  const { width, fontScale } = useWindowDimensions();
+  const completo = cabeEstadoCompleto(width, pasos.length, fontScale);
+  return (
+    <View style={styles.pasos}>
+      {pasos.map((paso) => {
+        const actual = paso.numero === pasoActual;
+        const estado = estadoAvancePaso(paso);
+        const etiqueta = ETIQUETA_AVANCE[estado];
+        const { icono, color } = ESTADO_VISUAL[estado];
+        const colorEstado = intentoFinalizar && estado === 'pendiente' ? TOKENS.rojo : color;
+        return (
+          <Pressable
+            key={paso.numero}
+            testID={`segmento-paso-${paso.numero}`}
+            onPress={() => onIrAlPaso(paso.numero)}
+            accessibilityRole="button"
+            accessibilityLabel={`Paso ${paso.numero}, ${paso.titulo}, ${etiqueta.texto}`}
+            accessibilityState={{ selected: actual }}
+            style={({ pressed }) => [
+              styles.paso,
+              pressed && styles.pasoPresionado,
+              actual && styles.pasoActual,
+              pressed && styles.controlPresionado,
+            ]}
+          >
+            <View style={styles.filaNumeroPaso}>
+              <Text style={styles.numeroPaso}>{paso.numero}</Text>
+              <Icono nombre={icono} tamano="sm" color={colorEstado} />
+            </View>
+            <Text style={[styles.estadoPaso, { color: colorEstado }]}>{completo ? etiqueta.texto : etiqueta.abreviado}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+};
 
 /**
  * Barra inferior ergonómica para formularios por pasos en campo:
@@ -210,7 +214,7 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
           style={({ pressed }) => [styles.tiraFaltantes, pressed && styles.controlPresionado]}
           onPress={onIrAlSiguienteFaltante}
           accessibilityRole="button"
-          accessibilityLabel={`Faltan ${faltantesTexto} datos. Ir al siguiente campo faltante`}
+          accessibilityLabel={`${totalFaltantes === 1 ? 'Falta 1 dato' : `Faltan ${faltantesTexto} datos`}. Ir al siguiente campo faltante`}
         >
           <Text style={styles.textoTiraFaltantes} numberOfLines={1}>
             {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${faltantesTexto} datos por completar`}
@@ -365,13 +369,20 @@ const styles = StyleSheet.create({
     ...fuente('900'),
     color: TOKENS.rojo,
   },
+  // Tableta: guardar y navegar en una sola fila, alineada con el ancho del formulario.
   barraAccionesFija: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
     paddingHorizontal: TOKENS.esp.md,
     paddingTop: 8,
     paddingBottom: 10,
     gap: 8,
   },
   filaBorrador: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -456,6 +467,7 @@ const styles = StyleSheet.create({
   },
   toqueGuardadoTexto: { flexShrink: 1, fontSize: TOKENS.fs.etiqueta, ...fuente('800'), color: '#ffffff' },
   filaNavegacion: {
+    flex: 1.6,
     flexDirection: 'row',
     gap: 10,
     alignItems: 'center',

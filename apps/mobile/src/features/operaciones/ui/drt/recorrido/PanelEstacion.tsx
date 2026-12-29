@@ -10,17 +10,20 @@ import type {
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
-import { Icono, SelectorFecha, estiloFilaIcono, type OpcionChip } from '../../../../../shared/ui';
+import { Chip, Icono, estiloFilaIcono, type OpcionChip } from '../../../../../shared/ui';
 import {
   claveEstacion,
   erroresPorCampoEstacion,
   esTrampa,
   PORCENTAJES_CON_CONSUMO,
+  sinInspeccion,
   tipoDispositivoEnPlanilla,
 } from '../../../model/estaciones-drt';
 import type { EstacionMapa } from '../../../model/mapa-estaciones';
 import { estacionRevisada, type EntradaHistorial } from '../../../model/recorrido-estaciones';
 import { CampoDecimal } from '../CampoDecimal';
+import { ejemploObservacion } from '../estaciones-ui';
+import { SelectorLote } from '../../SelectorLote';
 import { useEtiquetasFormulario } from '../../../model/etiquetas-formulario';
 import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 import { fechaHoy } from '../../../../../shared/ui/tiempo';
@@ -41,6 +44,10 @@ export interface PanelEstacionProps {
   bloqueada: boolean;
   /** Instalación: no se evalúa consumo ni estado, solo el estado físico. */
   esPrimera: boolean;
+  /** Al registrar consumo se propone reponer lo consumido (no en una Evaluación). */
+  proponeReposicion?: boolean;
+  /** Emergencia o Instalación: deja sin inspección, con su motivo, las estaciones pendientes. */
+  onNoInspeccionarDemas?: () => void;
   faltantes: number;
   /** Lo que falta (solo después de intentar finalizar). */
   mensajes: readonly string[];
@@ -92,14 +99,14 @@ function etiquetaEstado(estado: EstadoEstacionPlanilla, trampa: boolean): string
   return estado === 'SIN_ACCESO' ? 'Sin acceso' : 'Extraviada';
 }
 
-const rellenosOpcion = StyleSheet.create({
-  marca: { backgroundColor: TOKENS.marca },
-  dano: { backgroundColor: TOKENS.naranja },
-  SIN_ACTIVIDAD: { backgroundColor: TOKENS.verde },
-  CON_CONSUMO: { backgroundColor: TOKENS.rojo },
-  SIN_ACCESO: { backgroundColor: TOKENS.amarilloRelleno },
-  EXTRAVIADA: { backgroundColor: TOKENS.ink },
-});
+const RELLENOS_OPCION = {
+  marca: undefined,
+  dano: TOKENS.naranja,
+  SIN_ACTIVIDAD: TOKENS.verde,
+  CON_CONSUMO: TOKENS.rojo,
+  SIN_ACCESO: TOKENS.amarilloRelleno,
+  EXTRAVIADA: TOKENS.ink,
+} as const;
 const puntosHistorial = StyleSheet.create(
   Object.fromEntries(Object.entries(LEYENDA_ESTADO_VISITA).map(([estado, { color }]) => [estado, { color }])),
 );
@@ -111,9 +118,8 @@ interface OpcionProps {
   seleccionada: boolean;
   onPress: () => void;
   deshabilitada?: boolean;
-  principal?: boolean;
   /** Color de relleno al seleccionar (por defecto el verde de marca). */
-  tono?: keyof typeof rellenosOpcion;
+  tono?: keyof typeof RELLENOS_OPCION;
   accesibilidad?: string;
   crece?: boolean;
   /** Dos opciones por fila (cuadrícula 2x2 con cuatro): el texto cabe sin partir palabras en celulares angostos. */
@@ -129,40 +135,24 @@ const Opcion: React.FC<OpcionProps> = ({
   seleccionada,
   onPress,
   deshabilitada = false,
-  principal = false,
   tono = 'marca',
   accesibilidad,
   crece = true,
   enDosColumnas = false,
   unaLinea = false,
 }) => (
-  <Pressable
+  <Chip
     testID={testID}
-    disabled={deshabilitada}
+    etiqueta={etiqueta}
+    seleccionado={seleccionada}
+    deshabilitado={deshabilitada}
     onPress={onPress}
-    accessibilityRole="radio"
-    accessibilityLabel={accesibilidad ?? etiqueta}
-    accessibilityState={{ checked: seleccionada, selected: seleccionada, disabled: deshabilitada }}
-    style={({ pressed }) => [
-      estilos.opcion,
-      principal ? estilos.opcionPrincipal : null,
-      crece ? (enDosColumnas ? estilos.opcionDosColumnas : estilos.opcionCrece) : null,
-      seleccionada ? rellenosOpcion[tono] : estilos.opcionLibre,
-      pressed ? estilos.presionado : null,
-      deshabilitada ? estilos.inactivo : null,
-    ]}
-  >
-    <View style={estiloFilaIcono}>
-      {seleccionada ? <Icono nombre="confirmar" tamano="sm" color={tono === 'SIN_ACCESO' ? TOKENS.ink : TOKENS.sobreColor} /> : null}
-      <Text
-        style={[estilos.opcionTexto, unaLinea ? estilos.opcionTextoUnaLinea : null, seleccionada && tono !== 'SIN_ACCESO' ? estilos.opcionTextoClaro : null]}
-        numberOfLines={unaLinea ? 1 : 2}
-        ellipsizeMode="clip"
-      >
-        {etiqueta}
-      </Text>
-    </View>
-  </Pressable>
+    accesibleEtiqueta={accesibilidad}
+    relleno={RELLENOS_OPCION[tono]}
+    tintaRelleno={tono === 'SIN_ACCESO' ? TOKENS.ink : undefined}
+    lineas={unaLinea ? 1 : 2}
+    style={crece ? (enDosColumnas ? estilos.opcionDosColumnas : estilos.opcionCrece) : null}
+  />
 );
 
 const Etiqueta: React.FC<{ texto: string }> = ({ texto }) => <Text style={estilos.etiqueta}>{texto}</Text>;
@@ -239,6 +229,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   vecinas,
   bloqueada,
   esPrimera,
+  proponeReposicion = true,
+  onNoInspeccionarDemas,
   faltantes,
   mensajes,
   opcionesCebo,
@@ -280,6 +272,17 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   const pie =
     sinPendientes && !continuar ? null : (
       <View style={[estilos.pie, continuar ? estilos.pieContinuar : null]}>
+        {onNoInspeccionarDemas && !sinPendientes ? (
+          <Pressable
+            testID="boton-no-inspeccionar-demas"
+            onPress={onNoInspeccionarDemas}
+            accessibilityRole="button"
+            accessibilityLabel="Dejar sin inspección las estaciones pendientes"
+            style={({ pressed }) => [estilos.botonNoInspeccionar, pressed ? estilos.presionado : null]}
+          >
+            <Text style={estilos.botonNoInspeccionarTexto}>No revisar las demás</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           testID="boton-siguiente-pendiente"
           onPress={continuar ? onContinuar : onSiguientePendiente}
@@ -338,7 +341,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   const campoVisible: Record<string, boolean> = {
     estado: !esPrimera,
     porcentajeConsumo: consumo,
-    estadoFisico: true,
+    estadoFisico: !sinInspeccion(est),
     observaciones: observacionObligatoria || masAbierto,
     tipoCebo: masAbierto,
     cantidadGramos: masAbierto && !trampa,
@@ -359,7 +362,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   const elegirPorcentaje = (p: PorcentajeConsumo) => {
     acciones.cambiarPorcentaje(clave, p);
     // Lo normal es reponer lo consumido; un ajuste manual previo no se pisa.
-    acciones.cambiarRepuesto(clave, repuestoManual ? repuesto : redondear((base * p) / 100));
+    if (proponeReposicion) acciones.cambiarRepuesto(clave, repuestoManual ? repuesto : redondear((base * p) / 100));
   };
   const moverRepuesto = (delta: number) => acciones.cambiarRepuesto(clave, Math.max(0, redondear(repuesto + delta)));
 
@@ -427,7 +430,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
         editable={!bloqueada}
         value={est.observaciones || ''}
         accessibilityLabel={etiquetaObservacion(est)}
-        placeholder="Ej. Tapa rota por golpe de montacargas"
+        placeholder={ejemploObservacion(est)}
         placeholderTextColor={TOKENS.placeholder}
         onChangeText={(t) => acciones.cambiarNota(clave, t)}
       />
@@ -517,6 +520,18 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           </Text>
         ))}
 
+        {faltantes > 0 && !trampa && !est.retirada && !bloqueada && ceboVisita?.falta && !ceboVisita.propio ? (
+          <Pressable
+            testID={`completar-cebo-visita-${n}`}
+            onPress={ceboVisita.onCompletar}
+            accessibilityRole="button"
+            accessibilityHint="Abre el paso Datos y cebo"
+            style={({ pressed }) => [estilos.botonSecundario, pressed ? estilos.presionado : null]}
+          >
+            <Text style={estilos.botonSecundarioTexto}>Falta {ceboVisita.falta} del cebo de la visita. Completar</Text>
+          </Pressable>
+        ) : null}
+
         {est.retirada ? (
           <Text testID={`aviso-retirada-${n}`} style={estilos.aviso}>
             Estación retirada en esta visita.
@@ -596,7 +611,6 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   etiqueta={etiquetaEstado(estado, trampa)}
                   seleccionada={revisada && est.estado === estado}
                   tono={estado}
-                  principal
                   enDosColumnas
                   deshabilitada={bloqueada}
                   onPress={() => onRegistrarEstado(clave, estado)}
@@ -634,7 +648,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           </View>
         ) : null}
 
-        <View style={estilos.bloque}>
+        {/* Sin acceso o extraviada: nadie vio la estación, no hay estado físico que anotar. */}
+        {sinInspeccion(est) ? null : <View style={estilos.bloque}>
           <View style={estilos.filaFisico}>
             <Text style={estilos.etiquetaFisico}>Estado físico</Text>
             <View style={estilos.chipsFisico} accessibilityRole="radiogroup" accessibilityLabel="Estado físico de la estación">
@@ -644,7 +659,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   testID={`chip-estado-fisico-estacion-${n}-${ef}`}
                   etiqueta={ef === 'BUENAS_CONDICIONES' ? 'Bueno' : 'Malo'}
                   accesibilidad={ef === 'BUENAS_CONDICIONES' ? 'Estado físico bueno' : 'Estado físico malo'}
-                  seleccionada={(est.estadoFisico ?? 'BUENAS_CONDICIONES') === ef}
+                  seleccionada={est.estadoFisico === ef}
                   tono={ef === 'MALAS_CONDICIONES' ? 'dano' : 'marca'}
                   deshabilitada={bloqueada}
                   onPress={() => acciones.cambiarEstadoFisico(clave, ef)}
@@ -689,7 +704,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               </View>
             </View>
           ) : null}
-        </View>
+        </View>}
 
         {observacionObligatoria ? campoObservacion : null}
 
@@ -766,28 +781,27 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                       onCambio={(g) => acciones.cambiarGramosBase(clave, g ?? 0)}
                     />
                     {errores.cantidadGramos ? <Text style={estilos.error}>{errores.cantidadGramos}</Text> : null}
-                    <Etiqueta texto="Lote" />
-                    <TextInput
-                      testID={`input-lote-estacion-${n}`}
-                      style={estiloInput}
-                      editable={!bloqueada}
-                      value={est.lote || ''}
-                      accessibilityLabel="Lote del cebo"
-                      placeholder="Ej. L-2026-01"
-                      placeholderTextColor={TOKENS.placeholder}
-                      onChangeText={(t) => acciones.cambiarDato(clave, 'lote', t)}
-                    />
-                    {errores.lote ? <Text style={estilos.error}>{errores.lote}</Text> : null}
-                    <SelectorFecha
-                      testID={`selector-vencimiento-${n}`}
-                      label="Vencimiento del cebo"
-                      valor={est.vencimiento}
-                      error={errores.vencimiento}
-                      mostrarHoy={false}
-                      minimo={fechaHoy()}
-                      deshabilitado={bloqueada}
-                      onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
-                      onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}
+                    <SelectorLote
+                      titulo="Lote del cebo"
+                      lote={est.lote ?? ''}
+                      vencimiento={est.vencimiento}
+                      inventario={ceboVisita?.lotes}
+                      actualizadoEn={ceboVisita?.lotesActualizadosEn}
+                      hoy={ceboVisita?.fechaServicio ?? fechaHoy()}
+                      bloqueada={bloqueada}
+                      errorLote={errores.lote}
+                      errorVencimiento={errores.vencimiento}
+                      onCambiar={({ lote, vencimiento }) => {
+                        if (lote !== (est.lote ?? '')) acciones.cambiarDato(clave, 'lote', lote);
+                        if (vencimiento !== est.vencimiento) acciones.cambiarDato(clave, 'vencimiento', vencimiento);
+                      }}
+                      testIDs={{
+                        grupo: `lotes-estacion-${n}`,
+                        opcion: `lote-chip-estacion-${n}`,
+                        entrada: `input-lote-estacion-${n}`,
+                        vencimiento: `selector-vencimiento-${n}`,
+                        aviso: `aviso-lote-estacion-${n}`,
+                      }}
                     />
                   </View>
                 )}
@@ -830,8 +844,8 @@ const estilos = StyleSheet.create({
   textoVacio: { ...fuente('700'), fontSize: TOKENS.fs.destacado, color: TOKENS.ink, textAlign: 'center' },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   flecha: {
-    width: 36,
-    height: 36,
+    width: TOKENS.toque,
+    height: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -840,8 +854,8 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.panel,
   },
   cerrar: {
-    width: 36,
-    height: 36,
+    width: TOKENS.toque,
+    height: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -856,24 +870,8 @@ const estilos = StyleSheet.create({
   bloque: { gap: 6 },
   fila: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   etiqueta: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, marginBottom: TOKENS.esp.xs },
-  opcion: {
-    minHeight: 42,
-    minWidth: 72,
-    paddingHorizontal: TOKENS.esp.md,
-    paddingVertical: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: TOKENS.radius,
-    borderWidth: 2,
-    borderColor: TOKENS.ink,
-  },
-  opcionPrincipal: { minHeight: ALTO_PRINCIPAL },
-  opcionCrece: { flexGrow: 1, flexBasis: '22%', minWidth: 0, paddingHorizontal: 6 },
-  opcionDosColumnas: { flexGrow: 1, flexBasis: '45%' },
-  opcionLibre: { backgroundColor: TOKENS.panel, borderColor: TOKENS.ruleStrong },
-  opcionTexto: { ...fuente('700'), flexShrink: 1, fontSize: TEXTO_CAMPO, textAlign: 'center', color: TOKENS.ink },
-  opcionTextoUnaLinea: { fontSize: TOKENS.fs.cuerpo },
-  opcionTextoClaro: { color: TOKENS.sobreColor },
+  opcionCrece: { flexGrow: 1, flexBasis: '22%', minWidth: 0, paddingHorizontal: 6, alignItems: 'center' },
+  opcionDosColumnas: { flexGrow: 1, flexBasis: '45%', alignItems: 'center' },
   presionado: { opacity: 0.75 },
   inactivo: { opacity: 0.45 },
   filaStepper: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.md },
@@ -960,6 +958,8 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.panel,
   },
   pieContinuar: { backgroundColor: TOKENS.marca, borderColor: TOKENS.marcaBorde },
+  botonNoInspeccionar: { minHeight: TOKENS.toque, flexShrink: 1, marginRight: 'auto', justifyContent: 'center', paddingHorizontal: TOKENS.esp.md },
+  botonNoInspeccionarTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.info },
   botonSiguiente: { minHeight: TOKENS.toque, minWidth: TOKENS.toque, flexShrink: 1, justifyContent: 'center', paddingHorizontal: TOKENS.esp.lg },
   botonSiguienteTexto: { ...fuente('700'), flexShrink: 1, fontSize: 17, color: TOKENS.ink },
   botonSiguienteTextoContinuar: { color: TOKENS.marcaInk },

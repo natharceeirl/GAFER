@@ -148,7 +148,8 @@ export function calcularFaltantes(acta: ActaServicioDrtBorrador): Faltante[] {
   // Planilla por estación: la identidad es (plano, número), así que cada estación se valida por separado y su
   // faltante lleva su clave (`estacion.<planoId>#<número>`). Cada mensaje empieza con "Estación #N: ".
   const lista = acta.planillaEstaciones ?? [];
-  if (lista.length === 0) {
+  // Una evaluación puede hacerse en un local que todavía no tiene estaciones.
+  if (lista.length === 0 && acta.actividad !== 'EVALUACION') {
     for (const texto of validarEstacionesPlanilla(lista, !!acta.primeraVisita).errores) {
       agregar({ campo: 'planillaEstaciones', seccion: 8, etiqueta: 'Planilla de estaciones', mensaje: texto });
     }

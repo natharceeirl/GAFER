@@ -80,10 +80,11 @@ import {
   drtLocalDesdeActa,
   DRT_LOCAL_VACIO,
   estacionCoincideConCebo,
-  inferirTipoTrampaDesdeEstaciones,
+  tipoTrampaSegunEstaciones,
   nivelInfestacionSugerido,
   proponerNivelInfestacionDrt,
   resumenCebo,
+  faltaEnCeboVisita,
   type CampoResultado,
 } from '../model/drt-visita';
 import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
@@ -148,10 +149,26 @@ import {
   StatusBadge,
   Icono,
   estiloFilaIcono,
+  Chip,
 } from '../../../shared/ui';
 import { abrirSelectorSistema } from '../../../shared/ui/selector-sistema';
-import { ajustarHora, dateAHora, esHoraValida, fechaHoy, horaADate, horaAhora } from '../../../shared/ui/tiempo';
-import { avisoLote, buscarLoteInventario, TEXTO_AVISO_LOTE } from '../model/lotes-inventario';
+import { ajustarHora, dateAHora, esHoraValida, fechaHoy, fechaLegible, horaADate, horaAhora } from '../../../shared/ui/tiempo';
+import {
+  actualizarLotesDeInsumos,
+  avisoLote,
+  avisoSaldo,
+  descontarUso,
+  reemplazarLotesAgotados,
+  TEXTO_AVISO_LOTE,
+  type LoteConUso,
+  type UsoPorInsumo,
+} from '../model/lotes-inventario';
+import { useAgendaStore } from '../../agenda/model/agenda';
+import { LotesDescargadosRepository } from '../model/lotes-descargados.repository';
+import { UsoSinEnviarRepository } from '../model/uso-sin-enviar.repository';
+import { esperaAutoguardado } from '../model/autoguardado';
+import { SelectorLote } from './SelectorLote';
+import { log } from '../../../shared/log';
 import { avisar } from '../../../shared/ui/AvisoBreve';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
@@ -199,29 +216,17 @@ interface AtajoCampoProps {
   seleccionado?: boolean;
 }
 
-function AtajoCampo({
-  titulo, testID, onPress, accessibilityLabel = titulo, deshabilitado, seleccionado,
-}: AtajoCampoProps) {
+function AtajoCampo({ titulo, testID, onPress, accessibilityLabel, deshabilitado, seleccionado }: AtajoCampoProps) {
   return (
-    <Pressable
+    <Chip
+      rol="button"
       testID={testID}
+      etiqueta={titulo}
+      accesibleEtiqueta={accessibilityLabel}
+      seleccionado={seleccionado}
+      deshabilitado={deshabilitado}
       onPress={onPress}
-      disabled={deshabilitado}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: deshabilitado, selected: seleccionado }}
-      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-      style={({ pressed }) => [
-        styles.atajoCampo,
-        seleccionado && styles.atajoCampoSeleccionado,
-        (pressed || deshabilitado) && styles.controlAtenuado,
-      ]}
-    >
-      <View style={estiloFilaIcono}>
-        {seleccionado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
-        <Text style={[styles.textoAtajoCampo, seleccionado && styles.textoAtajoCampoSeleccionado]}>{titulo}</Text>
-      </View>
-    </Pressable>
+    />
   );
 }
 
@@ -253,8 +258,14 @@ function hidratarFormularioDesdeActa(
 ): FormularioCampo {
   if (!datosDrt) return base;
   const fotosUnificadas = fusionarFotosEvidencia(base.fotos ?? [], datosDrt.fotos ?? []);
+  const sinDiagnostico = !base.hallazgosDetalle?.trim() && !base.observacionesLibre?.trim();
   return {
     ...base,
+    // Borradores que guardaron estos textos solo en el acta: se traen al formulario, que es el que manda.
+    observacionesCliente: base.observacionesCliente?.trim() ? base.observacionesCliente : datosDrt.observacionesCliente ?? '',
+    ...(sinDiagnostico && datosDrt.resultadosRecomendaciones?.trim()
+      ? { observacionesLibre: datosDrt.resultadosRecomendaciones }
+      : {}),
     fecha: base.fecha || datosDrt.fecha,
     horaInicio: base.horaInicio || datosDrt.horaInicio,
     horaFin: base.horaFin || datosDrt.horaTermino,
@@ -711,6 +722,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const errorDrtDe = (campo: string): string | null =>
     faltantesDrtVisibles.find((f) => f.campo === campo)?.mensaje ?? null;
 
+  const irAlCeboRef = useRef(false);
   // Cada paso empieza arriba del todo.
   useEffect(() => {
     try {
@@ -742,7 +754,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   esDrtRef.current = esDrt;
   const servicioIdCargadoRef = useRef<string>(formulario.servicioId);
   const actividadAutoRef = useRef<string | null>(null);
-  const tipoTrampaAutoRef = useRef<boolean>(false);
+  const origenTipoTrampaRef = useRef<'auto' | 'manual' | undefined>(undefined);
   const montadoRef = useRef(true);
   const finalizandoRef = useRef(false);
   const finalizadoRef = useRef(false);
@@ -752,6 +764,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const guardadoFirmaEnCursoRef = useRef<Promise<void> | null>(null);
   const firmaAutoAplicadaRef = useRef<string | null>(null);
   const guardadoInmediatoRef = useRef(false);
+  /** Desde cuándo hay cambios sin guardar; null si todo está en el teléfono. */
+  const pendienteDesdeRef = useRef<number | null>(null);
 
   const mostrarConfirmacion = (tipo: 'borrador' | 'firma') => {
     if (!montadoRef.current) return;
@@ -799,7 +813,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
     if (borrador.servicioId !== servicioIdCargadoRef.current) {
       servicioIdCargadoRef.current = borrador.servicioId;
-      tipoTrampaAutoRef.current = false;
+      origenTipoTrampaRef.current = undefined;
       const nuevoForm = construirFormularioInicial(borrador, usuario);
       setFormulario(nuevoForm);
       setActa(construirActaInicial(borrador, nuevoForm, usuario));
@@ -898,10 +912,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
     cancelarAutoGuardado();
     // Tras agregar o quitar una foto se guarda enseguida: la foto ya está en el teléfono y el formulario debe saberlo.
-    const espera = guardadoInmediatoRef.current ? 0 : 1500;
+    pendienteDesdeRef.current ??= Date.now();
+    const espera = guardadoInmediatoRef.current ? 0 : esperaAutoguardado(Date.now(), pendienteDesdeRef.current);
     guardadoInmediatoRef.current = false;
     autoSaveTimerRef.current = setTimeout(() => {
       autoSaveTimerRef.current = null;
+      pendienteDesdeRef.current = null;
       if (finalizandoRef.current || finalizadoRef.current) {
         return;
       }
@@ -920,9 +936,48 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return cancelarAutoGuardado;
   }, [formulario, acta, finalizado, guardarFormulario, cancelarAutoGuardado]);
 
+  // Uso propio cerrado y sin enviar: se resta solo al mostrar, el borrador guarda el saldo del servidor.
+  const [usoSinEnviar, setUsoSinEnviar] = useState<UsoPorInsumo>(() => new Map());
+  const formularioConSaldo = useMemo(
+    () => usoSinEnviar.size === 0 ? formulario : {
+      ...formulario,
+      insumos: formulario.insumos.map((i) => {
+        const lotes = descontarUso(i.lotesDisponibles, usoSinEnviar.get(i.insumoId));
+        return lotes === i.lotesDisponibles ? i : { ...i, lotesDisponibles: lotes as LoteConUso[] };
+      }),
+    },
+    [formulario, usoSinEnviar],
+  );
+
+  // Los lotes de una descarga más reciente llegan también al servicio ya abierto; el lote elegido no se cambia.
+  const actualizarLotes = useCallback(async () => {
+    if (!usuarioId || estaBloqueadaRef.current) return;
+    try {
+      const descargados = await new LotesDescargadosRepository().obtener(usuarioId);
+      const uso = await new UsoSinEnviarRepository().obtener(descargados, ultimoFormularioRef.current.servicioId);
+      if (!montadoRef.current || estaBloqueadaRef.current || descargados.size === 0) return;
+      setUsoSinEnviar(uso);
+      setFormulario((prev) => {
+        const proponer = prev.tipoServicio !== 'DRT';
+        const recibidos = actualizarLotesDeInsumos(prev.insumos, descargados, prev.fecha, proponer);
+        const insumos = proponer ? reemplazarLotesAgotados(recibidos, uso, prev.fecha) : recibidos;
+        return insumos === prev.insumos ? prev : { ...prev, insumos };
+      });
+    } catch (error) {
+      log.warn('No se pudieron leer los lotes descargados:', error);
+    }
+  }, [usuarioId]);
+  // También cuando llega una agenda nueva con el servicio abierto (p. ej. al enviarse otro servicio): saldos al día.
+  const agendaRecibida = useAgendaStore((estado) => estado.items);
+  const sedesRecibidas = useAgendaStore((estado) => estado.sedesActivas);
+  useEffect(() => {
+    void actualizarLotes();
+  }, [actualizarLotes, agendaRecibida, sedesRecibidas]);
+
   guardarPendienteAhoraRef.current = () => {
     if (autoSaveTimerRef.current === null) return;
     cancelarAutoGuardado();
+    pendienteDesdeRef.current = null;
     if (finalizandoRef.current || finalizadoRef.current) return;
     void guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current);
   };
@@ -931,6 +986,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     if (typeof AppState?.addEventListener !== 'function') return undefined;
     const suscripcion = AppState.addEventListener('change', (estado) => {
       if (estado === 'background' || estado === 'inactive') guardarPendienteAhoraRef.current();
+      if (estado === 'active') void actualizarLotes();
     });
     return () => suscripcion?.remove?.();
   }, []);
@@ -1149,12 +1205,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   useEffect(() => {
     if (!esDrt || estaBloqueada || servicioId !== servicioIdCargadoRef.current) return;
-    if (tipoTrampa || tipoTrampaAutoRef.current) return;
-    const inferido = inferirTipoTrampaDesdeEstaciones(estacionesParaInferir);
-    // El contrato del acta solo permite los tipos individuales y NINGUNA.
-    if (!inferido || inferido === 'OTRA') return;
-    tipoTrampaAutoRef.current = true;
-    actualizarCampoActa((p) => (p.tipoTrampa ? p : { ...p, tipoTrampa: inferido }));
+    const propuesto = tipoTrampaSegunEstaciones(tipoTrampa, estacionesParaInferir, origenTipoTrampaRef.current);
+    if (propuesto === tipoTrampa) return;
+    origenTipoTrampaRef.current = 'auto';
+    actualizarCampoActa((p) => ({ ...p, tipoTrampa: propuesto }));
   }, [esDrt, estaBloqueada, servicioId, tipoTrampa, estacionesParaInferir, actualizarCampoActa]);
 
   const toggleEspecieRoedor = (esp: EspecieRoedorDrt) => {
@@ -1296,7 +1350,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       }
       mostrarConfirmacion('borrador');
     } catch {
-      if (montadoRef.current) setErrorValidacion('No se pudo guardar el borrador. Vuelve a intentarlo.');
+      if (montadoRef.current) setErrorValidacion('No se pudo guardar el borrador. Vuelva a intentarlo.');
     } finally {
       if (montadoRef.current) setGuardandoBorrador(false);
     }
@@ -1317,6 +1371,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     siguientePasoFaltante !== null && siguientePasoFaltante !== pasoActualNumero
       ? `Ir al paso ${siguientePasoFaltante}`
       : 'Revisar aquí';
+
+  /** Desde una estación a la que le falta el cebo de la visita: abre Datos y cebo a la altura de ese bloque. */
+  const completarCebo = () => {
+    irAlCeboRef.current = true;
+    irAlPaso(1);
+  };
 
   const irAlSiguientePasoConError = () => {
     if (siguientePasoFaltante === null) return;
@@ -1692,7 +1752,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         ) : (
           <View>
             <Text style={styles.indicacionBloque}>
-              Desmarca los equipos que no usaste.
+              Desmarque los equipos que no usó.
             </Text>
             <Text accessibilityLiveRegion="polite" style={styles.labelInput}>
               {confirmados} de {equiposDisponibles.length} equipos marcados
@@ -1753,27 +1813,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         {[...opcionesCatalogo.metodos, ...formulario.metodos.filter((m) => !opcionesCatalogo.metodos.includes(m))].map((metodo) => {
           const activo = formulario.metodos.includes(metodo);
           return (
-            <TouchableOpacity
+            <Chip
               key={metodo}
+              rol="checkbox"
               testID={`metodo-chip-${metodo}`}
+              etiqueta={metodo}
+              seleccionado={activo}
+              deshabilitado={estaBloqueada}
               onPress={() => toggleMetodo(metodo)}
-              style={[styles.chipMetodo, activo && styles.chipMetodoActivo]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-              accessibilityLabel={metodo}
-            >
-              <View style={estiloFilaIcono}>
-                <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
-                <Text
-                  style={[
-                    styles.textoChipMetodo,
-                    activo && styles.textoChipMetodoActivo,
-                  ]}
-                >
-                  {metodo}
-                </Text>
-              </View>
-            </TouchableOpacity>
+            />
           );
         })}
       </View>
@@ -1863,23 +1911,41 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     );
   };
 
-  const renderCeboVisita = () => {
+  /** Insumo raticida del servicio: sus lotes son los que se ofrecen para el cebo. */
+  const insumoDelCebo = () => {
     const principio = drtUi.drtLocal.ceboVisita.componenteActivo?.trim().toLowerCase();
     const idCebo = formulario.drtLocal && 'insumoCebo' in formulario.drtLocal
       ? (formulario.drtLocal as { insumoCebo?: { id?: string } }).insumoCebo?.id
       : undefined;
-    const insumoCebo = formulario.insumos.find((i) => idCebo && i.insumoId === idCebo)
-      ?? formulario.insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio && i.lotesDisponibles)
-      ?? formulario.insumos.find((i) => i.lotesDisponibles?.length);
+    const { insumos } = formularioConSaldo;
+    return insumos.find((i) => idCebo && i.insumoId === idCebo)
+      ?? insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio && i.lotesDisponibles)
+      ?? insumos.find((i) => i.lotesDisponibles?.length);
+  };
+
+  const renderCeboVisita = () => {
+    const insumoCebo = insumoDelCebo();
     return (
+      <View
+        testID="bloque-cebo-visita"
+        style={styles.bloqueCebo}
+        onLayout={(e) => {
+          if (!irAlCeboRef.current) return;
+          irAlCeboRef.current = false;
+          scrollRef.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
+        }}
+      >
+      <Text style={styles.tituloSeccionDetalle} accessibilityRole="header">Cebo de la visita</Text>
       <PasoCeboVisitaDrt
         cebo={drtUi.drtLocal.ceboVisita}
         lotesDisponibles={insumoCebo?.lotesDisponibles}
+        lotesActualizadosEn={insumoCebo?.lotesActualizadosEn}
         bloqueada={estaBloqueada}
         errorDe={errorDrtDe}
         onCambiar={drtUi.cambiarCeboVisita}
         fechaServicio={formulario.fecha}
       />
+      </View>
     );
   };
 
@@ -1901,7 +1967,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       onVolverAlCalculo={drtUi.volverAlCalculo}
       onCambiarTipoTrampa={(tt) => {
         if (estaBloqueadaRef.current) return;
-        tipoTrampaAutoRef.current = true;
+        origenTipoTrampaRef.current = 'manual';
         actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }));
       }}
       onToggleEspecie={toggleEspecieRoedor}
@@ -1916,22 +1982,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           <View style={styles.pasoCuerpo}>
             {formulario.prellenadoDesdeFecha ? (
               <Text testID="aviso-prellenado-ultima-visita" style={styles.indicacionBloque}>
-                Sugerido desde visita del {formulario.prellenadoDesdeFecha} (editable).
+                Sugerido desde visita del {fechaLegible(formulario.prellenadoDesdeFecha) || formulario.prellenadoDesdeFecha} (editable).
               </Text>
             ) : null}
             <View style={styles.cardInfo}>
-              <Text style={styles.labelFijo}>Cliente</Text>
-              <Text style={styles.valorFijo}>{formulario.clienteRazon || 'No especificado'}</Text>
-              <Text style={styles.labelFijo}>Sede o proyecto</Text>
-              <Text style={styles.valorFijo}>{formulario.proyectoNombre}</Text>
+              <Text style={styles.valorFijo}>{formulario.clienteRazon || 'Cliente no especificado'}</Text>
+              <Text style={styles.valorSecundario}>
+                {[formulario.proyectoNombre, formulario.servicioEtiqueta].filter(Boolean).join(' · ')}
+              </Text>
               {formulario.sedeDireccion ? (
-                <View>
-                  <Text style={styles.labelFijo}>Dirección</Text>
-                  <Text style={styles.valorFijo}>{formulario.sedeDireccion}</Text>
-                </View>
+                <Text style={styles.valorSecundario}>{formulario.sedeDireccion}</Text>
               ) : null}
-              <Text style={styles.labelFijo}>Tipo de servicio</Text>
-              <Text style={styles.valorFijo}>{formulario.servicioEtiqueta}</Text>
             </View>
 
             <SelectorFecha
@@ -1942,6 +2003,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               error={esDrt ? errorDrtDe('fecha') : null}
               onCambio={(f) => cambiar('fecha', f)}
             />
+            <View style={styles.camposInsumo}>
+            <View style={styles.campoInsumo}>
             <SelectorHora
               testID="selector-hora-inicio"
               label="Hora de inicio"
@@ -1950,9 +2013,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onCambio={(h) => cambiar('horaInicio', h)}
               deshabilitado={estaBloqueada}
             />
-            {renderHoraTermino()}
-
-            <View style={styles.campoLleno}>
+            </View>
+            <View style={styles.campoInsumo}>{renderHoraTermino()}</View>
+            <View style={styles.campoInsumo}>
               <Text style={styles.labelInput}>Áreas atendidas</Text>
               <TextInput
                 testID="input-areas-atendidas"
@@ -1967,7 +2030,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </View>
 
             {esDrt ? (
-              <View style={styles.campoLleno}>
+              <View style={styles.campoInsumo}>
                 <Text style={styles.labelInput}>Área tratada (m²)</Text>
                 <CampoDecimal
                   testID="input-area-tratada"
@@ -1986,6 +2049,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 ) : null}
               </View>
             ) : null}
+            </View>
 
             {esDrt ? (
               <View style={styles.campoLleno}>
@@ -2020,7 +2084,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </View>
             {esDrt ? (
               <Text testID="aviso-insumo-drt-calculado" style={styles.indicacionBloque}>
-                El consumo del cebo se calcula desde las estaciones. Solo edita o marca otro insumo si aplicaste un producto adicional.
+                El consumo del cebo se calcula desde las estaciones. Solo edite o marque otro insumo si aplicó un producto adicional.
               </Text>
             ) : null}
 
@@ -2057,11 +2121,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             ) : null}
 
             {formulario.insumos.map((ins, index) => {
-              const lotesSugeridos = lotesSugeridosInsumo(formulario, ins.insumoId);
-              const loteInventario = buscarLoteInventario(ins.lote, ins.lotesDisponibles);
-              // D2a-2: con un lote del inventario, el vencimiento es el del lote y no se edita.
-              const vencimientoDelLote = Boolean(loteInventario?.fechaVencimiento && loteInventario.fechaVencimiento === ins.vencimiento);
-              const aviso = avisoLote(ins.lote, ins.vencimiento, ins.lotesDisponibles, formulario.fecha);
+              const lotesSugeridos = lotesSugeridosInsumo(formularioConSaldo, ins.insumoId);
+              const inventario = formularioConSaldo.insumos.find((i) => i.insumoId === ins.insumoId)?.lotesDisponibles;
               const dosisReal = normalizarDosis(ins.dosisReal);
               const dosisReferencia = normalizarDosis(ins.dosisReferencial);
               const advertenciaDosis = dosisReal && dosisReferencia && dosisReal !== dosisReferencia;
@@ -2098,23 +2159,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         const etiqueta = aplicado ? 'Aplicado' : 'No aplicado';
                         const activo = Boolean(ins.aplicado) === aplicado;
                         return (
-                          <TouchableOpacity
+                          <Chip
                             key={etiqueta}
                             testID={`insumo-toggle-${aplicado ? 'aplicado' : 'no-aplicado'}-${ins.insumoId}`}
+                            etiqueta={etiqueta}
+                            accesibleEtiqueta={`${etiqueta}: ${ins.nombreComercial || 'Insumo químico'}`}
+                            seleccionado={activo}
+                            deshabilitado={estaBloqueada}
                             onPress={() => cambiarInsumo(ins.insumoId, { aplicado })}
-                            disabled={estaBloqueada}
-                            style={[styles.toggleInsumo, activo && styles.toggleInsumoActivo]}
-                            accessibilityRole="radio"
-                            accessibilityState={{ checked: activo, disabled: estaBloqueada }}
-                            accessibilityLabel={`${etiqueta}: ${ins.nombreComercial || 'Insumo químico'}`}
-                          >
-                            <View style={estiloFilaIcono}>
-                              {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
-                              <Text style={[styles.textoToggleInsumo, activo && styles.textoToggleInsumoActivo]}>
-                                {etiqueta}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
+                          />
                         );
                       })}
                     </View>
@@ -2124,82 +2177,42 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     <View>
                       {referencia}
                       <Text testID={`ayuda-insumo-${ins.insumoId}`} style={styles.ayudaInsumo}>
-                        Marca «Aplicado» para registrar lote y consumo.
+                        Marque «Aplicado» para registrar lote y consumo.
                       </Text>
                     </View>
                   ) : null}
 
                   {ins.aplicado ? (
                     <View style={styles.camposInsumo}>
-                      {lotesSugeridos.length > 0 ? (
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          contentContainerStyle={styles.filaAtajosScroll}
-                          testID={`lotes-sugeridos-${ins.insumoId}`}
-                        >
-                          {lotesSugeridos.map(({ lote, vencimiento, cantidadDisponible, unidadMedida }) => {
-                            const stock = cantidadDisponible === undefined
-                              ? undefined
-                              : `${cantidadDisponible}${unidadMedida ? ` ${unidadMedida}` : ''}`;
-                            return (
-                              <AtajoCampo
-                                key={lote}
-                                testID={`lote-chip-${ins.insumoId}-${lote}`}
-                                titulo={stock === undefined ? lote : `${lote} · ${stock}`}
-                                accessibilityLabel={`Usar lote ${lote} para ${ins.nombreComercial || 'el insumo'}${stock === undefined ? '' : `, stock disponible ${stock}`}${vencimiento ? `, vence ${vencimiento}` : ''}`}
-                                seleccionado={ins.lote === lote}
-                                deshabilitado={estaBloqueada}
-                                onPress={() => cambiarInsumo(ins.insumoId, {
-                                  lote,
-                                  vencimiento: vencimiento || (ins.lote === lote ? ins.vencimiento : ''),
-                                })}
-                              />
-                            );
-                          })}
-                        </ScrollView>
-                      ) : null}
-                      <View style={styles.campoLleno}>
-                        <Text style={styles.labelInput}>N° de lote (*)</Text>
-                        <TextInput
-                          testID={`input-lote-${ins.insumoId}`}
-                          style={[
-                            styles.inputTexto,
-                            errorCampo(`insumos.${ins.insumoId}.lote`) ? styles.inputConError : null,
-                          ]}
-                          value={ins.lote}
-                          editable={!estaBloqueada}
-                          onChangeText={(t) =>
-                            cambiarInsumo(ins.insumoId, { lote: t })
-                          }
-                          placeholder="Ej. L-2451-SA"
-                          placeholderTextColor={TOKENS.placeholder}
-                        />
-                        {errorCampo(`insumos.${ins.insumoId}.lote`) ? (
-                          <Text style={styles.textoErrorInline}>
-                            {errorCampo(`insumos.${ins.insumoId}.lote`)}
-                          </Text>
-                        ) : null}
+                      <View style={styles.campoInsumoAncho}>
+                      <SelectorLote
+                        titulo="Lote aplicado (*)"
+                        lote={ins.lote}
+                        vencimiento={ins.vencimiento || undefined}
+                        inventario={inventario}
+                        opciones={lotesSugeridos}
+                        actualizadoEn={ins.lotesActualizadosEn}
+                        hoy={formulario.fecha}
+                        cantidad={ins.cantidad}
+                        unidad={ins.unidad}
+                        bloqueada={estaBloqueada}
+                        errorLote={errorCampo(`insumos.${ins.insumoId}.lote`)}
+                        errorVencimiento={errorCampo(`insumos.${ins.insumoId}.vencimiento`)}
+                        onCambiar={({ lote, vencimiento }) => cambiarInsumo(ins.insumoId, {
+                          ...(lote !== ins.lote ? { lote } : {}),
+                          ...((vencimiento ?? '') !== ins.vencimiento ? { vencimiento: vencimiento ?? '' } : {}),
+                        })}
+                        testIDs={{
+                          grupo: `lotes-sugeridos-${ins.insumoId}`,
+                          opcion: `lote-chip-${ins.insumoId}`,
+                          entrada: `input-lote-${ins.insumoId}`,
+                          vencimiento: `input-vencimiento-${ins.insumoId}`,
+                          aviso: `aviso-lote-${ins.insumoId}`,
+                        }}
+                      />
                       </View>
 
-                      {aviso ? (
-                        <Text testID={`aviso-lote-${ins.insumoId}`} accessibilityLiveRegion="polite" style={styles.avisoDosisModificada}>
-                          {TEXTO_AVISO_LOTE[aviso]}
-                        </Text>
-                      ) : null}
-
-                      <SelectorFecha
-                        testID={`input-vencimiento-${ins.insumoId}`}
-                        label={vencimientoDelLote ? 'Vencimiento (del lote)' : 'Vencimiento (*)'}
-                        valor={ins.vencimiento}
-                        error={errorCampo(`insumos.${ins.insumoId}.vencimiento`)}
-                        onCambio={(f) => cambiarInsumo(ins.insumoId, { vencimiento: f })}
-                        mostrarHoy={false}
-                        minimo={formulario.fecha}
-                        deshabilitado={estaBloqueada || vencimientoDelLote}
-                      />
-
-                      <View style={styles.campoLleno}>
+                      <View style={styles.campoInsumo}>
                         <Text style={styles.labelInput}>
                           {ins.lotesAdicionales?.length ? `Cantidad utilizada del lote ${ins.lote} (*)` : 'Cantidad utilizada (*)'}
                         </Text>
@@ -2234,14 +2247,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
                       {ins.lotesAdicionales?.map((l) => {
                         const claveError = `insumos.${ins.insumoId}.lotes.${l.lote}`;
-                        const avisoAdicional = avisoLote(l.lote, l.vencimiento, ins.lotesDisponibles, formulario.fecha);
+                        const saldoAdicional = avisoSaldo(l.cantidad, l.unidad, l.lote, inventario);
+                        const avisoAdicional = avisoLote(l.lote, l.vencimiento, inventario, formulario.fecha);
                         return (
-                          <View key={l.lote} testID={`lote-adicional-${ins.insumoId}-${l.lote}`} style={styles.campoLleno}>
+                          <View key={l.lote} testID={`lote-adicional-${ins.insumoId}-${l.lote}`} style={styles.campoInsumo}>
                             <Text style={styles.labelInput}>
                               {`Cantidad utilizada del lote ${l.lote || 'sin número'} (*)`}
                             </Text>
                             <Text style={styles.ayudaInsumo}>
-                              {`Usado en las estaciones${l.vencimiento ? ` · vence ${l.vencimiento}` : ''}. Se descuenta y figura en el informe por separado.`}
+                              {`Usado en las estaciones${l.vencimiento ? ` · vence ${fechaLegible(l.vencimiento)}` : ''}. Se descuenta y figura en el informe por separado.`}
                             </Text>
                             <View style={styles.filaCantidadFija}>
                               <TextInput
@@ -2262,6 +2276,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                               ) : null}
                             </View>
                             {errorCampo(claveError) ? <Text style={styles.textoErrorInline}>{errorCampo(claveError)}</Text> : null}
+                            {saldoAdicional ? <AlertBanner tipo="advertencia" mensaje={saldoAdicional} /> : null}
                             {avisoAdicional ? (
                               <Text accessibilityLiveRegion="polite" style={styles.avisoDosisModificada}>
                                 {TEXTO_AVISO_LOTE[avisoAdicional]}
@@ -2272,7 +2287,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       })}
 
                       {ins.unidadFija && ins.unidad ? null : (
-                      <View style={styles.campoLleno}>
+                      <View style={styles.campoInsumo}>
                         <Text style={styles.labelInput}>Unidad de medida</Text>
                         <View
                           testID={`selector-unidad-${ins.insumoId}`}
@@ -2282,36 +2297,22 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                             const unidLower = unid.toLowerCase();
                             const activa = ins.unidad?.toLowerCase() === unidLower;
                             return (
-                              <TouchableOpacity
+                              <Chip
                                 key={unid}
                                 testID={`unidad-chip-${ins.insumoId}-${unidLower}`}
-                                onPress={() =>
-                                  cambiarInsumo(ins.insumoId, { unidad: unidLower })
-                                }
-                                style={[
-                                  styles.chipUnidad,
-                                  activa && styles.chipUnidadActivo,
-                                ]}
-                                accessibilityRole="button"
-                                accessibilityState={{ selected: !!activa }}
-                                accessibilityLabel={`Unidad ${unidLower}`}
-                              >
-                                <Text
-                                  style={[
-                                    styles.textoChipUnidad,
-                                    activa && styles.textoChipUnidadActivo,
-                                  ]}
-                                >
-                                  {unidLower}
-                                </Text>
-                              </TouchableOpacity>
+                                etiqueta={unidLower}
+                                accesibleEtiqueta={`Unidad ${unidLower}`}
+                                seleccionado={activa}
+                                deshabilitado={estaBloqueada}
+                                onPress={() => cambiarInsumo(ins.insumoId, { unidad: unidLower })}
+                              />
                             );
                           })}
                         </View>
                       </View>
                       )}
 
-                      <View style={styles.campoLleno}>
+                      <View style={styles.campoInsumo}>
                         <Text style={styles.labelInput}>Dosis aplicada (opcional)</Text>
                         <Text testID={`ayuda-dosis-cantidad-${ins.insumoId}`} style={styles.ayudaInsumo}>
                           Dosis = concentración preparada; Cantidad = total de producto usado en la visita.
@@ -2350,7 +2351,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         ) : null}
                       </View>
 
-                      <View style={styles.campoLleno}>
+                      <View style={styles.campoInsumo}>
                         <Text style={styles.labelInput}>Zonas o áreas tratadas (*)</Text>
                         <TextInput
                           testID={`input-zonas-${ins.insumoId}`}
@@ -2498,6 +2499,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         return (
           <RecorridoEstaciones
             primeraVisita={!!actaSincronizada.primeraVisita}
+            actividad={actaSincronizada.actividad}
+            onMarcarNoInspeccionadas={estacionesUi.marcarPendientesNoInspeccionadas}
             estaciones={actaSincronizada.planillaEstaciones}
             bloqueada={estaBloqueada}
             estacionSeleccionada={estacionesUi.estacionSeleccionada}
@@ -2527,6 +2530,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               coincide: (e) => estacionCoincideConCebo(e, drtUi.drtLocal.ceboVisita),
               onMarcarPropio: drtUi.marcarCeboPropio,
               onUsarVisita: drtUi.usarCeboVisita,
+              falta: faltaEnCeboVisita(drtUi.drtLocal.ceboVisita),
+              onCompletar: completarCebo,
+              lotes: insumoDelCebo()?.lotesDisponibles,
+              lotesActualizadosEn: insumoDelCebo()?.lotesActualizadosEn,
+              fechaServicio: formulario.fecha,
             }}
             onSeleccionarEstacion={estacionesUi.elegirEstacion}
             onDeseleccionarEstacion={estacionesUi.deseleccionarEstacion}
@@ -2572,17 +2580,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     const etiqueta = valor ? 'Sí' : 'No';
                     const activo = formulario.certificadoEntregado === valor;
                     return (
-                      <TouchableOpacity
+                      <Chip
                         key={etiqueta}
                         testID={`certificado-entregado-${valor ? 'si' : 'no'}`}
+                        etiqueta={etiqueta}
+                        accesibleEtiqueta={`Certificado entregado: ${etiqueta}`}
+                        seleccionado={activo}
                         onPress={() => cambiar('certificadoEntregado', valor)}
-                        style={[styles.botonOpcion, activo && styles.botonOpcionActivo]}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: activo }}
-                        accessibilityLabel={`Certificado entregado: ${etiqueta}`}
-                      >
-                        <Text style={[styles.textoBotonOpcion, activo && styles.textoBotonOpcionActivo]}>{etiqueta}</Text>
-                      </TouchableOpacity>
+                      />
                     );
                   })}
                 </View>
@@ -2976,6 +2981,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 };
 
 
+/** Ancho máximo del formulario (dp): dos columnas de campos sin renglones demasiado largos. */
+const ANCHO_MAXIMO_FORMULARIO = 960;
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -2991,6 +2999,7 @@ const styles = StyleSheet.create({
   alerta: {
     marginBottom: TOKENS.esp.sm,
   },
+  bloqueCebo: { gap: TOKENS.esp.sm, marginTop: TOKENS.esp.md },
   pasoCuerpo: {
     gap: TOKENS.esp.xs,
   },
@@ -3002,10 +3011,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: TOKENS.esp.sm,
-  },
-  cabeceraRecorrido: {
-    paddingHorizontal: TOKENS.esp.md,
-    marginBottom: TOKENS.esp.xs,
   },
   tituloEnFila: {
     flex: 1,
@@ -3023,34 +3028,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: TOKENS.esp.sm,
   },
-  filaAtajosScroll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: TOKENS.esp.sm,
-    paddingVertical: 2,
-  },
-  atajoCampo: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: TOKENS.esp.md,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    backgroundColor: TOKENS.panelRaised,
-    flexShrink: 1,
-  },
-  atajoCampoSeleccionado: {
-    borderColor: TOKENS.marca,
-    borderWidth: 1.5,
-    backgroundColor: TOKENS.verdeInk,
-  },
   textoAtajoCampo: {
     ...fuente('700'),
     color: TOKENS.ink,
     fontSize: TOKENS.fs.cuerpo,
-  },
-  textoAtajoCampoSeleccionado: {
-    color: TOKENS.marca,
   },
   botonPlegable: {
     minHeight: TOKENS.toque,
@@ -3060,6 +3041,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   campoHoraTermino: {
+    marginTop: 4,
     gap: TOKENS.esp.xs,
     marginBottom: TOKENS.esp.sm,
   },
@@ -3199,83 +3181,16 @@ const styles = StyleSheet.create({
     ...fuente('800'),
     color: TOKENS.marca,
   },
-  barraSegura: {
-    backgroundColor: TOKENS.panelRaised,
-    borderTopWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-  },
-  barraAccionesFija: {
-    padding: TOKENS.esp.md,
-    flexDirection: 'column',
-    gap: TOKENS.esp.xs,
-  },
-  filaNavegacion: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    gap: TOKENS.esp.sm,
-  },
-  botonBarra: {
-    flex: 1,
-    minHeight: TOKENS.toquePrincipal,
-    height: TOKENS.toquePrincipal,
-  },
-  filaBorrador: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: TOKENS.esp.md,
-  },
-  botonBorrador: {
-    minHeight: TOKENS.toque,
-    height: TOKENS.toque,
-  },
-  confirmacionGuardadoTexto: {
-    fontSize: TOKENS.fs.etiqueta,
-    ...fuente('700'),
-    color: TOKENS.verde,
-    flex: 1,
-  },
   scroll: {
     flex: 1,
   },
+  // En tableta el contenido no se estira a todo el ancho: los campos quedan legibles y centrados.
   scrollContent: {
+    width: '100%',
+    maxWidth: ANCHO_MAXIMO_FORMULARIO,
+    alignSelf: 'center',
     padding: 16,
     paddingBottom: 40,
-  },
-  bloque: {
-    backgroundColor: TOKENS.panel,
-    borderRadius: TOKENS.radiusMd,
-    padding: 14,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: TOKENS.rule,
-  },
-  bloqueConError: {
-    borderColor: TOKENS.rojo,
-    borderWidth: 2,
-  },
-  bloqueHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  bloqueNumero: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: TOKENS.marca,
-    color: TOKENS.sobreColor,
-    textAlign: 'center',
-    lineHeight: 24,
-    ...fuente('800'),
-    fontSize: TOKENS.fs.etiqueta,
-    marginRight: 8,
-  },
-  bloqueTitulo: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('800'),
-    color: TOKENS.ink,
-    flex: 1,
   },
   cardInfo: {
     backgroundColor: TOKENS.panelRaised,
@@ -3285,24 +3200,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: TOKENS.rule,
   },
-  labelFijo: {
-    fontSize: TOKENS.fs.etiqueta,
-    color: TOKENS.inkFaint,
-    ...fuente('700'),
-  },
-  valorFijo: {
-    fontSize: TOKENS.fs.cuerpo,
-    color: TOKENS.ink,
-    ...fuente('600'),
-    marginBottom: 4,
-  },
-  filaHoras: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 8,
-  },
+  valorFijo: { fontSize: TOKENS.fs.cuerpo, color: TOKENS.ink, ...fuente('700') },
+  valorSecundario: { fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkSoft, ...fuente('500'), marginTop: 2 },
+  // Con letra grande o pantalla angosta los pares pasan a una columna en vez de partir palabras.
   campoMitad: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 160,
   },
   campoTercio: {
     flex: 1,
@@ -3313,6 +3217,7 @@ const styles = StyleSheet.create({
   },
   filaDobleInput: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
     marginBottom: 8,
   },
@@ -3345,72 +3250,11 @@ const styles = StyleSheet.create({
     minHeight: 80,
     textAlignVertical: 'top',
   },
-  subtituloSeccion: {
-    fontSize: TOKENS.fs.etiqueta,
-    ...fuente('800'),
-    color: TOKENS.inkSoft,
-    marginTop: 8,
-    marginBottom: 6,
-  },
   contenedorChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginBottom: 8,
-  },
-  chipTecnico: {
-    maxWidth: '100%',
-    backgroundColor: TOKENS.verdeInk,
-    borderWidth: 1,
-    borderColor: TOKENS.verde,
-    borderRadius: 24,
-    minHeight: TOKENS.toque,
-    paddingLeft: 14,
-    paddingRight: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  textoChipTecnico: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.verde,
-    paddingRight: 10,
-    flexShrink: 1,
-  },
-  botonRemoverChip: {
-    minWidth: TOKENS.toque,
-    minHeight: TOKENS.toque,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: -10,
-  },
-  textoRemoverChip: {
-    fontSize: TOKENS.fs.destacado,
-    ...fuente('800'),
-    color: TOKENS.verde,
-  },
-  filaAgregarColega: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-  },
-  inputFlex: {
-    flex: 1,
-  },
-  botonAgregarColega: {
-    backgroundColor: TOKENS.panelRaised,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  textoBotonAgregarColega: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.ink,
   },
   indicacionBloque: {
     fontSize: TOKENS.fs.cuerpo,
@@ -3419,9 +3263,13 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   listaEquipos: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   itemEquipo: {
+    flexGrow: 1,
+    flexBasis: 280,
     backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
     borderColor: TOKENS.rule,
@@ -3526,36 +3374,26 @@ const styles = StyleSheet.create({
     color: TOKENS.ink,
     marginTop: 4,
   },
+  // Dos columnas cuando caben dos campos de 300 dp (tableta o celular apaisado); una en celular.
   camposInsumo: {
     marginTop: 4,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: TOKENS.esp.lg,
+  },
+  campoInsumo: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 300,
+    marginBottom: 8,
+  },
+  campoInsumoAncho: {
+    width: '100%',
   },
   selectorUnidad: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: TOKENS.esp.sm,
-  },
-  chipUnidad: {
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    minWidth: TOKENS.toque,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  chipUnidadActivo: {
-    backgroundColor: TOKENS.marca,
-    borderColor: TOKENS.marca,
-  },
-  textoChipUnidad: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.ink,
-  },
-  textoChipUnidadActivo: {
-    color: TOKENS.sobreColor,
   },
   avisoDosisModificada: {
     fontSize: TOKENS.fs.etiqueta,
@@ -3563,78 +3401,11 @@ const styles = StyleSheet.create({
     ...fuente('600'),
     marginTop: 4,
   },
-  chipMetodo: {
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  chipMetodoActivo: {
-    backgroundColor: TOKENS.verdeInk,
-    borderColor: TOKENS.marca,
-  },
-  textoChipMetodo: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.ink,
-  },
-  textoChipMetodoActivo: {
-    color: TOKENS.marca,
-  },
   filaBotonesSeleccion: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     marginBottom: 10,
-  },
-  botonOpcion: {
-    flex: 1,
-    minWidth: 80,
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  botonOpcionActivo: {
-    backgroundColor: TOKENS.marca,
-    borderColor: TOKENS.marca,
-  },
-  textoBotonOpcion: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.ink,
-  },
-  textoBotonOpcionActivo: {
-    color: TOKENS.sobreColor,
-  },
-  chipTexto: {
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    marginBottom: 4,
-  },
-  chipTextoActivo: {
-    backgroundColor: TOKENS.verdeInk,
-    borderColor: TOKENS.marca,
-  },
-  textoChipTexto: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('400'),
-    color: TOKENS.ink,
-  },
-  textoChipTextoActivo: {
-    color: TOKENS.marca,
-    ...fuente('700'),
   },
   itemDisponibilidad: {
     flexDirection: 'row',
@@ -3709,17 +3480,6 @@ const styles = StyleSheet.create({
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('400'),
     color: TOKENS.info,
-  },
-  bloquePlanillaDrt: {
-    marginBottom: 16,
-  },
-  accionesFinales: {
-    gap: 12,
-    marginTop: 8,
-  },
-  botonAccion: {
-    width: '100%',
-    height: TOKENS.toquePrincipal,
   },
   filaCantidadFija: {
     flexDirection: 'row',

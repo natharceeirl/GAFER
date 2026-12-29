@@ -34,3 +34,10 @@ export function textoLeyendaEstaciones(r: ResumenEstaciones): string {
   if (r.incompletas > 0) partes.push(plural(r.incompletas, 'incompleta', 'incompletas'));
   return partes.join(' · ');
 }
+
+/** El ejemplo acompaña a lo que se pregunta: no se sugiere una tapa rota cuando falta el motivo de acceso. */
+export function ejemploObservacion(est: { estado?: string | null; estadoFisico?: string | null }): string {
+  if (est.estado === 'SIN_ACCESO') return 'Ej. Área cerrada con llave';
+  if (est.estado === 'EXTRAVIADA') return 'Ej. No está en su lugar; se avisó al encargado';
+  return 'Ej. Tapa rota por golpe de montacargas';
+}

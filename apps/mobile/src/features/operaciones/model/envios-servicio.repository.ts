@@ -24,6 +24,8 @@ export interface EnvioServicio {
   cierre: EstadoCierreServicio;
   /** Insumos aplicados y equipos usados que el cierre congela en el informe (del formulario de campo). */
   datosCierre: CerrarInspeccion | null;
+  /** En una corrección, lo que el cierre anterior ya envió: el servidor solo descuenta del stock la diferencia. */
+  datosCierrePrevio: CerrarInspeccion | null;
   /** Aviso para el técnico y la oficina sobre el cierre (por ejemplo, insumos que el servidor no conoce). */
   avisoCierre: string | null;
   intentosCierre: number;
@@ -38,6 +40,7 @@ interface FilaEnvioServicio {
   inspeccion_id: string | null;
   cierre: string;
   cierre_payload_json: string | null;
+  cierre_previo_json: string | null;
   aviso_cierre: string | null;
   intentos_cierre: number;
   ultimo_error: string | null;
@@ -52,6 +55,7 @@ function mapear(fila: FilaEnvioServicio): EnvioServicio {
     inspeccionId: fila.inspeccion_id,
     cierre: fila.cierre as EstadoCierreServicio,
     datosCierre: leerDatosCierre(fila.cierre_payload_json),
+    datosCierrePrevio: leerDatosCierre(fila.cierre_previo_json),
     avisoCierre: fila.aviso_cierre ?? null,
     intentosCierre: Number(fila.intentos_cierre ?? 0),
     ultimoError: fila.ultimo_error,
@@ -118,6 +122,7 @@ export class EnviosServicioRepository {
            WHEN envios_servicio.visita_id IS excluded.visita_id THEN envios_servicio.inspeccion_id
            ELSE NULL END,
          cierre_payload_json = CASE WHEN envios_servicio.cierre = 'CERRADO' THEN NULL ELSE envios_servicio.cierre_payload_json END,
+         cierre_previo_json = CASE WHEN envios_servicio.cierre = 'CERRADO' THEN NULL ELSE envios_servicio.cierre_previo_json END,
          aviso_cierre = CASE WHEN envios_servicio.cierre = 'CERRADO' THEN NULL ELSE envios_servicio.aviso_cierre END,
          visita_id = excluded.visita_id,
          cierre = 'SIN_SOLICITAR',
@@ -257,19 +262,33 @@ export class EnviosServicioRepository {
   /** Un servicio OBSERVADO vuelve a editarse como borrador; al finalizarlo se reenvía y se cierra otra vez. */
   async reabrirParaCorreccion(
     servicioId: string,
-    datos: { usuarioId: string; inspeccionId: string; visitaId: string | null },
+    datos: {
+      usuarioId: string;
+      inspeccionId: string;
+      visitaId: string | null;
+      /** Lo que el servidor tiene del envío anterior; sin esto se usa lo que este teléfono envió. */
+      datosEnviados?: CerrarInspeccion;
+    },
   ): Promise<void> {
     await this.getDb().runAsync(
-      `INSERT INTO envios_servicio (servicio_id, usuario_id, visita_id, inspeccion_id, cierre, actualizado_en)
-       VALUES (?, ?, ?, ?, 'SIN_SOLICITAR', ?)
+      `INSERT INTO envios_servicio (servicio_id, usuario_id, visita_id, inspeccion_id, cierre_previo_json, cierre, actualizado_en)
+       VALUES (?, ?, ?, ?, ?, 'SIN_SOLICITAR', ?)
        ON CONFLICT(servicio_id, usuario_id) DO UPDATE SET
          visita_id = excluded.visita_id,
          inspeccion_id = excluded.inspeccion_id,
+         cierre_previo_json = COALESCE(excluded.cierre_previo_json, envios_servicio.cierre_payload_json),
          cierre = 'SIN_SOLICITAR',
          intentos_cierre = 0,
          ultimo_error = NULL,
          actualizado_en = excluded.actualizado_en;`,
-      [servicioId, datos.usuarioId, datos.visitaId, datos.inspeccionId, new Date().toISOString()],
+      [
+        servicioId,
+        datos.usuarioId,
+        datos.visitaId,
+        datos.inspeccionId,
+        datos.datosEnviados ? JSON.stringify(datos.datosEnviados) : null,
+        new Date().toISOString(),
+      ],
     );
   }
 }

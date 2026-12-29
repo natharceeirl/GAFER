@@ -132,7 +132,7 @@ function PerfilTecnicoAbierto({
               <Text testID="perfil-cargo" style={styles.valorDato}>{formatearCargo(cargo)}</Text>
             </View>
             <Text style={styles.notaAdmin}>
-              Para cambiar tu contraseña o actualizar tus datos personales, solicítalo al Administrador.
+              Para cambiar su contraseña o actualizar sus datos personales, solicítelo al Administrador.
             </Text>
           </View>
 

@@ -7,6 +7,7 @@ const { testRuntime, rnTools } = await vi.hoisted(async () => {
 
 vi.mock('react', () => testRuntime.reactMock);
 vi.mock('react-native', () => rnTools.rnMock);
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'View' }));
 
 import type { ValorCampoPersonalizado } from '@gafer/contracts';
 import { CamposPersonalizadosPaso } from './CamposPersonalizadosPaso';
@@ -58,7 +59,7 @@ describe('CamposPersonalizadosPaso (§4.5)', () => {
     expect(onCambio).toHaveBeenLastCalledWith('c2', 'Libre');
     presionar('campo-personalizado-c3-No');
     expect(onCambio).toHaveBeenLastCalledWith('c3', false);
-    expect(testRuntime.getByTestId('campo-personalizado-c4-Tarde').props.accessibilityState).toEqual({ selected: true });
+    expect(testRuntime.getByTestId('campo-personalizado-c4-Tarde').props.accessibilityState).toMatchObject({ selected: true });
     presionar('campo-personalizado-c4-Mañana');
     expect(onCambio).toHaveBeenLastCalledWith('c4', 'Mañana');
   });
@@ -80,7 +81,7 @@ describe('OpcionesUnicas', () => {
       onCambio,
     });
     expect(testRuntime.queryByTestId('nivel-infestacion-Severo')).not.toBeNull();
-    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: true });
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toMatchObject({ selected: true });
     presionar('nivel-infestacion-Severo');
     expect(onCambio).toHaveBeenLastCalledWith('Severo');
   });

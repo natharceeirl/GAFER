@@ -22,6 +22,7 @@ const ICONO_TONO: Record<keyof typeof COLOR_ICONO, NombreIcono> = {
 export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   const sincronizando = useSincronizacionStore((s) => s.sincronizando);
   const ultimaPasada = useSincronizacionStore((s) => s.ultimaPasada);
+  const sinConexion = useSincronizacionStore((s) => s.sinConexion);
   const resultados = useSincronizacionStore((s) => s.resultados);
   const colaEnvioPendiente = useBorradorStore((s) => s.colaEnvioPendiente);
   const planosPendientes = useSincronizacionStore((s) => s.planosPendientes);
@@ -43,6 +44,7 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   const resumen = resumirSincronizacion({
     sincronizando,
     ultimaPasada,
+    sinConexion,
     resultados,
     colaEnvioPendiente,
     planosPendientes,
@@ -89,11 +91,11 @@ const styles = StyleSheet.create({
     gap: TOKENS.esp.sm,
     backgroundColor: TOKENS.marcaBorde,
     paddingHorizontal: TOKENS.esp.lg,
-    paddingVertical: TOKENS.esp.sm,
+    // Sin relleno vertical: con botón mide los 48 dp del botón; sin él queda como una línea baja.
     minHeight: 36,
   },
   boton: {
-    minHeight: 32,
+    minHeight: TOKENS.toque,
     justifyContent: 'center',
     paddingHorizontal: TOKENS.esp.sm,
     borderRadius: 6,

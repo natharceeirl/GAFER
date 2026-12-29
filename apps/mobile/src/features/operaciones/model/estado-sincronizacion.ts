@@ -9,6 +9,10 @@ export interface DescripcionSincronizacion {
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+const dondeEstaGuardado = (n: number) =>
+  n === 1
+    ? 'Está guardado en el teléfono y se envía solo con señal.'
+    : 'Están guardados en el teléfono y se envían solos con señal.';
 
 export interface ResumenSincronizacion {
   texto: string;
@@ -28,6 +32,8 @@ export function resumirSincronizacion(entrada: {
   sincronizando: boolean;
   colaEnvioPendiente: boolean;
   ultimaPasada: string | null;
+  /** La última pasada no logró hablar con el servidor. */
+  sinConexion?: boolean;
   resultados: Record<string, ResultadoSincronizacionServicio>;
   /** Planos creados en el teléfono que aún no terminan de subir (PENDIENTE_CREAR / PENDIENTE_IMAGEN). */
   planosPendientes?: number;
@@ -78,18 +84,21 @@ export function resumirSincronizacion(entrada: {
   if (conProblema > 0) {
     return {
       tono: 'espera',
-      texto: `Sin enviar: ${plural(conProblema, 'servicio', 'servicios')}. Está guardado en el teléfono y se envía solo con señal.`,
+      texto: `Sin enviar: ${plural(conProblema, 'servicio', 'servicios')}. ${dondeEstaGuardado(conProblema)}`,
     };
   }
   const planosPendientes = entrada.planosPendientes ?? 0;
   if (planosPendientes > 0) {
     return {
       tono: 'espera',
-      texto: `Sin enviar: ${plural(planosPendientes, 'plano', 'planos')}. Está guardado en el teléfono y se envía solo con señal.`,
+      texto: `Sin enviar: ${plural(planosPendientes, 'plano', 'planos')}. ${dondeEstaGuardado(planosPendientes)}`,
     };
   }
   if (entrada.colaEnvioPendiente) {
     return { tono: 'espera', texto: 'Guardado en el teléfono. Se envía solo con señal.' };
+  }
+  if (entrada.sinConexion) {
+    return { tono: 'espera', texto: 'Sin conexión. Nada pendiente de enviar.' };
   }
   if (entrada.ultimaPasada) {
     const hora = new Date(entrada.ultimaPasada);

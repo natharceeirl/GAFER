@@ -105,7 +105,7 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         <View style={styles.contenido}>
           {icono && !iconoAlFinal ? <Icono nombre={icono} color={colorTexto} /> : null}
-          <Text style={[styles.textoBase, getEstiloTexto(), textoStyle]} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={[styles.textoBase, getEstiloTexto(), textoStyle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} ellipsizeMode="tail">
             {titulo}
           </Text>
           {icono && iconoAlFinal ? <Icono nombre={icono} color={colorTexto} /> : null}

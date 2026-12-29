@@ -229,7 +229,7 @@ export function construirListaAgendaHoy(
     resultado.push({
       tipo: 'SECCION',
       id: 'seccion-asignadas',
-      titulo: 'Asignadas a ti',
+      titulo: 'Asignadas a usted',
       cantidad: asignadas.length,
     });
     for (const visita of asignadas) {

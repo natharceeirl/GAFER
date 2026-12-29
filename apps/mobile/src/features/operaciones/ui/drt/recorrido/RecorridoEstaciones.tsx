@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
-import type { EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDispositivoElegible } from '@gafer/contracts';
+import type { ActividadDrt, EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDispositivoElegible } from '@gafer/contracts';
 import { LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
-import { claveEstacion, tipoDispositivoEnPlanilla } from '../../../model/estaciones-drt';
+import { claveEstacion, seInstalaHoy, sinInspeccion, tipoDispositivoEnPlanilla } from '../../../model/estaciones-drt';
 import {
   construirMarcadores,
   numeroAlUbicar,
@@ -63,8 +63,12 @@ export interface MapaRecorridoDeps {
 }
 
 export interface RecorridoEstacionesProps {
-  /** Actividad Instalación: no se evalúa consumo y las estaciones del plano no se traen solas. */
+  /** Actividad Instalación: en las estaciones nuevas no se evalúa consumo. */
   primeraVisita: boolean;
+  /** Actividad de la visita: decide qué se propone (reposición, edición del plano, no inspeccionar las demás). */
+  actividad?: ActividadDrt;
+  /** Deja sin inspección, con este motivo, todas las estaciones pendientes de la visita. */
+  onMarcarNoInspeccionadas?: (motivo: string) => void;
   estaciones: readonly ItemEstacionPlanilla[];
   bloqueada: boolean;
   /** Clave (plano y número) de la estación elegida: la numeración es por plano. */
@@ -82,7 +86,7 @@ export interface RecorridoEstacionesProps {
     coincide: (est: ItemEstacionPlanilla) => boolean;
     onMarcarPropio: (clave: string) => void;
     onUsarVisita: (clave: string) => void;
-  };
+  } & Pick<CeboVisitaEnTarjeta, 'lotes' | 'lotesActualizadosEn' | 'fechaServicio' | 'falta' | 'onCompletar'>;
   /** Elige la estación (sin desplazar el formulario). */
   onSeleccionarEstacion: (clave: string) => void;
   /** Celular, Inspeccionar: tocar un vacío del plano deja el recorrido sin estación elegida (el plano toma todo el alto). */
@@ -94,6 +98,12 @@ export interface RecorridoEstacionesProps {
   /** Quita una estación de esta visita (retirada si ya existe en el servidor; descartada si solo era del borrador). */
   onRetirarEstacion: (clave: string, existeEnServidor: boolean) => void;
 }
+
+/** Actividades en las que es normal no revisar todas las estaciones, con el motivo que queda registrado. */
+const MOTIVO_NO_INSPECCION: Partial<Record<ActividadDrt, string>> = {
+  EMERGENCIA: 'No inspeccionada: visita de emergencia',
+  INSTALACION: 'No inspeccionada: visita de instalación',
+};
 
 /** Máximo de acciones que se pueden deshacer en una sesión de Editar. */
 export const MAX_PILA_DESHACER = 20;
@@ -136,6 +146,8 @@ const mismoPunto = (a: PuntoNormalizado | undefined, b: PuntoNormalizado | undef
  */
 export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   primeraVisita,
+  actividad,
+  onMarcarNoInspeccionadas,
   estaciones,
   bloqueada,
   estacionSeleccionada,
@@ -216,11 +228,11 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [],
   );
 
-  // Monitoreo: las estaciones del plano en el servidor se suman solas a la visita (sin botón). Idempotente: una vez
-  // vinculadas figuran en el borrador y dejan de ser candidatas. En una Instalación no se traen: se instalan nuevas.
+  // Las estaciones del plano en el servidor se suman solas a la visita (sin botón), también en una Instalación: el mapa
+  // de la visita solo se registra si llegan todas. Idempotente: una vez vinculadas dejan de ser candidatas.
   const aVincular = useMemo(
-    () => (!mapa || !planoId || bloqueada || primeraVisita || !datosPlano ? SIN_ESTACIONES : estacionesParaVincular(estaciones, servidor, planoId)),
-    [mapa, planoId, bloqueada, primeraVisita, datosPlano, estaciones, servidor],
+    () => (!mapa || !planoId || bloqueada || !datosPlano ? SIN_ESTACIONES : estacionesParaVincular(estaciones, servidor, planoId)),
+    [mapa, planoId, bloqueada, datosPlano, estaciones, servidor],
   );
   const firmaVincular = aVincular.map((s) => s.numero).join(',');
   useEffect(() => {
@@ -591,7 +603,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       const est = v.estaciones.find((e) => claveEstacion(e) === clave);
       v.accionesEstacion.cambiarEstado(clave, estado);
       // El estado físico es Bueno por defecto: registrar la estación lo deja anotado sin otro toque.
-      if (est && est.estadoFisico === undefined) v.accionesEstacion.cambiarEstadoFisico(clave, 'BUENAS_CONDICIONES');
+      // Sin acceso o extraviada no se vio: no se anota ninguno.
+      if (est && est.estadoFisico === undefined && !sinInspeccion({ estado })) v.accionesEstacion.cambiarEstadoFisico(clave, 'BUENAS_CONDICIONES');
       if (estado === 'SIN_ACTIVIDAD') {
         const siguiente = buscarSiguientePendiente(clave);
         if (siguiente !== null) irAPendiente(siguiente);
@@ -599,6 +612,29 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     },
     [buscarSiguientePendiente, irAPendiente],
   );
+
+  const motivoNoInspeccion = actividad ? MOTIVO_NO_INSPECCION[actividad] : undefined;
+  const totalPendientes = pendientes + pendientesOtros + (actualPendiente ? 1 : 0);
+  const pedirNoInspeccionar = useCallback(() => {
+    if (!motivoNoInspeccion) return;
+    Alert.alert(
+      totalPendientes === 1 ? 'Dejar 1 estación sin inspección' : `Dejar ${totalPendientes} estaciones sin inspección`,
+      `Quedarán registradas como «Sin inspección» con el motivo «${motivoNoInspeccion}». Las que ya revisó no cambian.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Dejar sin inspección', onPress: () => onMarcarNoInspeccionadas?.(motivoNoInspeccion) },
+      ],
+    );
+  }, [motivoNoInspeccion, onMarcarNoInspeccionadas, totalPendientes]);
+
+  // Instalación en un plano sin estaciones: lo único que se puede hacer es colocarlas, así que abre en Editar.
+  const abrioEditar = useRef(false);
+  const planoSinEstaciones = Boolean(plano) && (Boolean(plano?.pendiente) || datosPlano !== undefined) && servidor.length === 0 && estaciones.length === 0;
+  useEffect(() => {
+    if (abrioEditar.current || actividad !== 'INSTALACION' || bloqueada || !planoSinEstaciones) return;
+    abrioEditar.current = true;
+    setModoElegido('editar');
+  }, [actividad, bloqueada, planoSinEstaciones]);
 
   const irAlSiguientePendiente = useCallback(() => {
     const siguiente = buscarSiguientePendiente(estacionSeleccionada);
@@ -659,16 +695,16 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [],
   );
 
-  const { resumen, onMarcarPropio, onUsarVisita } = ceboVisita ?? {};
+  const { resumen, onMarcarPropio, onUsarVisita, lotes, lotesActualizadosEn, fechaServicio, falta, onCompletar } = ceboVisita ?? {};
   const propio = Boolean(ceboVisita && estActiva && (
     !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(claveEstacion(estActiva))
   ));
   const tieneCeboEnPanel = Boolean(ceboVisita && estActiva);
   const ceboEnPanel = useMemo<CeboVisitaEnTarjeta | undefined>(
     () => tieneCeboEnPanel && resumen !== undefined && onMarcarPropio && onUsarVisita
-      ? { resumen, onMarcarPropio, onUsarVisita, propio }
+      ? { resumen, onMarcarPropio, onUsarVisita, propio, lotes, lotesActualizadosEn, fechaServicio, falta, onCompletar }
       : undefined,
-    [tieneCeboEnPanel, resumen, onMarcarPropio, onUsarVisita, propio],
+    [tieneCeboEnPanel, resumen, onMarcarPropio, onUsarVisita, propio, lotes, lotesActualizadosEn, fechaServicio, falta, onCompletar],
   );
   const accionesPanel = useMemo(
     () => ({ ...accionesEstacion, cambiarTipoDispositivo: cambiarTipoSeleccionada }),
@@ -681,7 +717,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   // El historial sale de las estaciones del plano de la estación (plano + número), no del plano que se esté mirando.
   const servidorDeActiva = estActiva?.planoId ? mapa?.datos[estActiva.planoId]?.estaciones : undefined;
   const historialServidor = estActiva ? servidorDeActiva?.find((s) => s.numero === estActiva.numero)?.historial : undefined;
-  const historial = useMemo(() => historialReciente(historialServidor), [historialServidor]);
+  // La más reciente primero: si no cabe todo, se corta lo más antiguo.
+  const historial = useMemo(() => historialReciente(historialServidor).reverse(), [historialServidor]);
   const fechaUltimaReposicion = useMemo(() => ultimaReposicion(historialServidor), [historialServidor]);
 
   const sinUbicarEnPlano = Boolean(
@@ -710,6 +747,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         seleccionada={estActiva && estActiva.planoId === planoId ? estActiva.numero : null}
         modo={modo === 'editar' ? 'editar' : 'inspeccionar'}
         soloLectura={bloqueada}
+        controlesReducidos={!tablet && estActiva !== null}
         enfocar={enfocar}
         ayuda={ayuda}
         aviso={aviso}
@@ -768,7 +806,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       total={totalDelPlano}
       vecinas={vecinasPanel}
       bloqueada={bloqueada}
-      esPrimera={primeraVisita || Boolean(estActiva?.esInstalacion)}
+      esPrimera={estActiva ? seInstalaHoy(estActiva, primeraVisita) : primeraVisita}
+      proponeReposicion={actividad !== 'EVALUACION'}
+      onNoInspeccionarDemas={motivoNoInspeccion && !bloqueada ? pedirNoInspeccionar : undefined}
       faltantes={estActiva ? (faltantesPorEstacion.get(claveEstacion(estActiva)) ?? 0) : 0}
       mensajes={mensajesEstacionActiva.length > 0 ? mensajesEstacionActiva : SIN_MENSAJES}
       opcionesCebo={opcionesCebo}
@@ -789,7 +829,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
-          : 'Aún no hay estaciones. Toque + para crear la primera.'
+          : mapa && mapa.planos.length === 0
+            ? 'Aún no hay estaciones. Agregue el plano del local para ubicarlas, o toque + para registrarlas en lista.'
+            : 'Aún no hay estaciones. Toque + para crear la primera.'
       }
       onSeleccionar={seleccionar}
       onRegistrarEstado={registrarEstado}

@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 11;
+export const ESQUEMA_VERSION_ACTUAL = 12;
 
 export interface Migracion {
   version: number;
@@ -371,6 +371,13 @@ export const MIGRACIONES: Migracion[] = [
         )
         WHERE COALESCE(usuario_id, '') = '';
       `);
+    },
+  },
+  {
+    version: 12,
+    descripcion: 'Guarda lo que ya envió el cierre anterior de una corrección, para no restar dos veces el uso de un lote',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync('ALTER TABLE envios_servicio ADD COLUMN cierre_previo_json TEXT;');
     },
   },
 ];

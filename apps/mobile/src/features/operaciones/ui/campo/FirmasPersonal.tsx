@@ -1,11 +1,8 @@
 import React from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { Icono, estiloFilaIcono } from '../../../../shared/ui';
-
-/** Alto mínimo de los botones de esta sección: 56 dp. */
-const ALTO_BOTON = 56;
+import { Button, Icono, estiloFilaIcono } from '../../../../shared/ui';
 
 export interface QuienFirma {
   nombre: string;
@@ -69,59 +66,51 @@ const BloqueFirma: React.FC<BloqueFirmaProps> = ({
             </Text>
           </View>
           {!bloqueado && onGuardarHabitual ? (
-            <TouchableOpacity
+            <Button
               testID={`boton-guardar-firma-habitual-${testIdBase}`}
+              titulo="Guardar como mi firma habitual"
+              variante="secundario"
               onPress={onGuardarHabitual}
-              style={[styles.botonSecundarioAncho, styles.botonGuardarHabitual]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.textoSecundario}>Guardar como mi firma habitual</Text>
-            </TouchableOpacity>
+              style={styles.botonAncho}
+            />
           ) : null}
           {!bloqueado ? (
             <View style={styles.fila}>
-              <TouchableOpacity
+              <Button
                 testID={`boton-volver-a-firmar-${testIdBase}`}
+                titulo="Volver a firmar"
+                variante="secundario"
                 onPress={onCapturar}
-                style={styles.botonSecundario}
-                accessibilityRole="button"
+                style={styles.botonFila}
                 accessibilityLabel={`Volver a firmar: ${titulo}`}
-              >
-                <Text style={styles.textoSecundario}>Volver a firmar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              />
+              <Button
                 testID={`boton-borrar-firma-${testIdBase}`}
+                titulo="Borrar firma"
+                variante="secundario"
                 onPress={onBorrar}
-                style={styles.botonBorrar}
-                accessibilityRole="button"
+                style={styles.botonFila}
+                textoStyle={styles.textoBorrar}
                 accessibilityLabel={`Borrar firma: ${titulo}`}
-              >
-                <Text style={styles.textoBorrar}>Borrar firma</Text>
-              </TouchableOpacity>
+              />
             </View>
           ) : null}
         </View>
       ) : !bloqueado ? (
         <View style={styles.acciones}>
-          <TouchableOpacity
+          <Button
             testID={`boton-firmar-${testIdBase}`}
+            titulo="Capturar firma"
             onPress={onCapturar}
-            style={styles.botonPrimario}
-            accessibilityRole="button"
             accessibilityLabel={`Capturar firma: ${titulo}`}
-          >
-            <Text style={styles.textoPrimario}>Capturar firma</Text>
-          </TouchableOpacity>
+          />
           {onUsarGuardada ? (
-            <TouchableOpacity
+            <Button
               testID={`boton-usar-firma-guardada-${testIdBase}`}
+              titulo="Usar mi firma guardada"
+              variante="secundario"
               onPress={onUsarGuardada}
-              style={styles.botonSecundarioAncho}
-              accessibilityRole="button"
-              accessibilityLabel="Usar mi firma guardada"
-            >
-              <Text style={styles.textoSecundario}>Usar mi firma guardada</Text>
-            </TouchableOpacity>
+            />
           ) : null}
         </View>
       ) : null}
@@ -228,8 +217,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   acciones: {
-    gap: 8,
-    marginTop: 8,
+    gap: TOKENS.esp.xs,
+    marginTop: TOKENS.esp.xs,
   },
   registrada: {
     marginTop: 8,
@@ -266,59 +255,14 @@ const styles = StyleSheet.create({
     gap: 10,
     width: '100%',
   },
-  botonPrimario: {
-    minHeight: ALTO_BOTON,
-    borderRadius: TOKENS.radius,
-    backgroundColor: TOKENS.marca,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  textoPrimario: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('800'),
-    color: TOKENS.marcaInk,
-  },
-  botonSecundario: {
+  botonFila: {
     flex: 1,
-    minHeight: ALTO_BOTON,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1.5,
-    borderColor: TOKENS.marca,
-    backgroundColor: TOKENS.panel,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: TOKENS.esp.sm,
   },
-  botonSecundarioAncho: {
-    minHeight: ALTO_BOTON,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1.5,
-    borderColor: TOKENS.marca,
-    backgroundColor: TOKENS.panel,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  botonGuardarHabitual: {
+  botonAncho: {
     width: '100%',
-    marginBottom: 8,
-  },
-  textoSecundario: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('800'),
-    color: TOKENS.marca,
-  },
-  botonBorrar: {
-    minHeight: ALTO_BOTON,
-    minWidth: ALTO_BOTON,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   textoBorrar: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
     color: TOKENS.rojo,
   },
   textoError: {

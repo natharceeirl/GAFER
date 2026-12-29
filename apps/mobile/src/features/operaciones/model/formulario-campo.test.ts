@@ -641,7 +641,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.insumos[0]).toMatchObject({ aplicado: true, zonas: 'Cocina y almacén', lote: 'L-07', vencimiento: '2027-06-30', cantidad: '' });
     });
 
-    it('con varios insumos no marca ninguno; un lote vencido o varios lotes no se eligen solos', () => {
+    it('con varios insumos no marca ninguno; un lote vencido no se elige solo y, entre varios, se propone el que vence primero', () => {
       const lotes = [
         { lote: 'L-01', cantidadDisponible: 3, unidadMedida: 'L', fechaVencimiento: '2026-11-30' },
       ];
@@ -653,15 +653,15 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
           insumosAutorizados: [
             { insumoId: INSUMO, unidadMedida: 'L', lotesDisponibles: lotes },
             { insumoId: '66666666-6666-4666-8666-666666666666', unidadMedida: 'L', lotesDisponibles: [
-              { lote: 'A', cantidadDisponible: 1, unidadMedida: 'L' }, { lote: 'B', cantidadDisponible: 1, unidadMedida: 'L' },
+              { lote: 'A', cantidadDisponible: 1, unidadMedida: 'L', fechaVencimiento: '2028-01-31' }, { lote: 'B', cantidadDisponible: 1, unidadMedida: 'L', fechaVencimiento: '2027-01-31' },
             ] },
           ],
         }),
       });
-      expect(f.insumos.map((i) => [i.aplicado, i.lote])).toEqual([[false, ''], [false, '']]);
+      expect(f.insumos.map((i) => [i.aplicado, i.lote])).toEqual([[false, ''], [false, 'B']]);
     });
 
-    it('sin inventario descargado propone el lote de la última visita; si ya no está en inventario, no', () => {
+    it('sin inventario descargado propone el lote de la última visita; con inventario, manda el inventario', () => {
       const ultimaVisita = {
         fecha: '2026-11-03',
         metodos: [],
@@ -682,7 +682,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
           ] }],
         }),
       });
-      expect(agotado.insumos[0].lote).toBe('');
+      expect(agotado.insumos[0].lote).toBe('L-1');
     });
   });
 

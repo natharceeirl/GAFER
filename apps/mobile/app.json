@@ -3,7 +3,7 @@
     "name": "GAFER Campo",
     "slug": "gafer-campo",
     "version": "0.9.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "icon": "./assets/icon.png",

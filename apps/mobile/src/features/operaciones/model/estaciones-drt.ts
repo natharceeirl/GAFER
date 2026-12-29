@@ -1,4 +1,5 @@
 import {
+  ActividadDrt,
   ColorIcono,
   EstadoEstacionPlanilla,
   EstadoFisicoEstacion,
@@ -190,6 +191,68 @@ export function aplicarPrimeraVisita(
   });
 }
 
+/** La estación se instala en esta visita. Es un dato de cada estación; la actividad solo decide si no lo dice. */
+export function seInstalaHoy(est: ItemEstacionPlanilla, esPrimeraVisita = false): boolean {
+  return est.esInstalacion ?? esPrimeraVisita;
+}
+
+/** Sin acceso o extraviada: nadie la revisó, así que no se le pide ni se le anota estado físico ni cebo. */
+export function sinInspeccion(est: Pick<ItemEstacionPlanilla, 'estado'>): boolean {
+  return est.estado === 'SIN_ACCESO' || est.estado === 'EXTRAVIADA';
+}
+
+function tieneRegistro(est: ItemEstacionPlanilla): boolean {
+  return est.estado !== 'SIN_ACTIVIDAD' || Boolean(est.huboConsumo) || (est.cantidadReposicion ?? est.repuestoGramos ?? 0) > 0;
+}
+
+/**
+ * Planilla al cambiar la actividad de la visita. Nunca borra lo registrado:
+ * - una estación que el servidor ya conoce sigue siendo existente (en una ampliación se inspecciona, no se reinstala);
+ * - a Instalación, las del borrador sin nada registrado pasan a «instalada hoy» con el cebo de la visita;
+ * - al salir de Instalación, solo las que nacieron en la lista (sin plano) dejan de serlo.
+ */
+export function cambiarActividadEstaciones(
+  estaciones: ItemEstacionPlanilla[],
+  actividad: ActividadDrt,
+  ceboDefecto?: Parameters<typeof aplicarPrimeraVisita>[2],
+  meta?: MetadataActualizacionEstacion,
+): ItemEstacionPlanilla[] {
+  return estaciones.map((est) => {
+    if ((est as EstacionMapa).estacionId) return est;
+    if (actividad === 'INSTALACION') {
+      return est.esInstalacion || tieneRegistro(est) ? est : aplicarPrimeraVisita([est], true, ceboDefecto, meta)[0];
+    }
+    return est.esInstalacion && !est.planoId ? aplicarPrimeraVisita([est], false, undefined, meta)[0] : est;
+  });
+}
+
+/**
+ * Estaciones que no se revisaron en esta visita (emergencia puntual, ampliación): quedan sin inspección con su motivo.
+ * No toca las revisadas, las retiradas ni las instaladas hoy, y conserva una nota ya escrita.
+ */
+export function marcarNoInspeccionadas(
+  estaciones: ItemEstacionPlanilla[],
+  motivo: string,
+  meta?: MetadataActualizacionEstacion,
+): ItemEstacionPlanilla[] {
+  return estaciones.map((est) =>
+    est.retirada || est.esInstalacion || est.estadoFisico !== undefined || tieneRegistro(est)
+      ? est
+      : { ...actualizarEstadoEstacion(est, 'SIN_ACCESO', meta), observaciones: est.observaciones?.trim() ? est.observaciones : motivo },
+  );
+}
+
+/** Evaluación diagnostica: registrar consumo no propone reposición (se conserva la que hubiera). */
+export function conReposicionSegunActividad(
+  previa: ItemEstacionPlanilla,
+  siguiente: ItemEstacionPlanilla,
+  actividad: ActividadDrt | undefined,
+): ItemEstacionPlanilla {
+  if (actividad !== 'EVALUACION' || siguiente.estado !== 'CON_CONSUMO' || esTrampa(siguiente)) return siguiente;
+  const repuesto = previa.cantidadReposicion ?? previa.repuestoGramos ?? 0;
+  return { ...siguiente, repuestoGramos: repuesto, cantidadReposicion: repuesto };
+}
+
 /**
  * Actualiza el registro de consumo de una estación (§5.1).
  * Si hubo consumo (> 0%):
@@ -287,6 +350,8 @@ export function actualizarEstadoEstacion(
   return sellarActualizacionEstacion(
     {
       ...estacion,
+      // Sin acceso o extraviada: lo que se hubiera anotado del estado físico ya no vale.
+      ...(sinInspeccion({ estado: nuevoEstado }) ? { estadoFisico: undefined, causaEstadoFisico: undefined } : {}),
       estado: nuevoEstado,
       huboConsumo: false,
       porcentajeConsumo: 0,
@@ -319,8 +384,8 @@ export function actualizarCantidadGramosEstacion(
       ...estacion,
       cantidadGramos: gramosSeguros,
       consumoGramos: recalculado,
-      repuestoGramos: recalculado,
-      cantidadReposicion: recalculado,
+      // Sin consumo, lo repuesto es un cambio de cebo por mal estado: no depende de los gramos base.
+      ...(tieneConsumo ? { repuestoGramos: recalculado, cantidadReposicion: recalculado } : {}),
     },
     meta,
   );
@@ -437,6 +502,8 @@ export function validarEstacionesPlanilla(
   }
 
   for (const est of estaciones) {
+    // Retirada: no lleva inspección ni cebo.
+    if (est.retirada) continue;
     const parseResult = ItemEstacionPlanillaSchema.safeParse(est);
     if (!parseResult.success) {
       for (const issue of parseResult.error.issues) {
@@ -445,10 +512,11 @@ export function validarEstacionesPlanilla(
     }
 
     const trampa = esTrampa(est);
+    const noRevisada = sinInspeccion(est);
 
     // GAF-102: una trampa no lleva cebo raticida; su atrayente es opcional. Solo el cebo exige formulación,
     // gramos, lote y vencimiento.
-    if (!trampa) {
+    if (!trampa && !noRevisada) {
       if (!est.tipoCebo || est.tipoCebo.trim() === '') {
         errores.push(`Estación #${est.numero}: Debe especificar el tipo de cebo.`);
       }
@@ -466,7 +534,7 @@ export function validarEstacionesPlanilla(
       }
     }
 
-    if (!est.estadoFisico) {
+    if (!est.estadoFisico && !noRevisada) {
       errores.push(`Estación #${est.numero}: Debe registrar el estado físico (Buenas / Malas condiciones).`);
     }
 
@@ -478,7 +546,7 @@ export function validarEstacionesPlanilla(
       errores.push(`Estación #${est.numero}: Debe indicar el motivo en observaciones (${est.estado}).`);
     }
 
-    if (!esPrimeraVisita) {
+    if (!seInstalaHoy(est, esPrimeraVisita)) {
       const estadoSinConsumo =
         est.estado === 'SIN_ACTIVIDAD' || est.estado === 'SIN_ACCESO' || est.estado === 'EXTRAVIADA';
       const tieneDatosConsumo =
@@ -530,7 +598,9 @@ export function erroresPorCampoEstacion(
   const campos: Record<string, string> = {};
 
   // GAF-102: solo el cebo raticida exige formulación, gramos, lote y vencimiento; en una trampa son opcionales.
-  if (!esTrampa(est)) {
+  if (est.retirada) return campos;
+  const noRevisada = sinInspeccion(est);
+  if (!esTrampa(est) && !noRevisada) {
     if (!est.tipoCebo || est.tipoCebo.trim() === '') {
       campos.tipoCebo = 'Seleccione el tipo de cebo.';
     }
@@ -544,7 +614,7 @@ export function erroresPorCampoEstacion(
       campos.vencimiento = 'Elija la fecha de vencimiento con el selector.';
     }
   }
-  if (!est.estadoFisico) {
+  if (!est.estadoFisico && !noRevisada) {
     campos.estadoFisico = 'Indique el estado físico de la estación.';
   }
   if (est.estadoFisico === 'MALAS_CONDICIONES' && (!est.observaciones || est.observaciones.trim() === '')) {
@@ -556,7 +626,7 @@ export function erroresPorCampoEstacion(
         ? 'Indique el motivo de falta de acceso.'
         : 'Indique el detalle de la estación extraviada.';
   }
-  if (!esPrimeraVisita) {
+  if (!seInstalaHoy(est, esPrimeraVisita)) {
     if (est.estado === 'CON_CONSUMO' && est.huboConsumo === false) {
       campos.estado = 'Confirme el consumo de cebo o cambie el estado.';
     }
@@ -569,6 +639,16 @@ export function erroresPorCampoEstacion(
 }
 
 /**
+ * Lo que se envía de una estación que nadie revisó: sin el cebo ni el lote de la visita, que ahí no se aplicaron. Si se
+ * repuso algo (una extraviada que se cambió), se conserva todo.
+ */
+export function sinCeboNoAplicado<T extends ItemEstacionPlanilla>(est: T): T {
+  if (!sinInspeccion(est) || (est.cantidadReposicion ?? est.repuestoGramos ?? 0) > 0) return est;
+  const { tipoCebo: _t, cantidadGramos: _g, lote: _l, vencimiento: _v, ...resto } = est;
+  return resto as T;
+}
+
+/**
  * Construye y valida el payload canónico `REGISTRO_ESTACION` (§5.1 / Mapa Murino).
  *
  * - `huboConsumo` y `colorIcono` se derivan de una única fuente de verdad (en instalación siempre sin consumo / VERDE).
@@ -577,9 +657,10 @@ export function erroresPorCampoEstacion(
  *   del servidor calcule la transición a partir del historial de la estación.
  */
 export function construirPayloadEstacionSync(
-  est: EstacionMapa,
+  original: EstacionMapa,
   esPrimeraVisita = false,
 ): PayloadEstacionSync {
+  const est = sinCeboNoAplicado(original);
   const esInstalacion = est.esInstalacion ?? esPrimeraVisita;
   const huboConsumo = esInstalacion
     ? false

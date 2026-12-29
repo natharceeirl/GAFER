@@ -96,6 +96,26 @@ describe('useSincronizacionStore', () => {
     expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok', null);
   });
 
+  it('marca que no hubo conexión cuando no hay nada que enviar y el servidor no respondió', async () => {
+    const fs = new MemoryFilesystemAdapter();
+    const pasada = async (responde: boolean) => {
+      const obtener = vi.fn(async () => {
+        if (!responde) throw new Error('sin red');
+        return [];
+      });
+      const api = { asegurarInspeccion: vi.fn(), solicitarUrlSubida: vi.fn(), subirAUrlPrefirmada: vi.fn(), obtenerCatalogosTexto: obtener };
+      const outbox = new OutboxQueue();
+      await outbox.inicializar();
+      await useSincronizacionStore.getState().sincronizarAhora({
+        token: 'tok', usuarioId: ACTOR, catalogosRepo: { guardar: vi.fn(async () => undefined) },
+        deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test' },
+      });
+      return useSincronizacionStore.getState().sinConexion;
+    };
+    expect(await pasada(false)).toBe(true);
+    expect(await pasada(true)).toBe(false);
+  });
+
   it('descarga los catálogos de texto y la configuración del formulario en cada pasada, aunque no haya nada que enviar', async () => {
     const catalogos = [{ id: 'hallazgos' as const, titulo: 'Hallazgos', items: ['H1'] }];
     const api = {

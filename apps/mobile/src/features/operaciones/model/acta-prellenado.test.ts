@@ -119,9 +119,10 @@ describe('lotes de Inventario', () => {
     expect(editarInsumoAplicado(formulario, 'insecticida', { aplicado: true, zonas: 'Terraza' }).insumos[0].zonas).toBe('Terraza');
   });
 
-  it('deja vacío el lote cuando hay más de una sugerencia', () => {
-    const aplicado = editarInsumoAplicado(formularioDss([loteA, loteB]), 'insecticida', { aplicado: true });
-    expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: '', vencimiento: '' });
+  it('con varios lotes propone el que vence primero, con su vencimiento', () => {
+    const lotes = [{ ...loteB, fechaVencimiento: '2099-05-31' }, { ...loteA, fechaVencimiento: '2099-01-31' }];
+    const aplicado = editarInsumoAplicado(formularioDss(lotes), 'insecticida', { aplicado: true });
+    expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: loteA.lote, vencimiento: '2099-01-31' });
   });
 });
 
@@ -397,5 +398,23 @@ describe('propagarCeboAlInsumo', () => {
     expect(propagarCeboAlInsumo(entrada, acta()).insumos[1]).toMatchObject({ ...declarado, vencimiento: '2027-06-15' });
     const sinRaticida = { ...original, insumos: [original.insumos[0]] };
     expect(propagarCeboAlInsumo(sinRaticida, acta())).toBe(sinRaticida);
+  });
+});
+
+describe('sincronizarActaConFormulario: el formulario manda', () => {
+  const formulario = (extra: Record<string, unknown>) =>
+    ({ ...crearFormularioCampo({ cliente: { razonSocial: 'C' }, sede: { nombre: 'S' }, servicio: { id: 's', tipo: 'DRT', tipoServicio: 'DRT' } }), ...extra });
+  const previa = acta({ observacionesCliente: 'Texto anterior', resultadosRecomendaciones: 'Diagnóstico anterior' });
+
+  it('borrar un texto en el formulario lo borra también del acta', () => {
+    const r = sincronizarActaConFormulario(previa, formulario({ observacionesCliente: '', hallazgosDetalle: '', observacionesLibre: '' }) as never);
+    expect(r.observacionesCliente).toBe('');
+    expect(r.resultadosRecomendaciones).toBe('');
+  });
+
+  it('si el borrador no tenía esos campos, se conserva lo del acta', () => {
+    const r = sincronizarActaConFormulario(previa, formulario({ observacionesCliente: undefined, hallazgosDetalle: undefined, observacionesLibre: undefined }) as never);
+    expect(r.observacionesCliente).toBe('Texto anterior');
+    expect(r.resultadosRecomendaciones).toBe('Diagnóstico anterior');
   });
 });

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from '
 import type { TipoServicio } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { Icono, estiloFilaIcono } from '../../../../shared/ui';
+import { Chip, Icono, estiloFilaIcono } from '../../../../shared/ui';
 import {
   EPP_LRA,
   EPP_LTG,
@@ -53,7 +53,7 @@ interface ChipsProps {
   error?: string | null;
 }
 
-/** Opciones cerradas como chips de 40 dp (píldora). Con `unica` se comporta como grupo de radio. */
+/** Opciones cerradas como chips. Con `unica` se comporta como grupo de radio. */
 const Chips: React.FC<ChipsProps> = ({
   clave,
   titulo,
@@ -68,7 +68,7 @@ const Chips: React.FC<ChipsProps> = ({
 }) => {
   const todosMarcados = opciones.length > 0 && opciones.every((op) => marcados.includes(op));
   return (
-    <View testID={`detalle-${clave}`}>
+    <View testID={`detalle-${clave}`} style={permitirMarcarTodo ? estilos.bloqueListado : estilos.bloqueCompleto}>
       <View style={permitirMarcarTodo ? estilos.cabeceraChips : undefined}>
         <Text style={[estilos.etiqueta, permitirMarcarTodo ? estilos.etiquetaFlex : null]}>{titulo}</Text>
         {permitirMarcarTodo && (onMarcarTodos || onLimpiarTodos) ? (
@@ -87,21 +87,15 @@ const Chips: React.FC<ChipsProps> = ({
         {opciones.map((op) => {
           const activo = marcados.includes(op);
           return (
-            <TouchableOpacity
+            <Chip
               key={op}
               testID={`detalle-${clave}-${op}`}
+              rol={unica ? 'radio' : 'checkbox'}
+              etiqueta={op}
+              accesibleEtiqueta={`${titulo}: ${op}`}
+              seleccionado={activo}
               onPress={() => onAlternar(op)}
-              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-              style={[estilos.chip, activo && estilos.chipActivo]}
-              accessibilityRole={unica ? 'radio' : 'checkbox'}
-              accessibilityState={unica ? { selected: activo } : { checked: activo }}
-              accessibilityLabel={`${titulo}: ${op}`}
-            >
-              <View style={estiloFilaIcono}>
-                {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
-                <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{op}</Text>
-              </View>
-            </TouchableOpacity>
+            />
           );
         })}
       </View>
@@ -266,21 +260,15 @@ const VolumenSolucionCampo: React.FC<{
       {([5, 10, 15, 20] as const).map((v) => {
         const activo = valor === v;
         return (
-          <TouchableOpacity
+          <Chip
             key={v}
+            rol="button"
             testID={`detalle-volumen-chip-${v}`}
+            etiqueta={`${v} L`}
+            accesibleEtiqueta={`Volumen de solución: ${v} litros`}
+            seleccionado={activo}
             onPress={() => onCambio(activo ? undefined : v)}
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-            style={[estilos.chip, activo && estilos.chipActivo]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: activo }}
-            accessibilityLabel={`Volumen de solución: ${v} litros`}
-          >
-            <View style={estiloFilaIcono}>
-              {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
-              <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{v} L</Text>
-            </View>
-          </TouchableOpacity>
+          />
         );
       })}
     </View>
@@ -514,8 +502,11 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
 };
 
 const estilos = StyleSheet.create({
-  cuerpo: { gap: 12 },
-  bloqueVolumen: { gap: 6 },
+  cuerpo: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  // EPP e implementos quedan lado a lado en tableta.
+  bloqueListado: { flexGrow: 1, flexShrink: 1, flexBasis: 340 },
+  bloqueCompleto: { width: '100%' },
+  bloqueVolumen: { width: '100%', gap: 6 },
   ayudaCampo: { fontSize: TOKENS.fs.etiqueta, ...fuente('400'), color: TOKENS.inkSoft },
   botonPlegable: {
     flexDirection: 'row',
@@ -535,7 +526,7 @@ const estilos = StyleSheet.create({
   etiquetaFlex: { flex: 1, marginBottom: 0 },
   cabeceraChips: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
   accionTodos: {
-    minHeight: 36,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 10,
     justifyContent: 'center',
     alignItems: 'center',
@@ -553,18 +544,6 @@ const estilos = StyleSheet.create({
     padding: TOKENS.esp.xs,
     backgroundColor: TOKENS.rojoInk,
   },
-  chip: {
-    backgroundColor: TOKENS.panelRaised,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: 20,
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: TOKENS.esp.md,
-  },
-  chipActivo: { backgroundColor: TOKENS.verdeInk, borderColor: TOKENS.marca, borderWidth: 1.5 },
-  textoChip: { fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.ink },
-  textoChipActivo: { color: TOKENS.marca },
   input: {
     backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,

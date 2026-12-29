@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { CapturaEspecieDrt, EspecieRoedorDrt, EspecieRoedorDrtSchema } from '@gafer/contracts';
-import { Icono, estiloFilaIcono } from '../../../../../shared/ui';
+import { Chip } from '../../../../../shared/ui';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { LABELS_ROEDOR, pasosDrtStyles as styles } from './constantes';
 
@@ -30,20 +30,15 @@ export const PasoEspeciesDrt: React.FC<PasoEspeciesDrtProps> = ({
       {EspecieRoedorDrtSchema.options.map((esp) => {
         const marcada = roedoresDetectados.includes(esp);
         return (
-          <TouchableOpacity
+          <Chip
             key={`esp-${esp}`}
             testID={`chip-especie-${esp}`}
-            disabled={bloqueada}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: marcada, disabled: bloqueada }}
-            style={[styles.chip, marcada && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+            etiqueta={LABELS_ROEDOR[esp]}
+            seleccionado={marcada}
+            deshabilitado={bloqueada}
+            rol="checkbox"
             onPress={() => onToggleEspecie(esp)}
-          >
-            <View style={estiloFilaIcono}>
-              <Icono nombre={marcada ? 'confirmar' : 'mas'} tamano="sm" color={marcada ? TOKENS.sobreColor : TOKENS.ink} />
-              <Text style={[styles.chipTexto, marcada && styles.chipTextoActivo]}>{LABELS_ROEDOR[esp]}</Text>
-            </View>
-          </TouchableOpacity>
+          />
         );
       })}
     </View>

@@ -178,6 +178,46 @@ describe('Recorrido de estaciones', () => {
       expect((testRuntime.getByTestId('recorrido-zona-panel').props.style as { flex: number }).flex).toBe(4);
     });
 
+    it('tablet: al abrir se ven todas las estaciones aunque haya una elegida; tras acercar, «Centrar» vuelve a mostrarlas', () => {
+      rnTools.setWindowDimensions(1280, 800);
+      const { p } = props({}, [pendiente(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      // Sin acercar, cada estación responde en su lugar del plano completo.
+      tocarMapa(320, 210);
+      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(2));
+      // El técnico acerca el plano: E1 ya no está donde estaba.
+      for (let i = 0; i < 4; i += 1) presionar('mapa-zoom-mas');
+      vi.mocked(p.onSeleccionarEstacion).mockClear();
+      tocarMapa(80, 150);
+      expect(p.onSeleccionarEstacion).not.toHaveBeenCalledWith(clave(1));
+      presionar('mapa-centrar');
+      tocarMapa(80, 150);
+      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(1));
+    });
+
+    it('celular con la ficha abierta: «Centrar» va al lado contrario de la estación elegida', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const lado = () => Object.assign({}, ...[testRuntime.getByTestId('mapa-controles').props.style].flat(5).filter(Boolean)) as { left?: number };
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1), pendiente(2)]).p);
+      medirVisor();
+      expect(lado().left).toBeUndefined();
+      testRuntime.unmount();
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: clave(2) }, [pendiente(1), pendiente(2)]).p);
+      medirVisor();
+      expect(lado().left).toBeDefined();
+    });
+
+    it('los botones del mapa van en columna si el plano deja libre el costado; si lo llena, en fila', () => {
+      rnTools.setWindowDimensions(1280, 800);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      const direccion = () => Object.assign({}, ...[testRuntime.getByTestId('mapa-controles').props.style].flat(5).filter(Boolean)).flexDirection;
+      medirVisor();
+      expect(direccion()).toBe('row');
+      (visorProps().onLayout as (e: unknown) => void)({ nativeEvent: { layout: { width: 760, height: 300 } } });
+      expect(direccion()).toBe('column');
+    });
+
     it('celular apaisado usa las dos columnas; 767 dp vertical sigue siendo celular', () => {
       rnTools.setWindowDimensions(800, 400);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
@@ -312,7 +352,7 @@ describe('Recorrido de estaciones', () => {
 
     it('controles de zoom: pila de botones-icono 48x48 con sus etiquetas', () => {
       rnTools.setWindowDimensions(411, 914);
-      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, [pendiente(1)]).p);
       const esperado: [string, string, string][] = [
         ['mapa-zoom-mas', 'Acercar el plano', 'Plus'],
         ['mapa-zoom-menos', 'Alejar el plano', 'Minus'],
@@ -323,8 +363,18 @@ describe('Recorrido de estaciones', () => {
         expect(texto(id)).toBe('');
         expect(iconos(id)).toEqual([icono]);
         const e = testRuntime.getByTestId(id).props.style as Record<string, unknown>;
-        expect(e).toMatchObject({ width: 38, height: 38, backgroundColor: 'rgba(255, 255, 255, 0.9)' });
+        expect(e).toMatchObject({ width: 48, height: 48, backgroundColor: 'rgba(255, 255, 255, 0.9)' });
       }
+    });
+
+    it('celular con la ficha abierta: solo queda Centrar, para no tapar estaciones; en tableta siguen los tres', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      expect(testRuntime.queryByTestId('mapa-zoom-mas')).toBeNull();
+      expect(testRuntime.queryByTestId('mapa-centrar')).not.toBeNull();
+      rnTools.setWindowDimensions(1280, 800);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      expect(testRuntime.queryByTestId('mapa-zoom-mas')).not.toBeNull();
     });
 
     it('0 estaciones en Inspeccionar: píldora sobre el plano y "Empezar a ubicar estaciones" pasa a Editar', () => {
@@ -451,6 +501,9 @@ describe('Recorrido de estaciones', () => {
       expect(zona).toMatchObject({ position: 'absolute' });
       expect(zona.left).toBeDefined();
       expect(zona.bottom as number).toBeGreaterThanOrEqual(48);
+      // El aviso no se traga el toque que crea la siguiente estación debajo de él; solo su botón responde.
+      expect(testRuntime.getByTestId('mapa-aviso').props.pointerEvents).toBe('box-none');
+      expect(descendientes(testRuntime.getByTestId('mapa-aviso')).filter((n) => n.props.pointerEvents === 'none')).toHaveLength(1);
     });
 
     it('el aviso con Deshacer (solo tras "+ N", sin franja) cabe en el ancho: texto de 2 líneas que se encoge y botón de 48 dp dentro de la píldora', () => {
@@ -1424,10 +1477,10 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-25')).toBeNull();
     });
 
-    it('muestra "Estación N · tipo", estado físico Bueno por defecto y "Más" plegado', () => {
+    it('muestra "Estación N · tipo", estado físico sin marcar hasta que se registra y "Más" plegado', () => {
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
       expect(testRuntime.getTextContent(testRuntime.getByTestId('estacion-card-1'))).toContain('Estación 1 · Cebo raticida');
-      expect(testRuntime.getByTestId('chip-estado-fisico-estacion-1-BUENAS_CONDICIONES').props.accessibilityState).toMatchObject({ selected: true });
+      expect(testRuntime.getByTestId('chip-estado-fisico-estacion-1-BUENAS_CONDICIONES').props.accessibilityState).toMatchObject({ selected: false });
       expect(testRuntime.queryByTestId('mas-estacion-1')).toBeNull();
       presionar('boton-mas-estacion');
       expect(testRuntime.queryByTestId('mas-estacion-1')).not.toBeNull();
@@ -1469,6 +1522,21 @@ describe('Recorrido de estaciones', () => {
       expect(rnTools.alertMock).not.toHaveBeenCalled();
       vi.advanceTimersByTime(3000);
       expect(texto('estacion-card-2')).not.toContain('Cebo de la visita aplicado');
+    });
+
+    it('dice qué dato del cebo de la visita falta y lleva a completarlo; no lo repite donde no aplica', () => {
+      const onCompletar = vi.fn();
+      const ceboVisita = {
+        resumen: '20 g · Lote X', propias: [], coincide: () => true, onMarcarPropio: vi.fn(), onUsarVisita: vi.fn(),
+        falta: 'la formulación', onCompletar,
+      };
+      const { p } = props({ ceboVisita, faltantesPorEstacion: new Map([[clave(1), 1]]) }, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(texto('completar-cebo-visita-1')).toContain('Falta la formulación del cebo de la visita');
+      presionar('completar-cebo-visita-1');
+      expect(onCompletar).toHaveBeenCalledTimes(1);
+      testRuntime.render(RecorridoEstaciones, { ...p, faltantesPorEstacion: new Map() });
+      expect(testRuntime.queryByTestId('completar-cebo-visita-1')).toBeNull();
     });
 
     it('descarta la confirmación del cebo al cambiar de estación', () => {
@@ -1534,10 +1602,57 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('chip-causa-estacion-1-Agua')).toBeNull();
     });
 
-    it('en una instalación no se evalúa estado ni consumo: solo el estado físico', () => {
-      testRuntime.render(RecorridoEstaciones, props({ primeraVisita: true }, [revisada(1)]).p);
+    it('en una instalación la estación nueva solo pide el estado físico; la que ya estaba se inspecciona', () => {
+      testRuntime.render(RecorridoEstaciones, props({ primeraVisita: true, actividad: 'INSTALACION' }, [revisada(1, { esInstalacion: true })]).p);
       expect(testRuntime.queryByTestId('chip-estado-estacion-SIN_ACTIVIDAD')).toBeNull();
       expect(testRuntime.queryByTestId('chip-estado-fisico-estacion-1-BUENAS_CONDICIONES')).not.toBeNull();
+      testRuntime.unmount();
+      testRuntime.render(RecorridoEstaciones, props({ primeraVisita: true, actividad: 'INSTALACION' }, [revisada(1)]).p);
+      expect(testRuntime.queryByTestId('chip-estado-estacion-SIN_ACTIVIDAD')).not.toBeNull();
+    });
+
+    it.each(['SIN_ACCESO', 'EXTRAVIADA'] as const)('%s no anota ni muestra estado físico', (estado) => {
+      const { p, acciones } = props({}, [pendiente(1)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar(`chip-estado-estacion-${estado}`);
+      expect(acciones.cambiarEstado).toHaveBeenCalledWith(clave(1), estado);
+      expect(acciones.cambiarEstadoFisico).not.toHaveBeenCalled();
+      testRuntime.unmount();
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1, { estado })]).p);
+      expect(testRuntime.queryByTestId('chip-estado-fisico-estacion-1-BUENAS_CONDICIONES')).toBeNull();
+    });
+
+    it('en una Evaluación el consumo no propone reposición', () => {
+      const est = revisada(1, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 25 });
+      const { p, acciones } = props({ actividad: 'EVALUACION' }, [est]);
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar('chip-porcentaje-estacion-1-75');
+      expect(acciones.cambiarPorcentaje).toHaveBeenCalledWith(clave(1), 75);
+      expect(acciones.cambiarRepuesto).not.toHaveBeenCalled();
+    });
+
+    it('«No revisar las demás» solo en Emergencia e Instalación, y pide confirmación con el motivo', () => {
+      for (const actividad of ['MONITOREO', 'EVALUACION'] as const) {
+        testRuntime.render(RecorridoEstaciones, props({ actividad }, [revisada(1), pendiente(2)]).p);
+        expect(testRuntime.queryByTestId('boton-no-inspeccionar-demas')).toBeNull();
+        testRuntime.unmount();
+      }
+      const onMarcarNoInspeccionadas = vi.fn();
+      testRuntime.render(RecorridoEstaciones, props({ actividad: 'EMERGENCIA', onMarcarNoInspeccionadas }, [revisada(1), pendiente(2)]).p);
+      presionar('boton-no-inspeccionar-demas');
+      expect(onMarcarNoInspeccionadas).not.toHaveBeenCalled();
+      const llamada = vi.mocked(rnTools.rnMock.Alert.alert).mock.calls.at(-1)!;
+      expect(llamada[0]).toBe('Dejar 1 estación sin inspección');
+      (llamada[2] as { onPress?: () => void }[])[1].onPress?.();
+      expect(onMarcarNoInspeccionadas).toHaveBeenCalledWith('No inspeccionada: visita de emergencia');
+    });
+
+    it('Instalación en un plano sin estaciones abre en Editar; con estaciones o en Monitoreo, no', () => {
+      testRuntime.render(RecorridoEstaciones, props({ actividad: 'INSTALACION', primeraVisita: true }, [], { datos: datosDe([]) }).p);
+      expect(testRuntime.queryByTestId('modo-listo')).not.toBeNull();
+      testRuntime.unmount();
+      testRuntime.render(RecorridoEstaciones, props({ actividad: 'MONITOREO' }, [], { datos: datosDe([]) }).p);
+      expect(testRuntime.queryByTestId('modo-listo')).toBeNull();
     });
   });
 
@@ -1620,10 +1735,10 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onVincular).toHaveBeenCalledWith(PLANO, [expect.objectContaining({ numero: 2 })]);
     });
 
-    it('en una instalación no trae las estaciones del plano, y con la visita bloqueada tampoco', () => {
+    it('en una instalación (ampliación) también trae las que ya estaban; con la visita bloqueada, no', () => {
       const a = props({ primeraVisita: true }, []);
       testRuntime.render(RecorridoEstaciones, a.p);
-      expect(a.p.mapa!.onVincular).not.toHaveBeenCalled();
+      expect(a.p.mapa!.onVincular).toHaveBeenCalledWith(PLANO, [expect.objectContaining({ numero: 1 }), expect.objectContaining({ numero: 2 })]);
       testRuntime.unmount();
       const b = props({ bloqueada: true }, []);
       testRuntime.render(RecorridoEstaciones, b.p);
@@ -1659,9 +1774,9 @@ describe('Recorrido de estaciones', () => {
         .filter((n) => n.type === 'Text' && n.children.join('') === '●')
         .map((n) => (n.props.style as { color: string }).color);
       expect(puntos).toEqual([
-        LEYENDA_ESTADO_VISITA.SIN_ACTIVIDAD.color,
+        LEYENDA_ESTADO_VISITA.SIN_INSPECCION.color, // la más reciente va primero: es la que nunca se corta
         LEYENDA_ESTADO_VISITA.CON_ACTIVIDAD.color,
-        LEYENDA_ESTADO_VISITA.SIN_INSPECCION.color,
+        LEYENDA_ESTADO_VISITA.SIN_ACTIVIDAD.color,
       ]);
     });
 
@@ -1730,7 +1845,7 @@ describe('Recorrido de estaciones', () => {
       expect(p.onAgregarEstacion).toHaveBeenCalledTimes(1);
       expect(testRuntime.queryByTestId('cantidad-agregar-5')).toBeNull();
       expect(testRuntime.queryByTestId('panel-estacion-vacio')).not.toBeNull();
-      expect(testRuntime.getTextContent()).toContain('Toque + para crear la primera.');
+      expect(testRuntime.getTextContent()).toContain('Agregue el plano del local para ubicarlas, o toque + para registrarlas en lista.');
     });
 
     it('con estaciones la baldosa lleva el número que se creará y se oculta si está bloqueada', () => {
@@ -1998,7 +2113,7 @@ describe('Recorrido de estaciones', () => {
   });
 
   describe('cerrar la ficha (celular)', () => {
-    it('✕ compacto de 36 dp con hitSlop suelta la estación en Plano', () => {
+    it('✕ de 48 dp suelta la estación en Plano', () => {
       rnTools.setWindowDimensions(411, 914);
       const { p } = props({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
@@ -2006,7 +2121,7 @@ describe('Recorrido de estaciones', () => {
       expect(boton.props.accessibilityLabel).toBe('Cerrar ficha');
       expect(boton.props.hitSlop).toBe(6);
       const estilo = [boton.props.style].flat(5) as { width?: number; height?: number }[];
-      expect(estilo.some((x) => x && x.width === 36 && x.height === 36)).toBe(true);
+      expect(estilo.some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
       expect(iconos('boton-cerrar-ficha')).toContain('X');
       presionar('boton-cerrar-ficha');
       expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);

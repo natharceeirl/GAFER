@@ -9,6 +9,7 @@ import {
   pantallaANormalizado,
   tocaImagen,
   zoomEnPunto,
+  vistaGeneral,
   ESCALA_MAX,
   VISTA_INICIAL,
   type VistaMapa,
@@ -113,5 +114,33 @@ describe('proyección de marcadores a tamaño constante', () => {
       expect(estacionTocada(p.x, p.y - RADIO_TOQUE_PT + 1, marcas, vista, RECT)).toBe(1);
       expect(estacionTocada(p.x + RADIO_TOQUE_PT + 1, p.y, marcas, vista, RECT)).toBeNull();
     }
+  });
+});
+
+describe('vista general: todas las estaciones enteras', () => {
+  const MARGEN = 40;
+  const enteras = (visorAncho: number, visorAlto: number, posiciones: { x: number; y: number }[]) => {
+    const rect = ajustarImagen(visorAncho, visorAlto, 1000, 600);
+    const vista = vistaGeneral(posiciones, rect, visorAncho, visorAlto, MARGEN);
+    return {
+      vista,
+      ok: posiciones.map((p) => normalizadoAPantalla(p, vista, rect)).every(
+        (p) => p.x >= MARGEN - 0.01 && p.x <= visorAncho - MARGEN + 0.01 && p.y >= MARGEN - 0.01 && p.y <= visorAlto - MARGEN + 0.01,
+      ),
+    };
+  };
+  const BORDES = [{ x: 0.01, y: 0.02 }, { x: 0.99, y: 0.05 }, { x: 0.5, y: 0.98 }];
+
+  it.each([[380, 500], [760, 370], [1000, 1200]])('en un visor de %ix%i las de los bordes quedan con margen', (ancho, alto) => {
+    const { vista, ok } = enteras(ancho, alto, BORDES);
+    expect(ok).toBe(true);
+    expect(vista.escala).toBeLessThan(1);
+    // Alejada, la vista queda centrada y arrastrar no la mueve.
+    expect(limitarVista({ ...vista, tx: 999, ty: -999 }, ancho, alto, vista.escala)).toEqual(vista);
+  });
+
+  it('si todas caben con margen (o no hay ninguna) es la vista de siempre', () => {
+    expect(enteras(760, 370, [{ x: 0.5, y: 0.5 }]).vista).toEqual(VISTA_INICIAL);
+    expect(enteras(760, 370, []).vista).toEqual(VISTA_INICIAL);
   });
 });

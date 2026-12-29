@@ -159,11 +159,11 @@ export class MobileApiClient {
       const errorObj = err as { name?: string };
       if (errorObj?.name === 'AbortError') {
         throw new ErrorDeConexion(
-          `Tiempo de espera agotado al conectar con ${this.activeBaseUrl}. Verifique que el servidor API esté iniciado y la IP sea accesible desde su red.`,
+          `Tiempo de espera agotado al conectar con el servidor. Verifique su conexión e inténtelo de nuevo.`,
         );
       }
       throw new ErrorDeConexion(
-        `No se pudo conectar con el servidor en ${this.activeBaseUrl}. Verifique su conexión y la dirección del backend.`,
+        `No se pudo conectar con el servidor. Verifique su conexión.`,
       );
     } finally {
       clearTimeout(timeoutId);
@@ -226,11 +226,11 @@ export class MobileApiClient {
       const errorObj = err as { name?: string };
       if (errorObj?.name === 'AbortError') {
         throw new ErrorDeConexion(
-          `Tiempo de espera agotado al listar servicios en ${this.activeBaseUrl}.`,
+          `Tiempo de espera agotado al listar servicios.`,
         );
       }
       throw new ErrorDeConexion(
-        `No se pudo conectar para listar servicios en ${this.activeBaseUrl}`,
+        `No se pudo conectar para listar servicios. Verifique su conexión.`,
       );
     } finally {
       clearTimeout(timeoutId);
@@ -322,11 +322,11 @@ export class MobileApiClient {
       const errorObj = err as { name?: string };
       if (errorObj?.name === 'AbortError') {
         throw new ErrorDeConexion(
-          `Tiempo de espera agotado al solicitar corrección en ${this.activeBaseUrl}.`,
+          `Tiempo de espera agotado al solicitar corrección.`,
         );
       }
       throw new ErrorDeConexion(
-        `No se pudo conectar para solicitar corrección en ${this.activeBaseUrl}`,
+        `No se pudo conectar para solicitar corrección. Verifique su conexión.`,
       );
     } finally {
       clearTimeout(timeoutId);
@@ -376,7 +376,7 @@ export class MobileApiClient {
         { method: 'GET', headers, signal: controller.signal as any },
       );
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para traer los datos de la corrección en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para traer los datos de la corrección. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -419,7 +419,7 @@ export class MobileApiClient {
         { method: 'GET', headers, signal: controller.signal as any },
       );
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar la agenda en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cargar la agenda. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -459,7 +459,7 @@ export class MobileApiClient {
       try {
         response = await this.fetchFn(url, { ...init, headers });
       } catch {
-        throw new ErrorDeConexion(`No se pudo conectar con ${this.activeBaseUrl}`);
+        throw new ErrorDeConexion(`No se pudo conectar con el servidor. Verifique su conexión.`);
       }
       if (!response.ok) {
         if (response.status === 401) throw new SesionVencidaError();
@@ -519,7 +519,7 @@ export class MobileApiClient {
         { method: 'GET', headers, signal: controller.signal as any },
       );
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar los planos en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cargar los planos. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -560,7 +560,7 @@ export class MobileApiClient {
         signal: controller.signal as any,
       });
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para ${accion} en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para ${accion}. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -664,7 +664,7 @@ export class MobileApiClient {
         signal: controller.signal as any,
       });
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar los catálogos de texto en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cargar los catálogos de texto. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -705,7 +705,7 @@ export class MobileApiClient {
         signal: controller.signal as any,
       });
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar la configuración del formulario en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cargar la configuración del formulario. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -734,7 +734,7 @@ export class MobileApiClient {
         signal: controller.signal as any,
       });
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar las sedes en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cargar las sedes. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -767,7 +767,7 @@ export class MobileApiClient {
         { method: 'GET', headers, signal: controller.signal as any },
       );
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar la última visita en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cargar la última visita. Verifique su conexión.`);
     } finally {
       clearTimeout(timeoutId);
     }
@@ -802,7 +802,7 @@ export class MobileApiClient {
         body: JSON.stringify({ key, contentType }),
       });
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para solicitar la subida en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para solicitar la subida. Verifique su conexión.`);
     }
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
@@ -844,7 +844,7 @@ export class MobileApiClient {
         { method: 'POST', headers, body: JSON.stringify(datos ?? {}) },
       );
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cerrar el servicio en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para cerrar el servicio. Verifique su conexión.`);
     }
     if (response.status === 409) return { estado: 'CERRADO', yaEstabaCerrada: true };
     if (!response.ok) {
@@ -886,7 +886,7 @@ export class MobileApiClient {
         body: JSON.stringify({ key }),
       });
     } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para confirmar la evidencia en ${this.activeBaseUrl}`);
+      throw new ErrorDeConexion(`No se pudo conectar para confirmar la evidencia. Verifique su conexión.`);
     }
     if (response.status === 409) return false;
     if (!response.ok) {

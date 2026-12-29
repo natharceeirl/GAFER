@@ -99,17 +99,48 @@ export function estacionTocada(
   return mejor;
 }
 
-/** Acota la escala y evita que la imagen salga del visor (siempre queda al menos parte visible). */
-export function limitarVista(vista: VistaMapa, visorAncho: number, visorAlto: number): VistaMapa {
-  const escala = limitar(vista.escala, ESCALA_MIN, ESCALA_MAX);
-  const minTx = visorAncho - visorAncho * escala;
-  const minTy = visorAlto - visorAlto * escala;
-  return { escala, tx: limitar(vista.tx, minTx, 0), ty: limitar(vista.ty, minTy, 0) };
+/**
+ * Acota la escala y evita que la imagen salga del visor (siempre queda al menos parte visible). Con una escala menor
+ * que 1 (la de `vistaGeneral`) el plano entero cabe con holgura y queda centrado.
+ */
+export function limitarVista(vista: VistaMapa, visorAncho: number, visorAlto: number, escalaMinima = ESCALA_MIN): VistaMapa {
+  const escala = limitar(vista.escala, escalaMinima, ESCALA_MAX);
+  const libreX = visorAncho - visorAncho * escala;
+  const libreY = visorAlto - visorAlto * escala;
+  if (escala < 1) return { escala, tx: libreX / 2, ty: libreY / 2 };
+  return { escala, tx: limitar(vista.tx, libreX, 0), ty: limitar(vista.ty, libreY, 0) };
+}
+
+/** La vista general nunca aleja el plano más que esto, aunque una estación quede justo en la esquina. */
+const ESCALA_GENERAL_MIN = 0.6;
+
+/**
+ * Vista de todo el plano con cada estación entera: la de siempre (1x) o, si alguna queda a menos de `margen` del borde
+ * del visor, la misma alejada lo justo para que quepa. Los marcadores no cambian de tamaño con el zoom.
+ */
+export function vistaGeneral(
+  posiciones: readonly PuntoNormalizado[],
+  rect: RectImagen,
+  visorAncho: number,
+  visorAlto: number,
+  margen: number,
+): VistaMapa {
+  if (visorAncho <= 0 || visorAlto <= 0) return VISTA_INICIAL;
+  let escala = 1;
+  for (const pos of posiciones) {
+    const dx = Math.abs(rect.x + pos.x * rect.ancho - visorAncho / 2);
+    const dy = Math.abs(rect.y + pos.y * rect.alto - visorAlto / 2);
+    if (dx > 0) escala = Math.min(escala, (visorAncho / 2 - margen) / dx);
+    if (dy > 0) escala = Math.min(escala, (visorAlto / 2 - margen) / dy);
+  }
+  if (escala >= 1) return VISTA_INICIAL;
+  const minima = Math.max(escala, ESCALA_GENERAL_MIN);
+  return limitarVista({ escala: minima, tx: 0, ty: 0 }, visorAncho, visorAlto, minima);
 }
 
 /** Nueva vista tras cambiar la escala manteniendo fijo el punto focal (centro del pellizco). */
-export function zoomEnPunto(vista: VistaMapa, nuevaEscala: number, focalX: number, focalY: number): VistaMapa {
-  const escala = limitar(nuevaEscala, ESCALA_MIN, ESCALA_MAX);
+export function zoomEnPunto(vista: VistaMapa, nuevaEscala: number, focalX: number, focalY: number, escalaMinima = ESCALA_MIN): VistaMapa {
+  const escala = limitar(nuevaEscala, escalaMinima, ESCALA_MAX);
   const cx = (focalX - vista.tx) / vista.escala;
   const cy = (focalY - vista.ty) / vista.escala;
   return { escala, tx: focalX - cx * escala, ty: focalY - cy * escala };
