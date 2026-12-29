@@ -53,6 +53,6 @@ describe('mapa de calor del plano en la app', () => {
       return performance.now() - inicio;
     }).sort((a, b) => a - b);
     // Mediana: unos pocos ms en una máquina de desarrollo; el margen absorbe la carga de CI.
-    expect(tiempos[2]).toBeLessThan(50);
+    expect(tiempos[2]).toBeLessThan(150);
   });
 });

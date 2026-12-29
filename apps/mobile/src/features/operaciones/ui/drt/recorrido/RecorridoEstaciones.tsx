@@ -658,17 +658,21 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     setPlanoElegido(id);
   }, [vaciarPila]);
 
-  // Con planos, "+ N" lleva al plano en Editar (la estación nace ubicada al tocar); sin planos no se crean estaciones.
+  // Con planos, "+ N" lleva al plano en Editar (la estación nace ubicada al tocar); con módulo de mapas y sin planos
+  // se bloquea para evitar estaciones huérfanas. Sin módulo de mapas (tests aislados) conserva el alta en lista.
   const agregarDesdeLista = useCallback(() => {
-    if (!vivo.current.mapa || vivo.current.mapa.planos.length === 0) {
+    const mapaActual = vivo.current.mapa;
+    if (mapaActual) {
+      if (mapaActual.planos.length === 0) return;
+      vaciarPila();
+      setFichaEnEdicion(false);
+      setVistaElegida('plano');
+      setUnaSola(true);
+      setModoElegido('editar');
       return;
     }
-    vaciarPila();
-    setFichaEnEdicion(false);
-    setVistaElegida('plano');
-    setUnaSola(true);
-    setModoElegido('editar');
-  }, [vaciarPila]);
+    onAgregarEstacion();
+  }, [onAgregarEstacion, vaciarPila]);
 
   // Lista por planta: solo las del plano activo; las que no tienen plano (o con uno inexistente) van aparte.
   const { enPlanoActivo, sinPlanoAsignado } = useMemo(() => {
@@ -770,7 +774,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         sinPlano={sinPlanoAsignado}
         seleccionada={estacionSeleccionada}
         bloqueada={bloqueada}
-        siguienteNumero={hayPlanos ? numeroNuevo : null}
+        siguienteNumero={Boolean(mapa) && !hayPlanos ? null : numeroNuevo}
         agregaEnPlano={hayPlanos}
         onSeleccionar={seleccionar}
         onAgregar={agregarDesdeLista}
