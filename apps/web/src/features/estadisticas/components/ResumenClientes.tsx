@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import type { ResumenClienteFila, TipoServicio } from '@gafer/contracts';
+import { nombreUnidadMedida, type ResumenClienteFila, type TipoServicio } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { diasEntre } from '../model/estadisticas';
 import { cantidad, numero } from '../model/formato';
-import { nombreUnidad } from '../model/operacion';
 import { opcionesTipoServicio, TODOS } from '../model/filtros';
 import { Filtro } from './Graficos';
 import { Cumplimiento } from './Cumplimiento';
@@ -116,7 +115,7 @@ export function ResumenClientes({ hoy, onAbrirCliente }: Props) {
           ) : (
             consumosRecientes.map((c) => (
               <span key={c.insumoId} className="dash-tabla__sub dash-tabla__recorte" title={`${c.nombre}: usado en ${plural(c.inspecciones, 'inspección', 'inspecciones')}`}>
-                {`${c.nombre}: ${cantidad(c.cantidad)} ${nombreUnidad(c.unidad)}`}
+                {`${c.nombre}: ${cantidad(c.cantidad)} ${nombreUnidadMedida(c.unidad, c.cantidad)}`}
               </span>
             ))
           )}

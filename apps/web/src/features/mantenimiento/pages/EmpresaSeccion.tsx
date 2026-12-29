@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { RucSchema, TelefonoSchema } from '@gafer/contracts';
+import { RucSchema, TelefonoSchema, limpiarTelefono } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -15,7 +15,7 @@ const CAMPOS = [
   { clave: 'razonSocial', etiqueta: 'Razón social', modo: 'text', maxLength: undefined },
   { clave: 'ruc', etiqueta: 'RUC', modo: 'numeric', maxLength: 11 },
   { clave: 'direccion', etiqueta: 'Dirección', modo: 'text', maxLength: undefined },
-  { clave: 'telefono', etiqueta: 'Teléfono', modo: 'tel', maxLength: 11 },
+  { clave: 'telefono', etiqueta: 'Teléfono', modo: 'tel', maxLength: undefined },
 ] as const;
 
 function FormularioEmpresa({ empresa }: { empresa: unknown }) {
@@ -76,7 +76,7 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
                 required={requerido}
                 value={datos[clave]}
                 onChange={(evento) => {
-                  setDatos({ ...datos, [clave]: evento.target.value });
+                  setDatos({ ...datos, [clave]: clave === 'telefono' ? limpiarTelefono(evento.target.value) : evento.target.value });
                   if (guardar.isSuccess || guardar.isError) guardar.reset();
                 }}
               />

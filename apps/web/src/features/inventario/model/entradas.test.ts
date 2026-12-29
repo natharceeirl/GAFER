@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aEntradaStock, formatearCantidad, puedeGestionarInventario, validarEntrada, validarUmbral, type DatosEntrada } from './entradas';
+import { aEntradaStock, puedeGestionarInventario, validarEntrada, validarUmbral, type DatosEntrada } from './entradas';
 
 const INSUMO = '44444444-4444-4444-8444-444444444444';
 const entrada: DatosEntrada = {
@@ -57,13 +57,5 @@ describe('validarUmbral', () => {
     expect(validarUmbral('')).toEqual({ ok: true, valor: null });
     expect(validarUmbral('5')).toEqual({ ok: true, valor: 5 });
     expect(validarUmbral('-1')).toEqual({ ok: false, error: 'Ingrese un número mayor o igual a 0.' });
-  });
-});
-
-describe('formatearCantidad', () => {
-  it('muestra hasta 3 decimales sin ceros sobrantes', () => {
-    expect(formatearCantidad(9.5)).toBe('9.5');
-    expect(formatearCantidad(-2)).toBe('-2');
-    expect(formatearCantidad(1.23456)).toBe('1.235');
   });
 });

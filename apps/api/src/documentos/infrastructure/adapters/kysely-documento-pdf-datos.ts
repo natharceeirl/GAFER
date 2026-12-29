@@ -332,6 +332,23 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     return this.db.selectFrom('documentos').select(['inspeccion_id', 'firma_cliente']).where('id', '=', id).executeTakeFirst();
   }
 
+  async reporteParaContenido(id: string) {
+    const reporte = (await this.reportesRoedores?.buscar(id)) ?? null;
+    if (!reporte) return null;
+    const { inspeccionId, documentoCorregido } = await this.inspeccionDelReporte(reporte);
+    return { reporte, inspeccionId, informeId: documentoCorregido };
+  }
+
+  async accionesDelReporte(id: string, inspeccionId: string, recomendaciones: readonly string[]) {
+    const fila = await this.db
+      .selectFrom('documentos as d')
+      .innerJoin('clientes as c', 'c.id', 'd.cliente_id')
+      .select(sql<unknown>`c.campos_extra -> 'recomendacionesCumplidas'`.as('cumplidas'))
+      .where('d.id', '=', id)
+      .executeTakeFirst();
+    return this.accionesPendientes(inspeccionId, recomendaciones, fila?.cumplidas);
+  }
+
   async cargarContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[], documentoId?: string) {
     const [inspeccion, registros, correcciones] = await Promise.all([
       this.inspeccionParaInforme(inspeccionId),

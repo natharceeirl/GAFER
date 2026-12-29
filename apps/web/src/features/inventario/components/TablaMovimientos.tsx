@@ -1,10 +1,9 @@
-import type { MovimientoInventario, StockInsumo, TipoMovimientoInventario } from '@gafer/contracts';
+import { cantidadConUnidad, type MovimientoInventario, type StockInsumo, type TipoMovimientoInventario } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { fechaHoraLima } from '../../../shared/lib/fecha';
 import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { useMovimientos } from '../api/use-inventario';
-import { formatearCantidad } from '../model/entradas';
 
 const TIPO_MOVIMIENTO: Record<TipoMovimientoInventario, string> = {
   ENTRADA: 'Entrada',
@@ -20,7 +19,7 @@ export function TablaMovimientos({ insumos }: { insumos: StockInsumo[] }) {
   const productos = new Map(insumos.map((s) => [s.insumoId, s.nombreComercial]));
   const producto = (m: MovimientoInventario) => productos.get(m.insumoId) ?? m.insumoId;
   const tipo = (m: MovimientoInventario) => TIPO_MOVIMIENTO[m.tipo];
-  const cantidad = (m: MovimientoInventario) => `${formatearCantidad(m.cantidad)} ${m.unidad}`;
+  const cantidad = (m: MovimientoInventario) => cantidadConUnidad(m.cantidad, m.unidad);
   const columnas: ColumnaTabla<MovimientoInventario>[] = [
     { id: 'registro', etiqueta: 'Registro (Lima)', render: registradoEn, valorOrden: (m) => Date.parse(m.createdAt) },
     { id: 'fecha', etiqueta: 'Fecha del movimiento', render: (m) => m.fecha, valorOrden: (m) => m.fecha },

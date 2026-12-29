@@ -51,7 +51,6 @@
 
 .mant-contenido {
   min-width: 0;
-  overflow-x: auto;
 }
 
 .mant-tabla {
@@ -137,7 +136,7 @@
   color: var(--gf-verde);
 }
 .mant-estado--warn {
-  color: var(--gf-amarillo);
+  color: var(--gf-amarillo-texto);
 }
 .mant-estado--off {
   color: var(--gf-ink-faint);

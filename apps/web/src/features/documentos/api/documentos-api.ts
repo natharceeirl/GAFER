@@ -8,7 +8,7 @@ import type {
   ReporteRoedoresCreado,
   SeleccionPdfInforme,
 } from '@gafer/contracts';
-import { ContenidoInformeSchema, EdicionContenidoInformeSchema, EdicionSeleccionPdfInformeSchema, EstadoVistaPreviaSchema, type EstadoVistaPrevia } from '@gafer/contracts';
+import { ContenidoInformeSchema, ContenidoReporteRoedoresSchema, EdicionContenidoInformeSchema, EdicionSeleccionPdfInformeSchema, EstadoVistaPreviaSchema, type EstadoVistaPrevia } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -39,6 +39,11 @@ export async function obtenerDocumento(id: string): Promise<DocumentoVista> {
 
 export async function obtenerContenidoInforme(id: string) {
   return ContenidoInformeSchema.parse(await apiFetch(`${RUTA}/${id}/contenido`));
+}
+
+/** Contenido de un reporte de roedores, como lo imprime su PDF. */
+export async function obtenerContenidoReporte(id: string) {
+  return ContenidoReporteRoedoresSchema.parse(await apiFetch(`${RUTA}/${id}/contenido-reporte`));
 }
 
 /** Valores corregibles, opciones del catálogo e historial de correcciones del informe (Spec §4). */

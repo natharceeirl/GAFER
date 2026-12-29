@@ -19,10 +19,10 @@ describe('alertasDeInventario (GAF-79 en el panel)', () => {
         categoria: 'STOCK_BAJO',
         severidad: 'MEDIA',
         entidad: { tipo: 'INSUMO', insumoId: INSUMO, nombreComercial: 'Producto Demo', inspeccionId: null },
-        mensaje: 'Producto Demo: quedan 2.5 L (umbral mínimo 5 L)',
+        mensaje: 'Producto Demo: stock de 2.5 L (umbral mínimo 5 L)',
         fecha: HOY,
       },
-      expect.objectContaining({ id: `STOCK_BAJO:${INSPECCION}`, severidad: 'ALTA', mensaje: 'Producto Agotado: quedan -1 KG (umbral mínimo 0 KG)' }),
+      expect.objectContaining({ id: `STOCK_BAJO:${INSPECCION}`, severidad: 'ALTA', mensaje: 'Producto Agotado: stock de -1 kg (umbral mínimo 0 kg)' }),
     ]);
   });
 
@@ -64,7 +64,7 @@ describe('alertasDeInventario (GAF-79 en el panel)', () => {
       categoria: 'STOCK_BAJO',
       severidad: 'ALTA',
       entidad: { tipo: 'INSUMO', insumoId: INSUMO, nombreComercial: 'Gel Demo', inspeccionId: null },
-      mensaje: 'Gel Demo: stock insuficiente, faltan 180 G por registrar entradas (saldo -180 G)',
+      mensaje: 'Gel Demo: se usó más de lo registrado como recibido. Falta registrar la entrada de 180 g',
       fecha: HOY,
     });
   });

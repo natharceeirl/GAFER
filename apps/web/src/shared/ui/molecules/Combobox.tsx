@@ -18,6 +18,8 @@ interface ComboboxProps {
   disabled?: boolean;
   ariaInvalid?: boolean;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
+  requerido?: boolean;
   mensajeVacio?: string;
 }
 
@@ -30,6 +32,8 @@ export function Combobox({
   disabled,
   ariaInvalid,
   ariaLabel,
+  ariaDescribedBy,
+  requerido,
   mensajeVacio = 'No hay opciones.',
 }: ComboboxProps) {
   const idGenerado = useId();
@@ -106,6 +110,8 @@ export function Combobox({
           aria-label={ariaLabel}
           title={ariaLabel ? undefined : 'Seleccionar opción'}
           aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedBy}
+          aria-required={requerido || undefined}
           aria-expanded={desplegado}
           aria-controls={desplegado ? idLista : undefined}
           aria-activedescendant={idActivo}

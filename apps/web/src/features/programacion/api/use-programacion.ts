@@ -6,9 +6,9 @@ import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 export const programacionKeys = {
   visitas: ['programacion', 'dia'] as const,
   delDia: (fecha: string) => ['programacion', 'dia', fecha] as const,
-  /** Cuelga de `visitas` para que programar, reprogramar o cancelar también la invalide. */
-  delCliente: (clienteId: string, desde: string, hasta: string) => ['programacion', 'dia', 'cliente', clienteId, desde, hasta] as const,
+  /** Cuelgan de `visitas` para que programar, reprogramar o cancelar también las invalide. */
   delMes: (desde: string, hasta: string) => ['programacion', 'dia', 'mes', desde, hasta] as const,
+  delServicio: (servicioId: string, desde: string, hasta: string) => ['programacion', 'dia', 'servicio', servicioId, desde, hasta] as const,
   tecnicos: ['programacion', 'tecnicos'] as const,
 };
 
@@ -21,9 +21,18 @@ export function useVisitasDelMes(desde: string, hasta: string, activa: boolean) 
   return useQuery({ queryKey: programacionKeys.delMes(desde, hasta), queryFn: () => listarVisitas({ desde, hasta }), enabled: activa });
 }
 
+/** Visitas de un servicio en todo el rango que se va a programar (el API no limita el rango de fechas). */
+export function useVisitasDelServicio(servicioId: string, desde: string, hasta: string, activa: boolean) {
+  return useQuery({
+    queryKey: programacionKeys.delServicio(servicioId, desde, hasta),
+    queryFn: () => listarVisitas({ servicioId, desde, hasta }),
+    enabled: activa,
+  });
+}
+
 /** Técnicos operadores activos que pueden quedar como titulares. */
-export function useTecnicosProgramables(activa = true) {
-  return useQuery({ queryKey: programacionKeys.tecnicos, queryFn: listarTecnicosProgramables, enabled: activa });
+export function useTecnicosProgramables() {
+  return useQuery({ queryKey: programacionKeys.tecnicos, queryFn: listarTecnicosProgramables });
 }
 
 /** Toda alta, cambio o cancelación deja obsoletas las agendas ya leídas (la visita puede moverse de fecha). */

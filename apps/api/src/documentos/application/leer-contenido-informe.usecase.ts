@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { inspeccionDeClaveEvidencia, type ContenidoInforme, type ImagenInforme } from '@gafer/contracts';
+import { ContenidoReporteRoedoresSchema, inspeccionDeClaveEvidencia, type ContenidoInforme, type ContenidoReporteRoedores, type ImagenInforme } from '@gafer/contracts';
 import { tipoImagenFirma } from '../domain/firma-imagen';
 import { DATOS_CONTENIDO_INFORME, DatosContenidoInformePort } from '../domain/ports/contenido-informe.port';
 import { EVIDENCIAS_INSPECCION, EvidenciasInspeccionPort } from '../domain/ports/evidencias-inspeccion.port';
@@ -22,8 +22,25 @@ export class LeerContenidoInformeUseCase {
 
   async ejecutar(id: string): Promise<ContenidoInforme> {
     const { inspeccionId, firmaCliente } = await this.documento(id);
+    return this.contenidoDe(inspeccionId, firmaCliente, id);
+  }
+
+  /** Lo que imprime el PDF de un reporte de roedores: estaciones congeladas y textos del informe de la visita. */
+  async reporte(id: string): Promise<ContenidoReporteRoedores> {
+    const encontrado = await this.datos.reporteParaContenido(id);
+    if (!encontrado) throw new NotFoundException('El documento no es un reporte de roedores');
+    const { reporte, inspeccionId, informeId } = encontrado;
+    const visita = inspeccionId ? await this.contenidoDe(inspeccionId, null, informeId ?? undefined) : null;
+    const accionesPendientes = inspeccionId && visita
+      ? await this.datos.accionesDelReporte(id, inspeccionId, visita.recomendaciones)
+      : [];
+    // La validación del contrato deja fuera la geometría y las claves de las imágenes de los planos.
+    return ContenidoReporteRoedoresSchema.parse({ ...reporte, visita, accionesPendientes });
+  }
+
+  private async contenidoDe(inspeccionId: string, firmaCliente: string | null, documentoId?: string): Promise<ContenidoInforme> {
     const registradas = await this.evidencias.listar(inspeccionId);
-    const { contenido, firmas } = await this.datos.cargarContenido(inspeccionId, firmaCliente, registradas, id);
+    const { contenido, firmas } = await this.datos.cargarContenido(inspeccionId, firmaCliente, registradas, documentoId);
     const imagenes: ImagenInforme[] = registradas.filter((e) => e.tipo === 'PHOTO').map((e, i) => ({
       id: e.id,
       tipo: 'PHOTO',
@@ -50,8 +67,15 @@ export class LeerContenidoInformeUseCase {
     return { ...contenido, imagenes };
   }
 
+  /** Inspección de las evidencias: la del informe o, en un reporte de roedores, la de su visita. */
+  private async inspeccionDeEvidencias(id: string) {
+    const doc = await this.datos.documentoParaContenido(id);
+    const deVisita = doc && !doc.inspeccion_id ? await this.datos.reporteParaContenido(id) : null;
+    return deVisita?.inspeccionId ? { inspeccionId: deVisita.inspeccionId, firmaCliente: null } : this.documento(id);
+  }
+
   async archivo(id: string, evidenciaId: string) {
-    const { inspeccionId, firmaCliente } = await this.documento(id);
+    const { inspeccionId, firmaCliente } = await this.inspeccionDeEvidencias(id);
     const registradas = await this.evidencias.listar(inspeccionId);
     let bytes: Buffer | null | undefined;
     if (['firma-cliente', 'firma-tecnico', 'firma-supervisor'].includes(evidenciaId)) {

@@ -49,6 +49,26 @@ describe('ClienteRegistroSchema (Spec §7.1)', () => {
   });
 });
 
+describe('teléfonos y correos adicionales (camposExtra)', () => {
+  const casos: [string, unknown, boolean][] = [
+    ['teléfonos válidos', { telefonosAdicionales: ['987 654 321', '+51 959 123 456', '054 123 456'] }, true],
+    ['listas vacías', { telefonosAdicionales: [], correosAdicionales: [] }, true],
+    ['un teléfono incompleto', { telefonosAdicionales: ['987654321', '123'] }, false],
+    ['un teléfono que no es una lista', { telefonosAdicionales: '987654321' }, false],
+    ['un correo sin arroba', { correosAdicionales: ['sin-arroba'] }, false],
+  ];
+  it.each(casos)('%s', (_, camposExtra, valido) => {
+    expect(ClienteRegistroSchema.safeParse({ ...registro, camposExtra }).success).toBe(valido);
+    expect(ClienteActualizacionSchema.safeParse({ camposExtra }).success).toBe(valido);
+  });
+
+  it('conserva los demás campos y no impide leer un cliente antiguo con un teléfono mal escrito', () => {
+    const camposExtra = { sector: 'energía', telefonosAdicionales: ['987654321'] };
+    expect(ClienteRegistroSchema.parse({ ...registro, camposExtra }).camposExtra).toEqual(camposExtra);
+    expect(ClienteDetalleSchema.safeParse({ ...detalle, camposExtra: { telefonosAdicionales: ['123'] } }).success).toBe(true);
+  });
+});
+
 describe('ClienteDetalleSchema', () => {
   it('acepta un cliente persistido', () => expect(ClienteDetalleSchema.safeParse(detalle).success).toBe(true));
 

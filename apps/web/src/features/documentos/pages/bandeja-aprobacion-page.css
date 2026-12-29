@@ -5,6 +5,7 @@
 
 .bandeja-page__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 24px 32px 48px;
 }
@@ -155,14 +156,6 @@
   text-align: center;
 }
 
-.bandeja-tabla .dt-scroll {
-  max-height: max(360px, calc(100dvh - 330px));
-}
-.bandeja-tabla .dt__tabla th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
 .bandeja-tabla tr:has(.bandeja-tabla__abrir) {
   cursor: pointer;
 }

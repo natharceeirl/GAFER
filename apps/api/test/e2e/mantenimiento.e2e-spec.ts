@@ -667,6 +667,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
   describe('Flujo de Catálogo de Insumos (GAF-22)', () => {
     it('crea, consulta, lista, actualiza y gestiona ciclo de vida de un insumo', async () => {
       // 1. Crear insumo
+      await t.db.query(`INSERT INTO proveedores (razon_social) VALUES ('Proveedor Demo S.A.')`);
       const crearRes = await http.post('/mantenimiento/insumos', {
         nombreComercial: 'Cipermetrina 25% EC',
         principioActivo: 'Cipermetrina',

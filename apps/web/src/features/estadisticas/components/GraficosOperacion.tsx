@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { FiltroEstadisticasOperacion, TipoServicio } from '@gafer/contracts';
+import { nombreUnidadMedida, type FiltroEstadisticasOperacion, type TipoServicio } from '@gafer/contracts';
 import { useConsumoInsumos, useServiciosPorTipo } from '../api/use-estadisticas';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useTecnicosProgramables } from '../../programacion/api/use-programacion';
@@ -7,7 +7,7 @@ import { EstadoCargando, EstadoError } from '../../cliente-expediente/components
 import { ALCANCES_PERIODO, periodoDelAlcance, type AlcancePeriodo } from '../model/periodo';
 import { opcionesClientes, opcionesTipoServicio, TODOS } from '../model/filtros';
 import { cantidad, numero } from '../model/formato';
-import { consumoDelInsumo, nombreUnidad, serviciosPorTipoPorMes } from '../model/operacion';
+import { consumoDelInsumo, serviciosPorTipoPorMes } from '../model/operacion';
 import { BarrasApiladas, BarrasSeries, etiquetaMes, Filtro, Tarjeta } from './Graficos';
 
 /**
@@ -126,7 +126,7 @@ export function ConsumoInsumos({ hoy }: Props) {
   const datos = consulta.data;
   const opciones = datos?.insumos ?? [];
   const elegido = consumoDelInsumo(opciones, insumoId);
-  const unidad = elegido ? nombreUnidad(elegido.unidad) : '';
+  const unidad = elegido ? nombreUnidadMedida(elegido.unidad) : '';
   const sinConvertir = datos?.consumosSinConvertir ?? 0;
 
   return (
@@ -144,7 +144,7 @@ export function ConsumoInsumos({ hoy }: Props) {
             id="est-consumo-insumo"
             etiqueta="Insumo"
             valor={elegido?.insumoId ?? TODOS}
-            opciones={opciones.length > 0 ? opciones.map((i) => ({ valor: i.insumoId, texto: `${i.nombre} (${nombreUnidad(i.unidad)})` })) : [{ valor: TODOS, texto: 'Sin consumos' }]}
+            opciones={opciones.length > 0 ? opciones.map((i) => ({ valor: i.insumoId, texto: `${i.nombre} (${nombreUnidadMedida(i.unidad)})` })) : [{ valor: TODOS, texto: 'Sin consumos' }]}
             onCambiar={setInsumoId}
           />
           <FiltrosOperacion prefijo="est-consumo" estado={estado} onCambiar={setEstado} conTipoServicio />

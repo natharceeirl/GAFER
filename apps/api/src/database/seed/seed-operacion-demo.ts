@@ -374,6 +374,11 @@ async function inventarioInicial(ctx: Contexto): Promise<void> {
     log('Inventario: las entradas del seed ya estaban registradas.');
     return;
   }
+  const { body: catalogo } = await ctx.api.get('/mantenimiento/proveedores', ctx.admin);
+  for (const razonSocial of PROVEEDORES) {
+    if (catalogo.items.some((p: { razonSocial: string }) => p.razonSocial === razonSocial)) continue;
+    await ctx.api.post('/mantenimiento/proveedores', { razonSocial }, ctx.admin);
+  }
   for (const [i, insumo] of ctx.insumos.entries()) {
     const base = UNIDAD_CAMPO[insumo.unidad] ?? UNIDAD_CAMPO.UNIDAD;
     const bajo = INSUMOS_STOCK_BAJO[insumo.nombre];

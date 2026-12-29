@@ -9,8 +9,8 @@ import { EstadoError } from '../../cliente-expediente/components/EstadoConsulta'
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
-import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia, useVisitasDelMes } from '../api/use-programacion';
-import { etiquetaDia, etiquetaMes, fechasPorFrecuencia, primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
+import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia, useVisitasDelServicio } from '../api/use-programacion';
+import { esFechaValida, etiquetaDia, explicacionFrecuencia, fechasPorFrecuencia, hastaPredeterminado, limiteProgramacion, MAXIMO_FECHAS } from '../model/calendario';
 import { fechasYaProgramadas, registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
@@ -61,6 +61,8 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
   );
   const [intentado, setIntentado] = useState(false);
   const [porFrecuencia, setPorFrecuencia] = useState(false);
+  /** «Programar hasta» elegido a mano; null mientras rige la fecha propuesta. */
+  const [hastaElegido, setHastaElegido] = useState<string | null>(null);
   const [excluidas, setExcluidas] = useState<string[]>([]);
   const [fallidas, setFallidas] = useState<Record<string, string>>({});
   const [errorLocal, setErrorLocal] = useState<{ fecha: string; mensaje: string } | null>(null);
@@ -85,16 +87,21 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
   const todosSeleccionados = serviciosSeleccionados.length === servicios.length;
   const servicioPrincipal = porFrecuencia ? servicio : serviciosSeleccionados[0];
   const datos = { ...campos, fecha, servicioId: servicioPrincipal?.id ?? '' };
-  const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(fecha);
-  const fechas = porFrecuencia && servicio && fecha >= hoy ? fechasPorFrecuencia(fecha, servicio.frecuencia) : [];
+  const fechaValida = esFechaValida(fecha);
+  const inicioListo = porFrecuencia && fechaValida && fecha >= hoy;
+  const limite = inicioListo ? limiteProgramacion(fecha) : '';
+  const esPuntual = servicio?.frecuencia === 'PUNTUAL';
+  const hasta = inicioListo && servicio && !esPuntual ? hastaElegido ?? hastaPredeterminado(fecha, servicio.frecuencia) : fecha;
+  const errorHasta = inicioListo && servicio && !esPuntual && (!esFechaValida(hasta) || hasta < fecha || hasta > limite)
+    ? `Elija una fecha entre el ${etiquetaDia(fecha)} y el ${etiquetaDia(limite)} (máximo 12 meses).`
+    : undefined;
+  const { fechas, siguiente, recortada } = inicioListo && servicio && !errorHasta
+    ? fechasPorFrecuencia(fecha, servicio.frecuencia, hasta)
+    : { fechas: [] as string[], siguiente: null, recortada: false };
   const visitasDia = useVisitasDelDia(fecha, !porFrecuencia && fechaValida && fecha >= hoy && datos.servicioId !== '');
-  const visitasMes = useVisitasDelMes(
-    fechas.length ? primerDiaDelMes(fecha) : '',
-    fechas.length ? ultimoDiaDelMes(fecha) : '',
-    fechas.length > 0,
-  );
-  const visitas = porFrecuencia ? visitasMes : visitasDia;
-  const programadas = fechasYaProgramadas(visitasMes.data ?? [], datos);
+  const visitasRango = useVisitasDelServicio(datos.servicioId, fecha, fechas.at(-1) ?? fecha, fechas.length > 0);
+  const visitas = porFrecuencia ? visitasRango : visitasDia;
+  const programadas = fechasYaProgramadas(visitasRango.data ?? [], datos);
   const incluidas = fechas.filter((dia) => !excluidas.includes(dia));
   const seleccionadas = incluidas.filter((dia) => !programadas.has(dia));
   const omitidas = incluidas.length - seleccionadas.length;
@@ -116,8 +123,17 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
     setErrorLocal(null);
   }
 
+  /** Una fecha de inicio nueva conserva «Programar hasta» solo si sigue dentro de lo permitido. */
+  function cambiarFecha(valor: string) {
+    onCambiarFecha(valor);
+    if (hastaElegido && !(esFechaValida(valor) && hastaElegido >= valor && hastaElegido <= limiteProgramacion(valor))) setHastaElegido(null);
+    reiniciarVistaPrevia();
+    programar.reset();
+  }
+
   function limpiar() {
     setCampos(VACIO);
+    setHastaElegido(null);
     setServiciosElegidos(null);
     onCambiarFecha(hoy);
     reiniciarVistaPrevia();
@@ -144,7 +160,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
         ])));
         const pendientes = resultado.fallidas.length;
         if (pendientes > 0) {
-          toast.error(pendientes === 1 ? 'No se pudo programar 1 visita. Revisa la fecha marcada.' : `No se pudieron programar ${pendientes} visitas. Revisa las fechas marcadas.`);
+          toast.error(pendientes === 1 ? 'No se pudo programar 1 visita. Revise la fecha marcada.' : `No se pudieron programar ${pendientes} visitas. Revise las fechas marcadas.`);
         }
       },
     });
@@ -212,7 +228,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
         setFaseEnvio('verificando');
         const resultado = await visitas.refetch();
         if (!resultado.isSuccess) {
-          setErrorLocal({ fecha, mensaje: 'No se pudieron verificar las visitas existentes. Intenta programar de nuevo.' });
+          setErrorLocal({ fecha, mensaje: 'No se pudieron verificar las visitas existentes. Intente programar de nuevo.' });
           return;
         }
         existentes = resultado.data;
@@ -250,7 +266,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           programar.reset();
         }}
       >
-        Programar mes por frecuencia
+        Programar por frecuencia
       </Button>
       <Bloque titulo={porFrecuencia ? 'Programación por frecuencia' : 'Programar visita'}>
         <Campo id="prog-cliente" label="Cliente" ancho="completo" obligatorio>
@@ -265,6 +281,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
               if (clienteId === datos.clienteId) return;
               setCampos((prev) => ({ ...prev, clienteId, proyectoId: '', servicioId: '' }));
               setServiciosElegidos(null);
+              setHastaElegido(null);
               reiniciarVistaPrevia();
               programar.reset();
             }}
@@ -284,6 +301,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
               if (proyectoId === datos.proyectoId) return;
               setCampos((prev) => ({ ...prev, proyectoId, servicioId: '' }));
               setServiciosElegidos(null);
+              setHastaElegido(null);
               reiniciarVistaPrevia();
               programar.reset();
             }}
@@ -297,6 +315,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
               value={datos.servicioId}
               onChange={(e) => {
                 set('servicioId', e.target.value);
+                setHastaElegido(null);
                 reiniciarVistaPrevia();
               }}
               disabled={guardando || !sede}
@@ -354,14 +373,27 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
             min={hoy}
             valor={fecha}
             disabled={guardando}
-            onCambiar={(valor) => {
-              onCambiarFecha(valor);
-              reiniciarVistaPrevia();
-              programar.reset();
-            }}
+            onCambiar={cambiarFecha}
             required
           />
         </Campo>
+        {porFrecuencia && !esPuntual ? (
+          <Campo id="prog-hasta" label="Programar hasta" error={errorHasta} obligatorio>
+            <CampoFecha
+              {...ariaError('prog-hasta', errorHasta)}
+              min={inicioListo ? fecha : hoy}
+              max={limite || undefined}
+              atajos={[]}
+              valor={inicioListo && servicio ? hasta : ''}
+              disabled={guardando || !servicio || !inicioListo}
+              onCambiar={(valor) => {
+                setHastaElegido(valor);
+                reiniciarVistaPrevia();
+              }}
+              required
+            />
+          </Campo>
+        ) : null}
         <Campo id="prog-hora" label="Hora" error={errores.hora} obligatorio>
           <input
             {...ariaError('prog-hora', errores.hora)}
@@ -397,17 +429,23 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           {porFrecuencia ? (
             <fieldset className="prog-frecuencia">
               <legend>Fechas previstas</legend>
-              <p className="prog-frecuencia__nota">
-                Las visitas se calculan según la frecuencia, desde la fecha de inicio hasta el último día{' '}
-                {fechaValida ? `de ${etiquetaMes(fecha)}` : 'del mes elegido'}. Las repeticiones que caen en meses siguientes quedan fuera.
-              </p>
+              {servicio ? <p className="prog-frecuencia__nota">{explicacionFrecuencia(servicio.frecuencia)}</p> : null}
               {fechas.length ? (
                 <>
                   <p className="prog-frecuencia__nota" role="status">
                     {seleccionadas.length} de {fechas.length} fechas por confirmar.
                     {omitidas === 1 ? ' Se omitirá 1 fecha ya programada.' : omitidas > 1 ? ` Se omitirán ${omitidas} fechas ya programadas.` : ''}
-                    {seleccionadas.length === 0 && (omitidas > 0 ? ' Elige otra hora o fecha de inicio para programar más visitas.' : ' Marca al menos una fecha para continuar.')}
+                    {seleccionadas.length === 0 && (omitidas > 0 ? ' Elija otra hora o amplíe «Programar hasta» para programar más visitas.' : ' Marque al menos una fecha para continuar.')}
                   </p>
+                  {recortada && siguiente ? (
+                    <p className="prog-frecuencia__nota prog-frecuencia__nota--aviso">
+                      Se muestran las primeras {MAXIMO_FECHAS} fechas, el máximo por envío. Para continuar, programe otro tramo desde el {etiquetaDia(siguiente)}.
+                    </p>
+                  ) : fechas.length === 1 && siguiente ? (
+                    <p className="prog-frecuencia__nota prog-frecuencia__nota--aviso">
+                      Hasta esa fecha solo cabe la visita de inicio: la siguiente sería el {etiquetaDia(siguiente)}. Amplíe «Programar hasta» para incluirla.
+                    </p>
+                  ) : null}
                   <ul className="prog-frecuencia__fechas">
                     {fechas.map((dia) => {
                       const hecha = programadas.has(dia);
@@ -426,7 +464,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
                                 setExcluidas((prev) => incluir ? prev.filter((f) => f !== dia) : [...prev, dia]);
                               }}
                             />
-                            <span>{etiquetaDia(dia)}{hecha ? <small>Ya programada</small> : null}</span>
+                            <span>{etiquetaDia(dia)}{hecha ? <small>No disponible: este servicio ya tiene una visita ese día a las {datos.hora}.</small> : null}</span>
                           </label>
                           {fallo ? <small id={`prog-fallo-${dia}`} className="prog-frecuencia__fallo">{fallo}</small> : null}
                         </li>
@@ -435,7 +473,9 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
                   </ul>
                 </>
               ) : (
-                <p className="prog-frecuencia__nota">Elige un servicio y una fecha de inicio a partir de hoy para ver las visitas previstas.</p>
+                <p className="prog-frecuencia__nota">
+                  {errorHasta ? 'Corrija «Programar hasta» para ver las visitas previstas.' : 'Elija un servicio y una fecha de inicio a partir de hoy para ver las visitas previstas.'}
+                </p>
               )}
             </fieldset>
           ) : null}

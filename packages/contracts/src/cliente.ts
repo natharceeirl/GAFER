@@ -27,6 +27,16 @@ export const ClienteSchema = z.object({
 });
 export type Cliente = z.infer<typeof ClienteSchema>;
 
+const CorreoSchema = z.string().email();
+
+/** Campos personalizados del cliente; los teléfonos y correos adicionales se validan igual que los principales. */
+const CamposExtraSchema = z
+  .object({
+    telefonosAdicionales: z.array(TelefonoSchema).optional(),
+    correosAdicionales: z.array(CorreoSchema).optional(),
+  })
+  .catchall(z.unknown());
+
 /** Spec §7.1 — datos que se aceptan al registrar un cliente. */
 export const ClienteRegistroSchema = z.object({
   razonSocial: z.string().min(1).describe('Razón social legal'),
@@ -37,8 +47,8 @@ export const ClienteRegistroSchema = z.object({
   contactoNombre: z.string().min(1).describe('Persona de contacto'),
   contactoCargo: z.string().min(1).describe('Cargo del contacto'),
   contactoTelefono: TelefonoSchema.describe('Teléfono o celular'),
-  contactoCorreo: z.string().email().describe('Correo electrónico válido'),
-  camposExtra: z.record(z.unknown()).optional().describe('Campos personalizados extra'),
+  contactoCorreo: CorreoSchema.describe('Correo electrónico válido'),
+  camposExtra: CamposExtraSchema.optional().describe('Campos personalizados extra'),
 });
 export type ClienteRegistro = z.infer<typeof ClienteRegistroSchema>;
 
@@ -46,9 +56,10 @@ export type ClienteRegistro = z.infer<typeof ClienteRegistroSchema>;
 export const ClienteActualizacionSchema = ClienteRegistroSchema.omit({ ruc: true, codigoCorto: true }).partial();
 export type ClienteActualizacion = z.infer<typeof ClienteActualizacionSchema>;
 
-/** Cliente tal como lo devuelve el servidor. */
+/** Cliente tal como lo devuelve el servidor. Un contacto adicional antiguo mal escrito no impide leerlo. */
 export const ClienteDetalleSchema = ClienteRegistroSchema.extend({
   id: z.string().uuid(),
   estado: EstadoActivoInactivoSchema,
+  camposExtra: z.record(z.unknown()).optional().describe('Campos personalizados extra'),
 });
 export type ClienteDetalle = z.infer<typeof ClienteDetalleSchema>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alerta, DocumentoCarpeta } from '@gafer/contracts';
-import { alertaVencimiento, carpetaPorRuta, correlativos, estacionesRojasDelCliente, paginaDelHistorial, periodoDelHistorial } from './expediente';
+import { alertaVencimiento, carpetaPorRuta, correlativos, estacionesRojasDelCliente, paginaDelHistorial } from './expediente';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 
 const doc = (p: Partial<DocumentoFila> & Pick<DocumentoFila, 'id' | 'codigo' | 'fecha'>): DocumentoFila => ({
@@ -72,10 +72,6 @@ describe('historial acumulativo (§1 y §3)', () => {
     expect(paginaDelHistorial({ total: 41, limit: 20, offset: 40 })).toEqual({ desde: 41, hasta: 41, pagina: 3, paginas: 3, anterior: 20, siguiente: null });
     expect(paginaDelHistorial({ total: 5, limit: 20, offset: 0 })).toEqual({ desde: 1, hasta: 5, pagina: 1, paginas: 1, anterior: null, siguiente: null });
     expect(paginaDelHistorial({ total: 0, limit: 20, offset: 0 })).toEqual({ desde: 0, hasta: 0, pagina: 1, paginas: 1, anterior: null, siguiente: null });
-  });
-
-  it('periodoDelHistorial pide el último año hasta hoy (vista del técnico)', () => {
-    expect(periodoDelHistorial('2026-12-03')).toEqual({ desde: '2025-12-03', hasta: '2026-12-03' });
   });
 });
 

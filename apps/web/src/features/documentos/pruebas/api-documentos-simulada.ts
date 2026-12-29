@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import { motivoDeReapertura } from '@gafer/contracts';
+import { motivoDeReapertura, type ContenidoReporteRoedores } from '@gafer/contracts';
 import type { DocumentoDetalleApi, DocumentoResumenApi, PdfApi } from '../model/documento-mapper';
 
 export function json(status: number, cuerpo: unknown): Response {
@@ -37,6 +37,47 @@ export function detalleApi(parcial: Partial<DocumentoDetalleApi> = {}, pdf: Part
   };
 }
 
+/** Reporte de un plano con dos estaciones, una con consumo, y lo registrado en su visita. */
+export function contenidoReporteApi(parcial: Partial<ContenidoReporteRoedores> = {}): ContenidoReporteRoedores {
+  const estacion = (numero: number, huboConsumo: boolean): ContenidoReporteRoedores['planos'][number]['estaciones'][number] => ({
+    estacion: {
+      id: `f000000${numero}-1111-4111-8111-111111111111`, numero, tipoEstacion: 'CEBO_RATICIDA', tipoDispositivo: 'CEBO_RATICIDA',
+      colorIcono: huboConsumo ? 'ROJO' : 'VERDE', colorAura: huboConsumo ? 'AMARILLO' : 'SIN_COLOR', estadoVisita: huboConsumo ? 'CON_ACTIVIDAD' : 'SIN_ACTIVIDAD',
+    },
+    posicion: { x: 0, y: 0 },
+    tendencia: huboConsumo ? 'SUBE' : 'IGUAL',
+    historial: [{ fecha: '2026-11-24', tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, huboConsumo, ...(huboConsumo ? { porcentajeConsumo: 50 as const, observaciones: 'Cebo roído' } : {}) }],
+  });
+  return {
+    fechaVisita: '2026-11-24',
+    periodo: { desde: '2026-08-24', hasta: '2026-11-24' },
+    planosSinRegistro: ['Azotea'],
+    presentacion: { marcador: 'TIPO_Y_ESTADO', aura: true },
+    planos: [{
+      planoId: 'plano-1', nombre: 'Planta baja', estaciones: [estacion(1, true), estacion(2, false)],
+      resumen: { estaciones: 2, circulos: 2, cuadrados: 0, icono: { ROJO: 1, VERDE: 1 }, aura: { AMARILLO: 1, SIN_COLOR: 1 }, desde: '2026-08-24', hasta: '2026-11-24' },
+    }],
+    estadisticas: {
+      visitaAcumulada: 3,
+      porZona: [{ zona: 'Planta baja', estaciones: 2, conConsumo: 1 }],
+      insumos: [{ rodenticida: 'BLOQUE_10G', lote: 'L-1', vencimiento: '2027-06-01', estaciones: 1, cantidadRepuestaGramos: 10 }],
+      cumplimiento: { realizadas: 3, programadas: 12, porcentaje: 25, desde: '2026-09-01', hasta: '2027-08-31' },
+    },
+    visita: {
+      servicio: { tipo: 'DRT', fecha: '2026-11-24', horaInicio: '08:00:00', horaFin: '09:30:00', areas: null, areaSegunContrato: false },
+      personal: [{ nombre: 'María Paredes', cargo: 'TECNICO_OPERADOR' }],
+      insumos: [], equipos: [], metodos: [], detalleServicio: null,
+      diagnostico: { estadoGeneral: null, nivelInfestacion: null, hallazgos: [], detalle: null },
+      accionesCorrectivas: [], observaciones: ['Restos de comida junto al almacén'], recomendaciones: ['Sellar la puerta'],
+      condicionesAmbientales: { temperatura: '18', humedad: null, viento: null },
+      conformidad: { contacto: null, cargo: null, responsableNoDisponible: null, motivo: null, observacionesCliente: null },
+      drt: null, imagenes: [],
+    },
+    accionesPendientes: [{ recomendacion: 'Sellar la puerta', desde: '2026-09-15', visitas: 3 }],
+    ...parcial,
+  };
+}
+
 /** Simula el API de documentos sobre un `fetch` simulado, con estado mutable para las acciones. */
 export function simularApiDocumentos(
   fetchMock: Mock,
@@ -54,6 +95,8 @@ export function simularApiDocumentos(
     vistaPrevia?: { pedido?: Response; estados?: Array<'PENDIENTE' | 'LISTA' | 'ERROR'>; error?: string; archivo?: Response };
     /** Spec §4: respuesta de regenerar el reporte de roedores; por defecto, regenera y lo deja en revisión. */
     regenerar?: Response;
+    /** Contenido de un reporte de roedores. */
+    contenidoReporte?: ContenidoReporteRoedores;
   } = {},
 ) {
   const estado = { detalle: inicial.detalle ?? detalleApi(), lista: inicial.lista ?? [resumenApi()] };
@@ -148,6 +191,7 @@ export function simularApiDocumentos(
     if (metodo === 'GET' && ruta.endsWith('/pdf')) {
       return inicial.descarga?.clone() ?? new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }
+    if (metodo === 'GET' && ruta.endsWith('/contenido-reporte')) return json(200, inicial.contenidoReporte ?? contenidoReporteApi());
     if (metodo === 'GET' && ruta === '/documentos') return json(200, estado.lista);
     if (metodo === 'GET' && ruta.startsWith('/documentos/')) return json(200, estado.detalle);
     return json(404, { message: 'No se encontró el registro solicitado.' });

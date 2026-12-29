@@ -116,7 +116,7 @@
   border: 1.5px solid var(--gf-rojo);
   border-radius: var(--gf-radius);
   background: var(--gf-panel);
-  color: var(--gf-rojo-ink);
+  color: var(--gf-rojo);
 }
 .aud-aviso p {
   margin: 0;
@@ -203,10 +203,10 @@
   white-space: pre-line;
 }
 .aud-diff del {
-  color: var(--gf-rojo-ink);
+  color: var(--gf-rojo);
 }
 .aud-diff ins {
-  color: var(--gf-verde-ink);
+  color: var(--gf-verde);
   text-decoration: none;
 }
 .aud-diff__fila--modificado td,

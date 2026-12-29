@@ -35,6 +35,8 @@ function contexto() {
     documentoParaContenido: jest.fn().mockResolvedValue({ inspeccion_id: 'inspeccion-a', firma_cliente: null }),
     cargarContenido: jest.fn(),
     firmasParaContenido: jest.fn(),
+    reporteParaContenido: jest.fn().mockResolvedValue(null),
+    accionesDelReporte: jest.fn().mockResolvedValue([]),
   };
   const evidencias = { listar: jest.fn().mockResolvedValue([]), marcarRecibidas: jest.fn() };
   const almacen = { obtener: jest.fn().mockResolvedValue(null), guardar: jest.fn() };
@@ -42,7 +44,7 @@ function contexto() {
 }
 
 describe('Lectura del contenido del informe', () => {
-  it.each(['contenido', 'archivo'] as const)('restringe %s a Administrador y Supervisor', (metodo) => {
+  it.each(['contenido', 'contenidoReporte', 'archivo'] as const)('restringe %s a Administrador y Supervisor', (metodo) => {
     const guardia = new RolesGuard(new Reflector());
     const acceso = (cargo: string) => guardia.canActivate({
       getHandler: () => ContenidoInformeController.prototype[metodo],
@@ -62,6 +64,53 @@ describe('Lectura del contenido del informe', () => {
     });
     await expect(lectura.archivo('reporte', 'foto')).rejects.toMatchObject({ status: 404 });
     expect(datos.cargarContenido).not.toHaveBeenCalled();
+  });
+
+  describe('de un reporte de roedores', () => {
+    const PLANO = {
+      planoId: 'plano', nombre: 'Planta baja', puntos: [], cerrado: true, estaciones: [], irradiacion: [],
+      resumen: { estaciones: 0, circulos: 0, cuadrados: 0, desde: '2026-12-01', hasta: '2026-12-08', icono: { VERDE: 0, ROJO: 0 }, aura: { SIN_COLOR: 0, VERDE: 0, AMARILLO: 0, NARANJA: 0, ROJO: 0 } },
+      imagen: { version: 1, storageKey: 'clave-del-plano', contentType: 'image/png', vigenteDesde: '2026-12-01', ubicaciones: [] },
+    };
+    const REPORTE = {
+      version: 1, proyectoId: 'p', visitaId: 'v', fechaVisita: '2026-12-08', periodo: { desde: '2026-12-01', hasta: '2026-12-08' },
+      planos: [PLANO], planosSinRegistro: ['Azotea'],
+    };
+    const visita = () => {
+      const { registro, observaciones } = contenidoDeRegistros(null, null);
+      return proyectarContenidoInforme(null, null, {}, [], registro, { ...observaciones, recomendaciones: ['Sellar la puerta'] }, null);
+    };
+
+    it('junta las estaciones congeladas con los textos corregidos en el informe de la visita, sin claves internas', async () => {
+      const { datos, lectura } = contexto();
+      datos.reporteParaContenido.mockResolvedValue({ reporte: REPORTE, inspeccionId: ID_INSPECCION, informeId: 'informe-de-la-visita' });
+      datos.cargarContenido.mockResolvedValue({ contenido: visita(), firmas: [] });
+      datos.accionesDelReporte.mockResolvedValue([{ recomendacion: 'Sellar la puerta', desde: '2026-11-01', visitas: 2 }]);
+      const contenido = await lectura.reporte('reporte');
+      expect(datos.cargarContenido).toHaveBeenCalledWith(ID_INSPECCION, null, [], 'informe-de-la-visita');
+      expect(datos.accionesDelReporte).toHaveBeenCalledWith('reporte', ID_INSPECCION, ['Sellar la puerta']);
+      expect(contenido).toMatchObject({ fechaVisita: '2026-12-08', planosSinRegistro: ['Azotea'], visita: { recomendaciones: ['Sellar la puerta'] } });
+      expect(contenido.accionesPendientes).toHaveLength(1);
+      expect(JSON.stringify(contenido)).not.toContain('clave-del-plano');
+    });
+
+    it('sin inspección en la visita entrega solo las estaciones; si no es un reporte de roedores responde 404', async () => {
+      const { datos, lectura } = contexto();
+      datos.reporteParaContenido.mockResolvedValueOnce({ reporte: REPORTE, inspeccionId: null, informeId: null });
+      await expect(lectura.reporte('reporte')).resolves.toMatchObject({ visita: null, accionesPendientes: [] });
+      expect(datos.cargarContenido).not.toHaveBeenCalled();
+      await expect(lectura.reporte('informe')).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('muestra las fotografías de la inspección de la visita', async () => {
+      const { datos, evidencias, almacen, lectura } = contexto();
+      datos.documentoParaContenido.mockResolvedValue({ inspeccion_id: null, firma_cliente: null });
+      datos.reporteParaContenido.mockResolvedValue({ reporte: REPORTE, inspeccionId: ID_INSPECCION, informeId: null });
+      evidencias.listar.mockResolvedValue([{ id: 'foto', tipo: 'PHOTO', storageKey: 'clave-foto', recibidaEn: null }]);
+      almacen.obtener.mockResolvedValue(PNG);
+      await expect(lectura.archivo('reporte', 'foto')).resolves.toEqual({ bytes: PNG, tipo: 'image/png' });
+      expect(evidencias.listar).toHaveBeenCalledWith(ID_INSPECCION);
+    });
   });
 
   it('no toca el almacenamiento si se solicita una evidencia ajena', async () => {

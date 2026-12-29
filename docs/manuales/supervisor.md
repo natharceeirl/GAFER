@@ -186,7 +186,7 @@ En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Admini
 
 1. Abrir el documento y, en **Anexos y fotografías del PDF**, pulsar **Elegir anexos y fotografías**.
 2. En **Anexos de los productos**, marcar o desmarcar la ficha técnica, la hoja de seguridad (MSDS) y la resolución de cada insumo consumido. Solo aparecen los documentos que el insumo tiene en la biblioteca.
-3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con **Subir** y **Bajar**. **Volver al orden de captura** deshace la elección.
+3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con las flechas de cada foto; el ícono de papelera la quita del PDF y **+** la agrega. **Volver al orden de captura** deshace la elección.
 4. Pulsar **Guardar selección**. Para desistir, pulsar **Cancelar**.
 
 Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva su número, fecha, hora y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
@@ -202,11 +202,13 @@ Con el informe **Aprobado**, si su servicio requiere certificado, pulsar **Emiti
 
 El vencimiento debe ser posterior a la emisión, y la emisión no puede ser anterior a la fecha del servicio. El número del certificado lo asigna el sistema (serie única). Las fechas ingresadas se imprimen en el PDF del certificado, quedan en la auditoría y son las que usan la alerta de **Certificados vencidos o por vencer** y el próximo vencimiento del cliente. Los certificados emitidos antes conservan sus fechas.
 
-### 4.11 Vista previa (borrador) del reporte de roedores
+### 4.11 Contenido y vista previa del reporte de roedores
+
+El reporte se abre en **Contenido**, con los mismos bloques que un informe: datos de la visita, estaciones y estadísticas por plano, insumos, observaciones, personal y fotos. El mapa y los gráficos se ven en **Vista previa PDF (borrador)**.
 
 Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** todavía no tiene PDF final. Para revisar el mapa, la tabla de calor y los gráficos antes de aprobarlo:
 
-1. Abrir el reporte y, en **PDF del documento**, pulsar **Ver vista previa (borrador)**.
+1. Abrir el reporte, elegir **Vista previa PDF (borrador)** y pulsar **Ver vista previa (borrador)**.
 2. Esperar el mensaje **Preparando la vista previa…**. Al terminar, el borrador se muestra en el visor y se puede **Abrir en pestaña nueva**.
 3. **Actualizar vista previa** pide un borrador nuevo y reemplaza al anterior.
 
@@ -217,8 +219,7 @@ El borrador lleva la marca de agua **BORRADOR** en cada hoja, figura **Sin núme
 Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** muestra el recuadro **Corregir el reporte**:
 
 - **Corregir observaciones, personal e insumos:** abre el informe de la misma visita directamente en **Editar contenido** (sección 4.8). Las observaciones, recomendaciones, el personal, los insumos declarados, las horas y los técnicos del reporte salen de ese informe; la corrección se ve en la siguiente vista previa. Si el informe ya está aprobado, aparece **El informe de la visita ya está aprobado: para corregirlo, el Administrador debe reabrirlo.** y el botón para verlo.
-- **Corregir estaciones en Mapa Murino:** abre el Mapa Murino en el cliente, la sede y la visita del reporte.
-- **Regenerar reporte:** después de corregir las estaciones, vuelve a tomar el mapa actual de esa visita en el **mismo** reporte. Pide confirmación; no anula el reporte ni crea otro, y el número se asigna al aprobar. Los datos anteriores se conservan, la regeneración queda en el historial (**Reporte regenerado con los datos actuales del mapa murino**) y la vista previa se actualiza sola. Un reporte **Observado** vuelve a **En revisión**. Un reporte aprobado no se regenera: el Administrador debe reabrirlo primero.
+- **Actualizar estaciones y mapa:** si se corrigieron estaciones en el **Mapa Murino** después de generar el reporte, vuelve a tomar el mapa actual de esa visita en el **mismo** reporte. Pide confirmación; no anula el reporte ni crea otro, y el número se asigna al aprobar. Los datos anteriores se conservan, la actualización queda en el historial (**Reporte regenerado con los datos actuales del mapa murino**) y la vista previa se actualiza sola. Un reporte **Observado** vuelve a **En revisión**. Un reporte aprobado no se actualiza: el Administrador debe reabrirlo primero.
 
 ---
 
@@ -395,7 +396,7 @@ Para consultar un cliente:
 2. Buscar por razón social, código o RUC en el buscador. Para ordenar, pulsar los encabezados **Cliente** o **Vencimiento**.
 3. Pulsar un cliente para abrir su expediente.
 
-El expediente muestra la **Ficha del cliente**, la numeración del último informe y reporte, los **Proyectos activos** (sedes con sus servicios y estado de trabajo) y, si contrata desratización, el panel **Programa de control de roedores** con el botón **Abrir Mapa Murino**. El botón **Vista del técnico (app)** muestra una vista previa de lo que el técnico ve en la app.
+El expediente muestra la **Ficha del cliente**, la numeración del último informe y reporte, los **Proyectos activos** (sedes con sus servicios y estado de trabajo) y, si contrata desratización, el panel **Programa de control de roedores** con el botón **Abrir Mapa Murino**.
 
 Para volver a la lista, pulsar **← Volver a la cartera**.
 
@@ -407,7 +408,7 @@ Para consultar el inventario:
 
 1. Pulsar **Inventario** en el menú lateral.
 2. Revisar los avisos superiores: insumos en o por debajo del umbral mínimo, y **Consumos sin descontar por la unidad registrada (pendientes de ajuste)**.
-3. Revisar la tabla: **Producto**, **Cantidad disponible**, **Umbral mínimo**, **Estado** (**Ok** o **Reponer**) y **Último movimiento**.
+3. Revisar la tabla: **Producto**, **Cantidad disponible**, **Umbral mínimo**, **Estado** (**Ok**, **Reponer** o **Stock insuficiente**, cuando se usó más de lo registrado como recibido) y **Último movimiento**.
 4. Para ver solo lo que hay que reponer, marcar **Solo stock bajo**.
 
 El stock se descuenta automáticamente al cerrar cada servicio en la app. Las entradas de stock y los umbrales los registra el Administrador.

@@ -1,3 +1,4 @@
+import { estadoEnCalendario } from './programacion';
 import { describe, expect, it } from 'vitest';
 import {
   cambiosDeVisita,
@@ -84,5 +85,13 @@ describe('serviciosProgramables (GAF-72)', () => {
       servicioEjemplo({ id: 'e', estado: 'INACTIVO' }),
     ].map((s) => servicioDeApi(s as unknown as ServicioContratadoDetalle));
     expect(serviciosProgramables(servicios).map((s) => s.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('estadoEnCalendario', () => {
+  it('una visita pendiente de un día anterior está atrasada; la de hoy y las atendidas no', () => {
+    expect(estadoEnCalendario({ fecha: '2026-12-27', estadoCampo: 'PENDIENTE' }, '2026-12-28')).toBe('ATRASADA');
+    expect(estadoEnCalendario({ fecha: '2026-12-28', estadoCampo: 'PENDIENTE' }, '2026-12-28')).toBe('PENDIENTE');
+    expect(estadoEnCalendario({ fecha: '2026-12-01', estadoCampo: 'EN_REVISION' }, '2026-12-28')).toBe('EN_REVISION');
   });
 });

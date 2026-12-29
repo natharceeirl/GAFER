@@ -196,6 +196,16 @@ async function abrirExpediente() {
   await screen.findByRole('heading', { name: 'Ficha del cliente' });
 }
 
+/** Elige un distrito de la lista con buscador; vacío lo limpia. */
+function elegirDistrito(distrito: string) {
+  if (distrito === '') {
+    fireEvent.click(within(screen.getByLabelText('Distrito').closest('.cb') as HTMLElement).getByRole('button', { name: 'Limpiar selección' }));
+    return;
+  }
+  fireEvent.change(screen.getByLabelText('Distrito'), { target: { value: distrito } });
+  fireEvent.click(screen.getByRole('option', { name: distrito }));
+}
+
 function escribir(etiqueta: string, valor: string) {
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 }
@@ -321,7 +331,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
 
       escribir('Nombre de la sede o local', 'planta norte');
       escribir('Dirección de la sede', 'Parque Industrial Mz. B');
-      escribir('Distrito', 'Cerro Colorado');
+      elegirDistrito('Cerro Colorado');
       escribir('Nombre', 'Luis Rojas');
       escribir('Cargo', 'Jefe de Planta');
       escribir('Teléfono', '054 223344');
@@ -352,7 +362,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
       escribir('Nombre de la sede o local', 'OTRA_SEDE');
       escribir('Dirección de la sede', 'Av. 1');
-      escribir('Distrito', 'Yanahuara');
+      elegirDistrito('Yanahuara');
       escribir('Nombre', 'A');
       escribir('Cargo', 'B');
       escribir('Teléfono', '054 223344');
@@ -388,7 +398,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('DNI de la persona natural', '45891234');
       escribir('Nombre de la sede o local', 'OTRA_SEDE');
       escribir('Dirección de la sede', 'Av. 1');
-      escribir('Distrito', 'Yanahuara');
+      elegirDistrito('Yanahuara');
       escribir('Nombre', 'A');
       escribir('Cargo', 'B');
       escribir('Teléfono', '054 223344');
@@ -409,7 +419,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
       escribir('Nombre de la sede o local', 'PLANTA_SUR');
       escribir('Dirección de la sede', 'Av. 1');
-      escribir('Distrito', 'Yanahuara');
+      elegirDistrito('Yanahuara');
       escribir('Nombre', 'A');
       escribir('Cargo', 'B');
       escribir('Teléfono', '054 223344');
@@ -437,7 +447,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       fireEvent.click(editar);
 
       expect(screen.getByLabelText('Nombre de la sede o local')).toHaveValue('PLANTA_NORTE');
-      escribir('Distrito', 'Yanahuara');
+      elegirDistrito('Yanahuara');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));
 
       await esperarToast(/Sede PLANTA_NORTE actualizada/);

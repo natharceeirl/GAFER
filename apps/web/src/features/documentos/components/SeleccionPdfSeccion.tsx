@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { NOMBRES_ANEXO_INSUMO, TIPOS_ANEXO_INSUMO, type EdicionSeleccionPdfInforme, type ImagenInforme } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
+import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { BotonIcono } from '../../../shared/ui/atoms/BotonIcono';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque } from '../../../shared/ui/molecules/FormFields';
 import { useGuardarSeleccionPdf, useSeleccionPdf } from '../api/use-documentos';
@@ -173,14 +175,14 @@ function Formulario({ documentoId, edicion, momento, onCancelar, onGuardado }: F
       </Bloque>
 
       <Bloque titulo={`Fotografías del PDF (${elegidas.length} de ${maximo} como máximo, 4 por hoja)`}>
-        <p className="documento-meta ff-campo--completo">Se imprimen en este orden. Use Subir y Bajar para ordenarlas.</p>
+        <p className="documento-meta ff-campo--completo">Se imprimen en este orden, de izquierda a derecha. Use las flechas para cambiarlo.</p>
         {elegidas.length ? (
           <ol className="contenido-informe__galeria ff-campo--completo" aria-label="Fotografías elegidas">
             {elegidas.map((x, i) => miniatura(x, (
               <>
-                <Button type="button" variant="secondary" aria-label={`Subir ${x.etiqueta}`} disabled={i === 0} onClick={() => cambiar(moverFoto(f, i, -1))}>Subir</Button>
-                <Button type="button" variant="secondary" aria-label={`Bajar ${x.etiqueta}`} disabled={i === elegidas.length - 1} onClick={() => cambiar(moverFoto(f, i, 1))}>Bajar</Button>
-                <Button type="button" variant="secondary" aria-label={`Quitar ${x.etiqueta} del PDF`} onClick={() => cambiar(quitarFoto(f, x.id))}>Quitar</Button>
+                <BotonIcono icono={ArrowLeft} etiqueta={`Mover ${x.etiqueta} antes`} disabled={i === 0} onClick={() => cambiar(moverFoto(f, i, -1))} />
+                <BotonIcono icono={ArrowRight} etiqueta={`Mover ${x.etiqueta} después`} disabled={i === elegidas.length - 1} onClick={() => cambiar(moverFoto(f, i, 1))} />
+                <BotonIcono className="seleccion-pdf__quitar" icono={Trash2} etiqueta={`Quitar ${x.etiqueta} del PDF`} onClick={() => cambiar(quitarFoto(f, x.id))} />
               </>
             )))}
           </ol>
@@ -190,19 +192,18 @@ function Formulario({ documentoId, edicion, momento, onCancelar, onGuardado }: F
             <h4 className="ff-campo--completo">No incluidas</h4>
             <ul className="contenido-informe__galeria ff-campo--completo" aria-label="Fotografías no incluidas">
               {restantes.map((x) => miniatura(x, (
-                <Button type="button" variant="secondary" aria-label={`Agregar ${x.etiqueta} al PDF`} disabled={f.fotos.length >= maximo} onClick={() => cambiar(agregarFoto(f, x.id, maximo))}>
-                  Agregar
-                </Button>
+                <BotonIcono icono={Plus} etiqueta={`Agregar ${x.etiqueta} al PDF`} disabled={f.fotos.length >= maximo} onClick={() => cambiar(agregarFoto(f, x.id, maximo))} />
               )))}
             </ul>
           </>
         ) : null}
         {edicion.fotos.disponibles.length ? (
-          <div className="edicion-contenido__acciones-item">
+          <div className="seleccion-pdf__orden ff-campo--completo">
             <Button
               type="button"
-              variant="secondary"
+              tamano="chico"
               title={AYUDA_ORDEN_CAPTURA}
+              variant="secondary"
               aria-describedby="seleccion-orden-captura-ayuda"
               onClick={() => cambiar(restablecerFotos(f, edicion))}
             >

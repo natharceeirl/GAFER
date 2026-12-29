@@ -1,4 +1,4 @@
-import type { UnidadMedidaInsumo } from '@gafer/contracts';
+import { nombreUnidadMedida, type UnidadMedidaInsumo } from '@gafer/contracts';
 
 /**
  * Conversión de lo registrado en campo a la unidad de medida del insumo (GAF-78).
@@ -62,7 +62,7 @@ export function convertirAUnidadDelInsumo(
   const de = FACTORES[origen];
   const a = FACTORES[unidadInsumo];
   if (de.dimension !== a.dimension || de.dimension === 'CONTEO') {
-    return { ok: false, motivo: `La unidad ${unidadRegistrada.trim()} no se puede convertir a ${unidadInsumo}` };
+    return { ok: false, motivo: `La unidad ${unidadRegistrada.trim()} no se puede convertir a ${nombreUnidadMedida(unidadInsumo)}` };
   }
   return { ok: true, cantidad: redondearCantidad((cantidad * de.factor) / a.factor) };
 }

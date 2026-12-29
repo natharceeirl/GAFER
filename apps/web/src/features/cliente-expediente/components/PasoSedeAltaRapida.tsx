@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { DISTRITOS_AREQUIPA } from '@gafer/contracts';
 import { AltaFormLayout } from './AltaForm';
+import { SelectorDistrito } from './SelectorDistrito';
 import { NuevoProyectoPage } from '../pages/NuevoProyectoPage';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
@@ -16,12 +18,17 @@ interface Props {
   enviando: boolean;
   erroresServidor?: Errores<keyof DatosProyecto>;
   errorGeneral?: string | null;
+  distritos?: readonly string[];
+  onAgregarDistrito?: (distrito: string) => Promise<void>;
   onRegistrar: (datos: DatosProyecto) => void;
   onUsarSede: (sedeId: string) => void;
 }
 
 const CAMPOS_UBICACION: Array<keyof UbicacionSede> = ['distrito', 'provincia', 'departamento'];
-const ETIQUETAS: Record<keyof UbicacionSede, string> = { distrito: 'Distrito', provincia: 'Provincia', departamento: 'Departamento' };
+const CAMPOS_TEXTO = [
+  { campo: 'provincia', etiqueta: 'Provincia' },
+  { campo: 'departamento', etiqueta: 'Departamento' },
+] as const;
 
 /**
  * Paso 2 del alta rápida. Si la empresa no tiene sedes, se registra la sede PRINCIPAL con la dirección fiscal y el
@@ -35,6 +42,8 @@ export function PasoSedeAltaRapida({
   enviando,
   erroresServidor = {},
   errorGeneral = null,
+  distritos = DISTRITOS_AREQUIPA,
+  onAgregarDistrito,
   onRegistrar,
   onUsarSede,
 }: Props) {
@@ -96,6 +105,8 @@ export function PasoSedeAltaRapida({
         errorGeneral={errorGeneral}
         avisoContextual={avisoContextual}
         controles={opcion}
+        distritos={distritos}
+        onAgregarDistrito={onAgregarDistrito}
         onRegistrar={onRegistrar}
       />
     );
@@ -115,35 +126,49 @@ export function PasoSedeAltaRapida({
       controles={opcion}
       onSubmit={registrar}
     >
-      <Bloque titulo="Datos tomados del cliente">
-        <dl className="alta-rapida__datos">
-          <dt>Nombre de la sede o local</dt>
-          <dd className="alta-rapida__mono">{NOMBRE_SEDE_PRINCIPAL}</dd>
-          <dt>Dirección</dt>
-          <dd>{datos.direccion}</dd>
-          <dt>Contacto</dt>
-          <dd>
-            {[datos.contactoNombre, datos.contactoCargo, datos.contactoTelefono].filter((v) => v.trim() !== '').join(' · ')}
-          </dd>
-        </dl>
-      </Bloque>
-      {sedePrincipalId ? (
-        <p className="alta-rapida__nota">El cliente ya tiene la sede {NOMBRE_SEDE_PRINCIPAL}: el servicio se registrará en ella.</p>
-      ) : (
-        <Bloque titulo="Ubicación">
-          {CAMPOS_UBICACION.map((campo) => (
-            <Campo key={campo} id={`principal-${campo}`} label={ETIQUETAS[campo]} obligatorio error={visibles[campo]}>
-              <input
-                {...ariaError(`principal-${campo}`, visibles[campo])}
-                required
-                type="text"
-                value={ubicacion[campo]}
-                onChange={(e) => setUbicacion((prev) => ({ ...prev, [campo]: e.target.value }))}
+      <div className="alta-columnas">
+        <div className="alta-columna">
+          <Bloque titulo="Datos tomados del cliente">
+            <dl className="alta-rapida__datos">
+              <dt>Nombre de la sede o local</dt>
+              <dd className="alta-rapida__mono">{NOMBRE_SEDE_PRINCIPAL}</dd>
+              <dt>Dirección</dt>
+              <dd>{datos.direccion}</dd>
+              <dt>Contacto</dt>
+              <dd>
+                {[datos.contactoNombre, datos.contactoCargo, datos.contactoTelefono].filter((v) => v.trim() !== '').join(' · ')}
+              </dd>
+            </dl>
+          </Bloque>
+        </div>
+        <div className="alta-columna">
+          {sedePrincipalId ? (
+            <p className="alta-rapida__nota">El cliente ya tiene la sede {NOMBRE_SEDE_PRINCIPAL}: el servicio se registrará en ella.</p>
+          ) : (
+            <Bloque titulo="Ubicación">
+              <SelectorDistrito
+                id="principal-distrito"
+                distritos={distritos}
+                valor={ubicacion.distrito}
+                error={visibles.distrito}
+                onCambiar={(distrito) => setUbicacion((prev) => ({ ...prev, distrito }))}
+                onAgregar={onAgregarDistrito}
               />
-            </Campo>
-          ))}
-        </Bloque>
-      )}
+              {CAMPOS_TEXTO.map(({ campo, etiqueta }) => (
+                <Campo key={campo} id={`principal-${campo}`} label={etiqueta} obligatorio error={visibles[campo]}>
+                  <input
+                    {...ariaError(`principal-${campo}`, visibles[campo])}
+                    required
+                    type="text"
+                    value={ubicacion[campo]}
+                    onChange={(e) => setUbicacion((prev) => ({ ...prev, [campo]: e.target.value }))}
+                  />
+                </Campo>
+              ))}
+            </Bloque>
+          )}
+        </div>
+      </div>
     </AltaFormLayout>
   );
 }

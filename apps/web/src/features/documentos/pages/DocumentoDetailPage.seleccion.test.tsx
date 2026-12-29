@@ -105,7 +105,7 @@ describe('Anexos y fotografías del PDF del informe (Spec §4, §6.1, §9)', () 
     const formulario = screen.getByRole('form', { name: 'Elegir anexos y fotografías del PDF' });
     fireEvent.click(within(formulario).getByRole('checkbox', { name: 'Ficha técnica de Cipermetrina' }));
     fireEvent.click(within(formulario).getByRole('button', { name: 'Quitar Foto 2 del PDF' }));
-    fireEvent.click(within(formulario).getByRole('button', { name: 'Subir Foto 3' }));
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Mover Foto 3 antes' }));
     const restablecer = within(formulario).getByRole('button', { name: 'Volver al orden de captura' });
     expect(restablecer).toHaveAttribute('title', 'Restablece el orden en que el técnico tomó las fotos.');
     expect(restablecer).toHaveAccessibleDescription('Restablece el orden en que el técnico tomó las fotos.');

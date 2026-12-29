@@ -16,7 +16,7 @@
   border-top: 3px solid var(--gf-naranja);
   border-bottom: 3px solid var(--gf-naranja);
   background: color-mix(in srgb, var(--gf-naranja) 14%, transparent);
-  color: var(--gf-naranja);
+  color: var(--gf-naranja-texto);
   font-family: var(--gf-font-stamp);
   font-weight: 800;
   font-size: clamp(20px, 3vw, 30px);

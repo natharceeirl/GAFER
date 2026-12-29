@@ -11,6 +11,11 @@ export async function listarMovimientos() {
   return (await apiFetch<MovimientosInventarioResponse>(`${RUTA}/movimientos`)).items;
 }
 
+/** Entradas registradas de un insumo, de la más reciente a la más antigua (hasta 200). */
+export async function listarEntradas(insumoId: string) {
+  return (await apiFetch<MovimientosInventarioResponse>(`${RUTA}/movimientos`, { consulta: { insumoId, tipo: 'ENTRADA', limit: 200 } })).items;
+}
+
 export function listarAlertas(): Promise<AlertasInventarioResponse> {
   return apiFetch<AlertasInventarioResponse>(`${RUTA}/alertas`);
 }

@@ -141,6 +141,19 @@ export interface EquiposTable {
   updated_at: Generated<Date>;
 }
 
+/** Proveedores de insumos (migración 043). Los movimientos guardan el nombre, no la referencia. */
+export interface ProveedoresTable {
+  id: Generated<string>;
+  razon_social: string;
+  ruc: string | null;
+  contacto_nombre: string | null;
+  contacto_telefono: string | null;
+  contacto_correo: string | null;
+  estado: Generated<EstadoActivoInactivo>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
+}
+
 export interface PersonalTable {
   id: Generated<string>;
   dni: string;
@@ -542,6 +555,7 @@ export interface GaferDatabase {
   servicios_contratados: ServiciosContratadosTable;
   insumos: InsumosTable;
   equipos: EquiposTable;
+  proveedores: ProveedoresTable;
   personal: PersonalTable;
   inspecciones: InspeccionesTable;
   inspecciones_auditoria: InspeccionesAuditoriaTable;

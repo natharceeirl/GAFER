@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConsumoMensualInsumo, ServiciosPorTipoResponse } from '@gafer/contracts';
-import { consumoDelInsumo, nombreUnidad, serviciosPorTipoPorMes } from './operacion';
+import { consumoDelInsumo, serviciosPorTipoPorMes } from './operacion';
 
 const CEROS = { DSF: 0, DSS: 0, DRT: 0, LRA: 0, LTG: 0, LTS: 0, LAM: 0 };
 
@@ -50,17 +50,5 @@ describe('consumoDelInsumo', () => {
     expect(consumoDelInsumo(lista, 'id-Gel')?.nombre).toBe('Gel');
     expect(consumoDelInsumo(lista, 'otro')?.nombre).toBe('Ciper');
     expect(consumoDelInsumo([], 'otro')).toBeUndefined();
-  });
-});
-
-describe('nombreUnidad', () => {
-  it('muestra la unidad del catálogo como se lee', () => {
-    expect(nombreUnidad('L')).toBe('L');
-    expect(nombreUnidad('ML')).toBe('ml');
-    expect(nombreUnidad('KG')).toBe('kg');
-    expect(nombreUnidad('G')).toBe('g');
-    expect(nombreUnidad('BLOQUE')).toBe('bloques');
-    expect(nombreUnidad('SOBRE')).toBe('sobres');
-    expect(nombreUnidad('UNIDAD')).toBe('unidades');
   });
 });

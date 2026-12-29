@@ -1,4 +1,4 @@
-import type { ConsumoMensualInsumo, ServiciosPorTipoResponse, TipoServicio, UnidadMedidaInsumo } from '@gafer/contracts';
+import type { ConsumoMensualInsumo, ServiciosPorTipoResponse, TipoServicio } from '@gafer/contracts';
 import { TIPOS_SERVICIO } from '../../cliente-expediente/model/catalogos-servicio';
 import { etiquetaMes, type TonoSerie } from '../components/Graficos';
 
@@ -40,19 +40,4 @@ export function serviciosPorTipoPorMes(respuesta: ServiciosPorTipoResponse): {
 /** El insumo elegido; si ya no figura (cambió el filtro), el más usado. */
 export function consumoDelInsumo(insumos: readonly ConsumoMensualInsumo[], insumoId: string): ConsumoMensualInsumo | undefined {
   return insumos.find((i) => i.insumoId === insumoId) ?? insumos[0];
-}
-
-const UNIDADES: Record<UnidadMedidaInsumo, string> = {
-  ML: 'ml',
-  L: 'L',
-  G: 'g',
-  KG: 'kg',
-  SOBRE: 'sobres',
-  BLOQUE: 'bloques',
-  UNIDAD: 'unidades',
-};
-
-/** La unidad del catálogo como se lee en pantalla («ml», «kg», «bloques»). */
-export function nombreUnidad(unidad: UnidadMedidaInsumo): string {
-  return UNIDADES[unidad];
 }

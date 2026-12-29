@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
 import { Button } from '../atoms/Button';
 import { normalizarBusqueda } from './normalizar-busqueda';
@@ -42,7 +42,8 @@ interface DataTableProps<T> {
 const ORDEN_RECIENTES = '__recientes';
 
 const comparadorTexto = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
-const TAMANO_PREDETERMINADO = 15;
+/** Diez filas caben en una pantalla de oficina sin desplazarse; quien quiera más lo elige en «Filas por página». */
+const TAMANO_PREDETERMINADO = 10;
 const OPCIONES_PREDETERMINADAS = [10, 15, 25, 50];
 
 function esTamanoValido(tamano: number) {
@@ -73,6 +74,21 @@ export function DataTable<T>({
   const [pagina, setPagina] = useState(1);
   const [tamano, setTamano] = useState(() => esTamanoValido(tamanoInicial) ? tamanoInicial : TAMANO_PREDETERMINADO);
   const campoBusqueda = useRef<HTMLInputElement>(null);
+  const marco = useRef<HTMLDivElement>(null);
+  const [desborda, setDesborda] = useState(false);
+  // Solo una tabla más ancha que su marco lleva barra propia (horizontal). Si cabe, el marco no es un contenedor de
+  // desplazamiento: el único scroll es el de la página y el encabezado queda fijo a la vista.
+  useLayoutEffect(() => {
+    const el = marco.current;
+    const tabla = el?.querySelector('table');
+    if (!el || !tabla || typeof ResizeObserver === 'undefined') return undefined;
+    const medir = () => setDesborda(tabla.offsetWidth > el.clientWidth + 1);
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(el);
+    observador.observe(tabla);
+    return () => observador.disconnect();
+  }, []);
   const consultaNormalizada = normalizarBusqueda(consulta);
   const filasFiltradas = busqueda && consultaNormalizada
     ? filas.filter((fila) => normalizarBusqueda(busqueda.textoBusqueda(fila)).includes(consultaNormalizada))
@@ -178,7 +194,14 @@ export function DataTable<T>({
           ) : null}
         </div>
       ) : null}
-      <div className="dt-scroll" tabIndex={0} role="region" aria-label={ariaLabel ? `Desplazamiento de ${ariaLabel}` : 'Desplazamiento de la tabla'}>
+      <div
+        ref={marco}
+        className={desborda ? 'dt-scroll dt-scroll--horizontal' : 'dt-scroll'}
+        // La región solo recibe el foco cuando hay algo que desplazar con el teclado.
+        {...(desborda
+          ? { tabIndex: 0, role: 'region', 'aria-label': ariaLabel ? `Desplazamiento de ${ariaLabel}` : 'Desplazamiento de la tabla' }
+          : {})}
+      >
         <table className="dt__tabla" aria-label={ariaLabel}>
           <thead>
             <tr>

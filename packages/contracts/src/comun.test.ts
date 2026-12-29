@@ -4,6 +4,7 @@ import {
   FechaSchema,
   HoraSchema,
   LARGO_MAXIMO_TELEFONO,
+  limpiarTelefono,
   MONTO_MAXIMO,
   MontoSchema,
   PaginacionQuerySchema,
@@ -90,6 +91,8 @@ describe('TelefonoSchema (Perú: 9 dígitos)', () => {
     ['+51 con 10 dígitos', '+51 9581234567'],
     ['51 sin el resto de dígitos', '5195812345'],
     ['+ fuera del inicio', '98765+4321'],
+    ['código de ciudad inexistente', '000000000'],
+    ['código de ciudad que no se usa', '091 234 567'],
     ['letras', '95812345a'],
     ['vacío', '   '],
   ])('rechaza %s', (_caso, valor) => {
@@ -105,6 +108,12 @@ describe('TelefonoSchema (Perú: 9 dígitos)', () => {
 
   it('la forma válida más larga cabe en el largo máximo de los formularios', () => {
     expect('+51 (054) 123-456'.length).toBeLessThanOrEqual(LARGO_MAXIMO_TELEFONO);
+  });
+
+  it('al escribir descarta letras y signos ajenos, y conserva entero un número con +51', () => {
+    expect(limpiarTelefono('+51 959 123 456')).toBe('+51 959 123 456');
+    expect(limpiarTelefono('cel. 959-123-456 (Ana)')).toBe(' 959-123-456 ()');
+    expect(limpiarTelefono('95812345678901234567')).toHaveLength(LARGO_MAXIMO_TELEFONO);
   });
 
   it('guarda el teléfono tal como se escribió, sin normalizarlo', () => {

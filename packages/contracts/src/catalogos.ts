@@ -197,7 +197,7 @@ export type PersonalActualizacion = z.infer<typeof PersonalActualizacionSchema>;
  * Spec §7.7 y §13 — catálogos de texto editables desde el panel web. Los seis primeros son los que conoce una app ya
  * instalada; los del formulario de campo (método, estado general, nivel y tipo de infestación, causa de malas
  * condiciones de una estación) se agregaron después y la API solo los entrega a quien los pide (ver
- * `CATALOGOS_TEXTO_LEGADO`).
+ * `CATALOGOS_TEXTO_LEGADO`). `distritos` es la lista que se ofrece al registrar una sede.
  */
 export const CatalogoTextoIdSchema = z.enum([
   'hallazgos',
@@ -211,6 +211,7 @@ export const CatalogoTextoIdSchema = z.enum([
   'niveles-infestacion',
   'tipos-infestacion',
   'causas-malas-condiciones',
+  'distritos',
 ]);
 export type CatalogoTextoId = z.infer<typeof CatalogoTextoIdSchema>;
 

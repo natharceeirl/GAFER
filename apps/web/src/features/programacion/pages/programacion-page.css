@@ -11,35 +11,97 @@
   padding: 24px 32px 48px;
 }
 
-.prog-titulo {
-  margin: 0;
-  font-family: var(--gf-font-ui);
-  font-weight: 800;
-  font-size: 18px;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.prog-agenda__cabecera {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.prog-controles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.prog-controles .btn[aria-pressed='true'],
 .prog-form > .btn[aria-expanded='true'] {
   background: var(--gf-ink);
   color: var(--gf-panel-raised);
   border-color: var(--gf-ink);
+}
+
+/* Una sola barra: navegación a la izquierda y vista a la derecha. */
+.prog-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.prog-barra__grupo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn.prog-barra__hoy {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.prog-vista {
+  display: inline-flex;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+}
+.prog-vista button {
+  min-height: 35px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--gf-ink-soft);
+  font: 700 13px var(--gf-font-ui);
+  cursor: pointer;
+}
+.prog-vista button:hover {
+  color: var(--gf-ink);
+}
+.prog-vista button[aria-pressed='true'] {
+  background: var(--gf-ink);
+  color: var(--gf-panel-raised);
+}
+.prog-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Tono de cada estado, compartido por la leyenda y las visitas. */
+.prog-leyenda li,
+.prog-calendario__visita {
+  --prog-tono: var(--gf-sin-color-texto);
+}
+.prog-leyenda li[data-estado='ATRASADA'],
+.prog-calendario__visita[data-estado='ATRASADA'] {
+  --prog-tono: var(--gf-rojo);
+}
+.prog-leyenda li[data-estado='EN_CURSO'],
+.prog-calendario__visita[data-estado='EN_CURSO'] {
+  --prog-tono: var(--gf-amarillo-texto);
+}
+.prog-leyenda li[data-estado='EN_REVISION'],
+.prog-calendario__visita[data-estado='EN_REVISION'] {
+  --prog-tono: var(--gf-verde);
+}
+.prog-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+.prog-leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.prog-leyenda svg,
+.prog-calendario__visita svg {
+  flex: none;
+  color: var(--prog-tono);
 }
 
 .prog-calendario__mes {
@@ -74,34 +136,8 @@
   color: var(--gf-ink-soft);
 }
 
-.prog-calendario td {
-  padding: 0;
-  vertical-align: top;
-  border-block-start: 1px solid var(--gf-rule-strong);
-}
-
 .prog-calendario td + td {
   border-inline-start: 1px solid var(--gf-rule-strong);
-}
-
-.prog-calendario__dia {
-  display: grid;
-  align-content: start;
-  justify-items: stretch;
-  gap: 4px;
-  width: 100%;
-  min-height: 84px;
-  padding: 5px;
-  border: 0;
-  background: var(--gf-panel-raised);
-  color: inherit;
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.prog-calendario__dia:hover {
-  background: var(--gf-panel);
 }
 
 .prog-calendario__dia:focus-visible {
@@ -123,29 +159,65 @@
   color: var(--gf-panel-raised);
 }
 
+/* El alto mínimo de la celda deja que el botón del día la llene por completo. */
+.prog-calendario td {
+  height: 1px;
+  padding: 0;
+  vertical-align: top;
+  background: var(--gf-panel-raised);
+  border-block-start: 1px solid var(--gf-rule-strong);
+}
+.prog-calendario td.prog-calendario__fuera {
+  background: var(--gf-panel);
+}
+.prog-calendario__dia {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 104px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.prog-calendario__dia:hover {
+  background: color-mix(in srgb, var(--gf-ink) 5%, transparent);
+}
+/* Icono, hora y servicio arriba; el cliente debajo, a todo el ancho para que no se corte. */
 .prog-calendario__visita {
   display: grid;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--gf-rule-strong);
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 1px 4px;
+  min-width: 0;
+  padding: 3px 5px;
+  border-inline-start: 3px solid var(--prog-tono);
   border-radius: var(--gf-radius);
-  background: var(--gf-panel);
-  font-size: 11px;
-  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--prog-tono) 14%, var(--gf-panel-raised));
+  font-size: 11.5px;
+  line-height: 1.2;
 }
-
-.prog-calendario__visita[data-estado='EN_CURSO'] {
-  background: var(--gf-amarillo);
-  color: var(--gf-amarillo-ink);
+.prog-calendario__cliente {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-.prog-calendario__visita[data-estado='EN_REVISION'] {
-  background: var(--gf-verde);
-  color: var(--gf-verde-ink);
-}
-
 .prog-calendario__visita time {
   font-family: var(--gf-font-mono);
+}
+.prog-calendario__visita abbr {
+  color: var(--gf-ink-soft);
+  font-size: 10.5px;
+  text-align: end;
+  text-decoration: none;
 }
 
 .prog-calendario__restantes {
@@ -154,10 +226,12 @@
   font-weight: 700;
 }
 
-.prog-fecha {
+.prog-fecha,
+.prog-fecha .cf {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 .prog-fecha > label {
   font-size: 11.5px;
@@ -167,8 +241,10 @@
   color: var(--gf-ink-faint);
 }
 .prog-fecha input {
-  min-height: 40px;
-  padding: 6px 10px;
+  box-sizing: border-box;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: var(--gf-panel-raised);
@@ -251,6 +327,13 @@
   margin-block-start: 8px;
 }
 
+.prog-frecuencia__nota--aviso {
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--gf-info);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+}
+
 .prog-frecuencia__fechas {
   max-height: 18rem;
   margin: 8px 0 0;
@@ -295,11 +378,6 @@
   font-weight: 700;
 }
 
-.prog-fila__acciones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .prog-page .dt-acciones .btn {
   min-width: 44px;
   padding-inline: 10px;
@@ -311,11 +389,33 @@
 }
 .prog-edicion {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  min-width: 13rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
 }
-.prog-edicion > .prog-fila__acciones,
+.prog-edicion__visita {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gf-rule);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+  font-size: 14px;
+}
+.prog-edicion__visita > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+}
+.prog-edicion__visita dt {
+  color: var(--gf-ink-faint);
+  font-weight: 700;
+}
+.prog-edicion__visita dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.prog-edicion > .prog-form__acciones,
 .prog-edicion > .prog-fila__nota,
 .prog-edicion > .prog-error {
   grid-column: 1 / -1;
@@ -345,6 +445,10 @@
   color: var(--gf-ink);
 }
 
+.prog-dialogo-edicion {
+  width: min(34rem, calc(100% - 32px));
+}
+
 .prog-cancelacion[open] {
   display: grid;
   gap: 12px;
@@ -370,6 +474,9 @@
   }
 }
 @media (max-width: 560px) {
+  .prog-edicion {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .prog-page__cuerpo {
     padding-inline: 16px;
   }

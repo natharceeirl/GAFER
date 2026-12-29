@@ -70,11 +70,16 @@
   color: var(--gf-ink);
 }
 
+/* Sin alto máximo: el único desplazamiento vertical es el de la página. */
 .dt-scroll {
-  max-height: clamp(320px, calc(100dvh - 260px), 680px);
-  overflow: auto;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
+}
+
+/* Con barra horizontal el marco es un contenedor de desplazamiento: el encabezado se mide desde él, no desde la página. */
+.dt-scroll--horizontal {
+  --gf-alto-cabecera: 0px;
+  overflow-x: auto;
 }
 
 .dt__tabla {
@@ -92,9 +97,10 @@
   vertical-align: middle;
 }
 
+/* El encabezado se fija debajo de la franja de la página (TicketHeader publica su alto). */
 .dt__tabla thead th {
   position: sticky;
-  top: 0;
+  top: var(--gf-alto-cabecera, 0px);
   z-index: 2;
   background: var(--gf-panel-raised);
   box-shadow: inset 0 -2px 0 var(--gf-rule-strong);

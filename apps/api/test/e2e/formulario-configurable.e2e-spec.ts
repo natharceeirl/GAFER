@@ -2,7 +2,7 @@
  * formulario-configurable.e2e-spec.ts
  * Spec §4, §7.7 y §13: catálogos del formulario de campo, vínculos, etiquetas de códigos fijos y campos personalizados.
  */
-import { CatalogoTextoSchema, ConfiguracionFormularioSchema } from '@gafer/contracts';
+import { CatalogoTextoSchema, ConfiguracionFormularioSchema, DISTRITOS_AREQUIPA } from '@gafer/contracts';
 import { createTestApp, TestApp } from '../support/app';
 import { resetDb } from '../support/db';
 import { api, Api } from '../support/fixtures';
@@ -48,6 +48,15 @@ describe('Formulario de campo configurable (§4, §7.7, §13)', () => {
       expect(de('niveles-infestacion')).toEqual(['Nulo', 'Bajo', 'Moderado', 'Alto']);
       expect(de('causas-malas-condiciones')).toEqual(['Agua', 'Polvo', 'Calor']);
       expect(de('tipos-infestacion').length).toBeGreaterThan(0);
+    });
+
+    it('los distritos traen la provincia de Arequipa y se amplían desde el alta de una sede', async () => {
+      const distritos = await admin.get('/mantenimiento/catalogos-texto/distritos');
+      expect(distritos.status).toBe(200);
+      expect(distritos.body.items).toEqual([...DISTRITOS_AREQUIPA]);
+
+      expect((await admin.post('/mantenimiento/catalogos-texto/distritos/items', { item: 'Mollendo' })).status).toBe(201);
+      expect((await admin.get('/mantenimiento/catalogos-texto/distritos')).body.items).toContain('Mollendo');
     });
 
     it('el Supervisor edita un catálogo del formulario y agrega opciones', async () => {

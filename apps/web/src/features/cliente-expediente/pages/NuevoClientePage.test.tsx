@@ -46,7 +46,7 @@ describe('NuevoClientePage — alta', () => {
     render(<NuevoClientePage giros={GIROS} onAgregarGiro={onAgregarGiro} onRegistrar={onRegistrar} />);
     completarAlta();
 
-    const abrir = screen.getByRole('button', { name: '+ Nuevo giro' });
+    const abrir = screen.getByRole('button', { name: 'Nuevo giro' });
     fireEvent.click(abrir);
     const dialogo = screen.getByRole('dialog', { name: 'Nuevo giro' });
     const nombre = within(dialogo).getByLabelText('Nombre del giro');
@@ -75,15 +75,15 @@ describe('NuevoClientePage — alta', () => {
   it('permite descartar el giro con Escape, fuera del panel o con el botón Cerrar', () => {
     const onAgregarGiro = vi.fn();
     render(<NuevoClientePage giros={GIROS} onAgregarGiro={onAgregarGiro} onRegistrar={() => {}} />);
-    enviar('+ Nuevo giro');
+    enviar('Nuevo giro');
     fireEvent.keyDown(screen.getByLabelText('Nombre del giro'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    enviar('+ Nuevo giro');
+    enviar('Nuevo giro');
     fireEvent.click(screen.getByRole('dialog', { name: 'Nuevo giro' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    const abrir = screen.getByRole('button', { name: '+ Nuevo giro' });
+    const abrir = screen.getByRole('button', { name: 'Nuevo giro' });
     fireEvent.click(abrir);
     const dialogo = screen.getByRole('dialog', { name: 'Nuevo giro' });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar' }));
@@ -178,7 +178,6 @@ describe('NuevoClientePage — alta', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '11');
     escribir('Teléfono', '95812345678901234567');
 
     enviar('Registrar cliente');
@@ -186,6 +185,49 @@ describe('NuevoClientePage — alta', () => {
     expect(onRegistrar).not.toHaveBeenCalled();
     expect(screen.getByText('Ingrese un teléfono de 9 dígitos: celular (9xx xxx xxx) o fijo con código de ciudad (01 xxx xxxx, 054 xxx xxx).')).toBeInTheDocument();
     expect(telefono).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('al escribir el teléfono descarta las letras y no corta un número con +51', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoClientePage giros={GIROS} onRegistrar={onRegistrar} />);
+    completarAlta();
+    escribir('Teléfono', 'Tel.: +51 959 123 456');
+    expect(screen.getByLabelText('Teléfono')).toHaveValue(' +51 959 123 456');
+    enviar('Registrar cliente');
+    expect(onRegistrar).toHaveBeenCalledTimes(1);
+  });
+
+  it('avisa del teléfono y del correo mal escritos al salir del campo, sin esperar a registrar', () => {
+    render(<NuevoClientePage giros={GIROS} onRegistrar={() => {}} />);
+    const telefono = screen.getByLabelText('Teléfono');
+    fireEvent.blur(telefono);
+    expect(telefono).not.toHaveAttribute('aria-invalid');
+
+    escribir('Teléfono', '95812345');
+    expect(telefono).not.toHaveAttribute('aria-invalid');
+    fireEvent.blur(telefono);
+    expect(telefono).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
+    escribir('Teléfono', '958123456');
+    expect(telefono).not.toHaveAttribute('aria-invalid');
+
+    escribir('Correo', 'ana@');
+    fireEvent.blur(screen.getByLabelText('Correo'));
+    expect(screen.getByLabelText('Correo')).toHaveAccessibleDescription(/correo válido/);
+    expect(screen.queryByText('Campo obligatorio.')).toBeNull();
+  });
+
+  it('revisa también el teléfono adicional al salir, y al quitar una fila no arrastra el error a la siguiente', () => {
+    render(<NuevoClientePage giros={GIROS} onRegistrar={() => {}} />);
+    enviar('Agregar teléfono adicional');
+    enviar('Agregar teléfono adicional');
+    escribir('Teléfono adicional 1', '000000000');
+    fireEvent.blur(screen.getByLabelText('Teléfono adicional 1'));
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
+
+    escribir('Teléfono adicional 2', '95');
+    enviar('Quitar teléfono adicional 1');
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveValue('95');
+    expect(screen.getByLabelText('Teléfono adicional 1')).not.toHaveAttribute('aria-invalid');
   });
 
   it('no ofrece el estado en el alta: el servidor registra al cliente como activo', () => {
@@ -273,7 +315,6 @@ describe('NuevoClientePage — edición de la ficha', () => {
     });
     render(<NuevoClientePage giros={GIROS} inicial={datosDeFila(fila)} anticipacionInicial={45} onRegistrar={registrar} />);
     expect(screen.getByLabelText('Teléfono adicional 1')).toHaveValue('987 654 321');
-    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAttribute('maxlength', '11');
     expect(screen.getByLabelText('Teléfono adicional 2')).toHaveValue('954 227 118');
     expect(screen.getByLabelText('Correo adicional 1')).toHaveValue('servicio@kappa.pe');
     expect(screen.queryByLabelText('Nombre del campo 2')).not.toBeInTheDocument();

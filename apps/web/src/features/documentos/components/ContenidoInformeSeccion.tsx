@@ -1,4 +1,4 @@
-import { Children, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { NOMBRES_TIPO_SERVICIO, TipoServicioSchema, type ContenidoInforme } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { toast } from '../../../shared/lib/toast';
@@ -7,67 +7,16 @@ import { useContenidoInforme, useEdicionContenido } from '../api/use-documentos'
 import { EdicionContenidoFormulario } from './EdicionContenidoFormulario';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocumentos';
 import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
+import { bloque, BloqueInforme, campos, CARGOS, conUnidad, etiquetaDrt, lista, vientoConUnidad } from './bloques-contenido';
 import './contenido-informe.css';
-
-const CARGOS: Record<string, string> = {
-  ADMINISTRADOR: 'Administrador',
-  SUPERVISOR: 'Supervisor de Operaciones',
-  TECNICO_OPERADOR: 'Técnico Operador',
-};
-
-const ETIQUETAS_DRT: Record<string, string> = {
-  EVALUACION: 'Evaluación', INSTALACION: 'Instalación', MONITOREO: 'Monitoreo', EMERGENCIA: 'Emergencia',
-  BLOQUE_5G: 'Bloque de 5 g', BLOQUE_10G: 'Bloque de 10 g', PELLETS: 'Pellets', PASTA: 'Pasta', LIQUIDO: 'Líquido',
-  NINGUNO: 'Ninguno', OTRO: 'Otro', MECANICA: 'Mecánica', PEGATINA: 'Pegante', JAULA: 'Jaula', NINGUNA: 'Ninguna',
-  R_RATTUS: 'Rattus rattus (rata negra)', R_NORVEGICUS: 'Rattus norvegicus (rata parda)', MUS_MUSCULUS: 'Mus musculus (ratón casero)',
-  CEBO_RATICIDA: 'Cebo raticida', TRAMPA_MECANICA: 'Trampa mecánica', TRAMPA_GOMA: 'Trampa de goma',
-  TRAMPA_GOLPE: 'Trampa de golpe', TRAMPA_CAPTURA: 'Trampa de captura', TRAMPA_SIN_ESPECIFICAR: 'Trampa sin especificar',
-  SIN_ACTIVIDAD: 'Sin actividad', SIN_CONSUMO: 'Sin consumo', CON_CONSUMO: 'Con consumo', SIN_ACCESO: 'Sin acceso', EXTRAVIADA: 'Extraviada',
-};
 
 function nombreServicio(tipo: string | null): string | null {
   const conocido = TipoServicioSchema.safeParse(tipo);
   return conocido.success ? NOMBRES_TIPO_SERVICIO[conocido.data] : tipo;
 }
 
-function etiquetaDrt(codigo: string | null): string | null {
-  return codigo === null ? null : ETIQUETAS_DRT[codigo] ?? codigo;
-}
-
-function conUnidad(valor: string | number | null, unidad: string): string | null {
-  if (valor === null) return null;
-  if (typeof valor === 'string' && valor.endsWith(unidad)) return valor;
-  return `${valor} ${unidad}`;
-}
-
-/** Older reports may hold words ("Leve"): only a plain number takes the unit. */
-function vientoConUnidad(valor: string | number | null): string | null {
-  if (valor === null) return null;
-  return /^\d+([.,]\d+)?$/.test(String(valor).trim()) ? conUnidad(valor, 'km/h') : String(valor);
-}
-
 function areaEnM2(valor: number | null | undefined): string | null {
   return valor != null && valor > 0 ? conUnidad(valor, 'm²') : null;
-}
-
-function campos(pares: ReadonlyArray<readonly [string, string | number | null]>) {
-  const visibles = pares.filter(([, valor]) => valor !== null);
-  if (visibles.length === 0) return null;
-  return (
-    <dl className="documento-datos contenido-informe__datos">
-      {visibles.map(([etiqueta, valor], i) => <div key={i}><dt>{etiqueta}</dt><dd>{valor}</dd></div>)}
-    </dl>
-  );
-}
-
-function lista(textos: string[], titulo?: string) {
-  if (textos.length === 0) return null;
-  return (
-    <div>
-      {titulo ? <h4>{titulo}</h4> : null}
-      <ul>{textos.map((texto, i) => <li key={i}>{texto}</li>)}</ul>
-    </div>
-  );
 }
 
 type BloqueCampo = NonNullable<ContenidoInforme['camposPersonalizados']>[number]['bloque'];
@@ -81,20 +30,6 @@ function camposPersonalizados(d: ContenidoInforme, ...bloques: BloqueCampo[]) {
 function hallazgosConZona(d: ContenidoInforme['diagnostico']): string[] {
   const zonas = new Map((d.hallazgosZona ?? []).map((z) => [z.hallazgo, z.zona]));
   return d.hallazgos.map((h) => (zonas.get(h) ? `${h} (zona: ${zonas.get(h)})` : h));
-}
-
-function bloque(titulo: string, ...nodos: ReactNode[]) {
-  const hijos = Children.toArray(nodos);
-  return hijos.length ? { titulo, hijos } : null;
-}
-
-function BloqueInforme({ titulo, hijos, numero }: NonNullable<ReturnType<typeof bloque>> & { numero?: number }) {
-  return (
-    <div className="contenido-informe__bloque">
-      <h3>{numero === undefined ? titulo : `${numero}. ${titulo}`}</h3>
-      {hijos}
-    </div>
-  );
 }
 
 function DetalleServicio({ detalle }: { detalle: NonNullable<ContenidoInforme['detalleServicio']> }) {

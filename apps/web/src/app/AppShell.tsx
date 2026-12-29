@@ -292,10 +292,6 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
               onAbrirDocumento={(id) => abrirDocumento(id)}
               editarContenidoAlAbrir={editarContenido}
               onCorregirInforme={(id) => abrirDocumento(id, true)}
-              onAbrirMapaMurino={(seleccion) => {
-                setMapaSeleccion(seleccion);
-                setPantalla('MAPA_MURINO');
-              }}
             />
           ) : (
             <BandejaAprobacionPage onAbrirDocumento={(id) => abrirDocumento(id)} filtroInicial={filtroDocumentos} />

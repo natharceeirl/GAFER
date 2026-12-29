@@ -40,10 +40,8 @@ import { useEquipos } from '../../mantenimiento/api/use-equipos';
 import { useInsumos } from '../../mantenimiento/api/use-insumos';
 import { useResumenClientes } from '../../estadisticas/api/use-estadisticas';
 import { useAgregarItemCatalogo, useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
-import { useTecnicosProgramables, useVisitasDelDia } from '../../programacion/api/use-programacion';
-import { vistaTecnico } from '../model/vista-tecnico';
-import { estacionesRojasDelCliente, periodoDelHistorial } from '../model/expediente';
-import { useAlertasDelExpediente, useCarpetaCliente, useDocumentosDelCliente, useVisitasDelCliente } from '../api/use-expediente';
+import { estacionesRojasDelCliente } from '../model/expediente';
+import { useAlertasDelExpediente, useCarpetaCliente, useDocumentosDelCliente } from '../api/use-expediente';
 import { useDescargarPdf } from '../../documentos/api/use-documentos';
 import { guardarArchivo } from '../../documentos/model/descarga';
 import type { Rol } from '../../auth/model/roles';
@@ -77,9 +75,6 @@ interface ClientesModuleProps {
   clienteInicial?: string | null;
 }
 
-/** Nombre con el que se muestra la maqueta de la app mientras no hay técnicos activos que mostrar. */
-const TECNICO_GENERICO = 'Técnico operador';
-
 /** Jerarquía CLIENTE → PROYECTO (sede) → SERVICIO (§7); clientes, sedes y servicios vienen del API. */
 export function ClientesModule({
   rol,
@@ -89,8 +84,11 @@ export function ClientesModule({
   clienteInicial = null,
 }: ClientesModuleProps) {
   /** Giros del negocio: salen del catálogo de texto editable (§7.7), de modo que un cambio en Mantenimiento se ve aquí. */
-  const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
-  const agregarGiro = useAgregarItemCatalogo();
+  const catalogosTexto = useCatalogosTexto().data;
+  const giros = catalogosTexto?.find((c) => c.id === 'giros')?.items ?? [];
+  /** Sin el catálogo (servidor anterior) los formularios ofrecen los distritos de la provincia de Arequipa. */
+  const distritos = catalogosTexto?.find((c) => c.id === 'distritos')?.items;
+  const agregarItem = useAgregarItemCatalogo();
   /** Solo el Administrador da de alta clientes, sedes y servicios (§12, decisión C1). */
   const puedeDarDeAlta = rol === 'ADMINISTRADOR';
   const queryClient = useQueryClient();
@@ -112,16 +110,11 @@ export function ClientesModule({
   const clienteIdAbierto = vista.tipo === 'lista' || vista.tipo === 'alta-cliente' ? null : vista.clienteId;
   const ficha = useCliente(clienteIdAbierto);
   const sedes = useSedes(clienteIdAbierto);
-  /** Visitas de hoy (GAF-72) y técnicos activos para la vista del técnico; solo se consultan con un expediente abierto. */
-  const visitasHoy = useVisitasDelDia(clienteIdAbierto === null ? '' : hoy);
-  const tecnicos = useTecnicosProgramables(clienteIdAbierto !== null);
   /**
-   * Datos reales del expediente: documentos (numeración), carpeta de PDF, visitas del último año (vista del técnico) y
-   * estaciones en rojo (alertas del panel). El historial acumulativo de servicios lo consulta su propio panel.
+   * Datos reales del expediente: documentos (numeración), carpeta de PDF y estaciones en rojo (alertas del panel). El historial acumulativo de servicios lo consulta su propio panel.
    */
   const documentos = useDocumentosDelCliente(clienteIdAbierto);
   const carpeta = useCarpetaCliente(clienteIdAbierto);
-  const historial = useVisitasDelCliente(clienteIdAbierto, periodoDelHistorial(hoy));
   const alertas = useAlertasDelExpediente(clienteIdAbierto !== null);
   const descargarPdf = useDescargarPdf();
   const [descargando, setDescargando] = useState<string | null>(null);
@@ -192,15 +185,13 @@ export function ClientesModule({
     setVista(siguiente);
   }
 
-  async function registrarGiro(item: string) {
-    try {
-      await agregarGiro.mutateAsync({ id: 'giros', item });
-      toast.exito('Giro registrado.');
-    } catch (error) {
-      toast.error(mensajeDeError(error));
-      throw error;
-    }
+  /** Agrega un texto a un catálogo sin salir del formulario; si falla, el diálogo queda abierto con el motivo. */
+  async function registrarItem(id: 'giros' | 'distritos', item: string, confirmacion: string) {
+    await agregarItem.mutateAsync({ id, item });
+    toast.exito(confirmacion);
   }
+  const registrarGiro = (item: string) => registrarItem('giros', item, 'Giro registrado.');
+  const registrarDistrito = (item: string) => registrarItem('distritos', item, 'Distrito registrado.');
 
   async function registrarCliente(d: DatosCliente, anticipacion: number) {
     try {
@@ -434,6 +425,8 @@ export function ClientesModule({
       return (
         <PasosAltaRapida paso={2} onVolverLista={volverLista} onVerExpediente={abrirExpediente} enviando={crearSede.isPending}>
           <PasoSedeAltaRapida
+            distritos={distritos}
+            onAgregarDistrito={registrarDistrito}
             cliente={cliente}
             nombresExistentes={proyectos.map((p) => p.nombre)}
             avisoContextual={vista.aviso}
@@ -546,6 +539,8 @@ export function ClientesModule({
   if (vista.tipo === 'nuevo-proyecto' && puedeDarDeAlta && cliente) {
     return (
       <NuevoProyectoPage
+        distritos={distritos}
+        onAgregarDistrito={registrarDistrito}
         cliente={cliente}
         nombresExistentes={proyectos.map((p) => p.nombre)}
         enviando={crearSede.isPending}
@@ -562,6 +557,8 @@ export function ClientesModule({
     if (proyecto) {
       return (
         <NuevoProyectoPage
+          distritos={distritos}
+          onAgregarDistrito={registrarDistrito}
           cliente={cliente}
           nombresExistentes={proyectos.filter((p) => p.id !== proyecto.id).map((p) => p.nombre)}
           inicial={datosDeProyecto(proyecto)}
@@ -648,20 +645,6 @@ export function ClientesModule({
         onDescargarPdf={(id, nombre) => void descargar(id, nombre)}
         descargandoPdf={descargando}
         errorDescarga={descargarPdf.isError ? mensajeDeError(descargarPdf.error) : null}
-        vistaApp={{
-          tecnico: tecnicos.data?.[0]?.nombreCompleto ?? TECNICO_GENERICO,
-          estadoVisitasHoy: visitasHoy.isPending ? 'cargando' : visitasHoy.isError ? 'error' : 'listo',
-          sedes: vistaTecnico({
-            cliente,
-            proyectos,
-            historial: historial.data ?? [],
-            visitas: visitasHoy.data ?? [],
-            hoy,
-            insumos: insumos.data ?? [],
-            equipos: equipos.data ?? [],
-            estacionesRojo,
-          }).sedes,
-        }}
         puedeDarDeAlta={puedeDarDeAlta}
         aviso={vista.tipo === 'expediente' ? vista.aviso : null}
         onVolver={() => irA({ tipo: 'lista' })}

@@ -21,7 +21,7 @@
 
 .badge--sin-color {
   background: var(--gf-sin-color-ink);
-  color: var(--gf-sin-color);
+  color: var(--gf-sin-color-texto);
 }
 .badge--verde {
   background: var(--gf-verde-ink);
@@ -29,11 +29,11 @@
 }
 .badge--amarillo {
   background: var(--gf-amarillo-ink);
-  color: var(--gf-amarillo);
+  color: var(--gf-amarillo-texto);
 }
 .badge--naranja {
   background: var(--gf-naranja-ink);
-  color: var(--gf-naranja);
+  color: var(--gf-naranja-texto);
 }
 .badge--rojo {
   background: var(--gf-rojo-ink);

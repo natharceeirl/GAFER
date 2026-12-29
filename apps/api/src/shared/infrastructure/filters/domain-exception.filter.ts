@@ -15,6 +15,7 @@ const MENSAJES_DUPLICADO: Record<string, string> = {
   equipos_codigo_interno_key: 'Ya existe un equipo con ese código interno.',
   personal_dni_key: 'Ya existe una persona con ese DNI.',
   personal_usuario_key: 'Ya existe una persona con ese usuario.',
+  uq_proveedores_razon_social: 'Ya existe un proveedor con esa razón social.',
   uq_cliente_proyecto_nombre: 'Ya existe una sede con ese nombre en este cliente.',
   uq_proyectos_cliente_dni_persona: 'Ya existe una sede registrada con ese DNI.',
   uq_plano_proyecto_nombre: 'Ya existe un plano con ese nombre en esta sede.',

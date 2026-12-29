@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Alerta, CategoriaAlerta } from '@gafer/contracts';
-import { X } from 'lucide-react';
+import { BadgeCheck, CalendarClock, FileClock, FilePen, PackageMinus, Rat, Scale, UserX, X, type LucideIcon } from 'lucide-react';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { agruparAlertas, enlaceDeAlerta, type EnlaceAlerta } from '../model/estadisticas';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
@@ -19,6 +19,18 @@ const DESTINO: Record<EnlaceAlerta['tipo'], string> = {
   cliente: 'Ver cliente →',
   inventario: 'Ver inventario →',
   equipos: 'Ver equipos →',
+};
+
+/** Icono de cada categoría: acompaña al número y no se anuncia, porque el título ya nombra la alerta. */
+const ICONO: Record<CategoriaAlerta, LucideIcon> = {
+  ESTACION_AURA_ROJA: Rat,
+  CERTIFICADO_POR_VENCER: BadgeCheck,
+  STOCK_BAJO: PackageMinus,
+  EQUIPO_MANTENIMIENTO: CalendarClock,
+  DOCUMENTO_PENDIENTE: FileClock,
+  CORRECCION_SOLICITADA: FilePen,
+  CONSUMO_SIN_CONVERSION: Scale,
+  CLIENTE_SIN_SERVICIO: UserX,
 };
 
 /**
@@ -61,6 +73,7 @@ export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
     <div className="alertas">
       <div className="alertas__tarjetas">
         {grupos.map((g) => {
+          const Icono = ICONO[g.categoria];
           const expandida = categoriaActiva === g.categoria;
           const clases = [
             'alertas__tarjeta',
@@ -82,7 +95,10 @@ export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
                 setAbierta(g.categoria);
               }}
             >
-              <b className="tabular">{g.alertas.length}</b>
+              <span className="alertas__cifra">
+                <b className="tabular">{g.alertas.length}</b>
+                <Icono className="alertas__icono" size={26} aria-hidden="true" />
+              </span>
               <span>{g.titulo}</span>
             </button>
           );

@@ -64,6 +64,10 @@ import { KyselyCampoPersonalizadoRepository } from './infrastructure/adapters/ky
 import { CATALOGO_ETIQUETAS_REPOSITORY } from './domain/ports/catalogo-etiquetas.repository';
 import { CAMPO_PERSONALIZADO_REPOSITORY } from './domain/ports/campo-personalizado.repository';
 import { FormularioConfigurableController } from './infrastructure/formulario-configurable.controller';
+import { ProveedoresController } from './infrastructure/proveedores.controller';
+import { ProveedoresUseCase } from './application/proveedores.usecase';
+import { PROVEEDOR_REPOSITORY } from './domain/ports/proveedor.repository';
+import { KyselyProveedorRepository } from './infrastructure/adapters/kysely-proveedor.repository';
 import { ActualizarVinculosCatalogoTextoUseCase } from './application/actualizar-vinculos-catalogo-texto.usecase';
 import { ActualizarCatalogoEtiquetasUseCase, ListarCatalogosEtiquetasUseCase } from './application/catalogos-etiquetas.usecases';
 import { CatalogosPersonalizadosUseCase } from './application/catalogos-personalizados.usecase';
@@ -81,7 +85,7 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
 
 @Module({
   imports: [StorageModule, AuthModule],
-  controllers: [MantenimientoController, FormularioConfigurableController],
+  controllers: [MantenimientoController, FormularioConfigurableController, ProveedoresController],
   providers: [
     // Formulario de campo configurable (§4, §7.7, §13)
     ActualizarVinculosCatalogoTextoUseCase,
@@ -114,6 +118,7 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
     RegistrarEquipoUseCase,
     ActualizarEquipoUseCase,
     ActualizarEstadoEquipoUseCase,
+    ProveedoresUseCase,
     RegistrarPersonalUseCase,
     ActualizarPersonalUseCase,
     DesactivarPersonalUseCase,
@@ -142,6 +147,7 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
     },
     { provide: INSUMO_REPOSITORY, useClass: KyselyInsumoRepository },
     { provide: EQUIPO_REPOSITORY, useClass: KyselyEquipoRepository },
+    { provide: PROVEEDOR_REPOSITORY, useClass: KyselyProveedorRepository },
     { provide: PERSONAL_REPOSITORY, useClass: KyselyPersonalRepository },
     { provide: CATALOGO_TEXTO_REPOSITORY, useClass: KyselyCatalogoTextoRepository },
     { provide: CONFIGURACION_REPOSITORY, useClass: KyselyConfiguracionRepository },

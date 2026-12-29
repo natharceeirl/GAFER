@@ -56,7 +56,7 @@ export interface DatosCliente extends ContactosAdicionales {
 
 type Incidencia = NonNullable<ReturnType<typeof ClienteRegistroSchema.safeParse>['error']>['issues'][number];
 
-const MENSAJE_CORREO = 'Ingrese un correo válido, por ejemplo nombre@empresa.pe.';
+export const MENSAJE_CORREO = 'Ingrese un correo válido, por ejemplo nombre@empresa.pe.';
 
 /** Los textos de los esquemas compartidos ya vienen en español; solo se completan los genéricos de zod. */
 function mensajeDe(incidencia: Incidencia): string {

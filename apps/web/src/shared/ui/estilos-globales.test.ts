@@ -38,4 +38,15 @@ describe('estilos globales', () => {
     expect(reglaDe('\\.app-shell__opciones', css)).toMatch(/display:\s*flex/);
     expect(reglaDe('\\.app-shell--barra-oculta \\.app-shell__rail', css)).toMatch(/flex-basis:\s*60px/);
   });
+
+  it('las tablas no tienen alto máximo ni scroll vertical propio: solo se desplaza la página', () => {
+    const css = leerCss('./molecules/data-table.css');
+
+    expect(reglaDe('\\.dt-scroll', css)).not.toMatch(/max-height|overflow/);
+    expect(reglaDe('\\.dt-scroll--horizontal', css)).toMatch(/overflow-x:\s*auto/);
+    expect(reglaDe('\\.dt-scroll--horizontal', css)).toMatch(/--gf-alto-cabecera:\s*0px/);
+    expect(reglaDe('\\.dt__tabla thead th', css)).toMatch(/position:\s*sticky/);
+    // Un contenedor con overflow sería el que se desplaza, y el encabezado fijo taparía la primera fila.
+    expect(reglaDe('\\.mant-contenido', leerCss('../../features/mantenimiento/pages/mantenimiento-page.css'))).not.toMatch(/overflow/);
+  });
 });
