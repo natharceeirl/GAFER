@@ -12,10 +12,6 @@ const FRAGMENTOS_SENSIBLES = [
   'firma',
   'foto',
   'imagen',
-  'dni',
-  'telefono',
-  'correo',
-  'email',
 ];
 
 const PATRON_DATA_URL_IMAGEN = /^data:image\/[a-z0-9.+-]+;base64,/i;

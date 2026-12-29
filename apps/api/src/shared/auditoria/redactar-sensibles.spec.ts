@@ -28,9 +28,9 @@ describe('redactarCamposSensibles', () => {
     expect(r.clave).toBe(VALOR_REDACTADO);
     expect(r.firmaCliente).toBe(VALOR_REDACTADO);
     expect(r.evidencia).toBe(VALOR_REDACTADO);
-    expect(r.telefono).toBe(VALOR_REDACTADO);
-    expect(r.correo).toBe(VALOR_REDACTADO);
-    expect(r.dni).toBe(VALOR_REDACTADO);
+    expect(r.telefono).toBe('999888777');
+    expect(r.correo).toBe('cliente@gafer.pe');
+    expect(r.dni).toBe('12345678');
     expect(r.headers.Authorization).toBe(VALOR_REDACTADO);
     expect(r.headers.cookie).toBe(VALOR_REDACTADO);
     expect(r.anidado.Password).toBe(VALOR_REDACTADO);
