@@ -327,6 +327,17 @@ export class ArchivosLocalRepository {
   /**
    * Obtiene la metadata de un archivo por su identificador único.
    */
+  async listarInspeccionesConArchivosPendientes(usuarioId: string, inspectionId?: string): Promise<string[]> {
+    const filas = await this.getDb().getAllAsync<{ inspection_id: string }>(
+      `SELECT DISTINCT inspection_id FROM files_local
+       WHERE usuario_id = ? AND (upload_status = 'PENDING'
+         OR (upload_status = 'UPLOADED' AND confirmed_at IS NULL AND remote_file_id IS NOT NULL))
+       ${inspectionId ? 'AND inspection_id = ?' : ''};`,
+      inspectionId ? [usuarioId, inspectionId] : [usuarioId],
+    );
+    return filas.map(fila => fila.inspection_id);
+  }
+
   async obtenerPorId(fileId: string): Promise<FilaFileLocal | null> {
     const db = this.getDb();
     return db.getFirstAsync<FilaFileLocal>(

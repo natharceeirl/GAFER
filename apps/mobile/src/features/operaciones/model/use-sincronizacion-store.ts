@@ -23,6 +23,7 @@ import { BorradorRepository } from './borrador-repository';
 import { log } from '../../../shared/log';
 import { reclamarPendientesSinTecnico } from './pendientes-sin-tecnico';
 import { traducirRechazo } from '../../../shared/api/mensajes-rechazo';
+import { limpiarArchivosLocales } from './limpieza-archivos-locales';
 
 interface EstadoSincronizacion {
   sincronizando: boolean;
@@ -175,8 +176,10 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
 
   refrescarPlanos: async () => {
     const revision = revisionSesion;
+    const usuarioId = usuarioActual();
+    if (!usuarioId) return;
     try {
-      const { pendientes, errores } = await new PlanosLocalesRepository().contarPendientesYErrores();
+      const { pendientes, errores } = await new PlanosLocalesRepository(usuarioId).contarPendientesYErrores();
       if (revision === revisionSesion) set({ planosPendientes: pendientes, planosConError: errores });
     } catch {
       // Sin acceso a SQLite no se puede contar: se conserva lo último sabido.
@@ -220,13 +223,14 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
       });
       if (!sesionVigente()) return;
 
+      const fs = deps?.fs ?? obtenerFilesystem();
       const resultados = await sincronizarPendientes({
         api,
         outbox,
         archivos: deps?.archivos ?? new ArchivosLocalRepository(),
         envios,
-        planosLocales: deps?.planosLocales ?? new PlanosLocalesRepository(),
-        fs: deps?.fs ?? obtenerFilesystem(),
+        planosLocales: deps?.planosLocales ?? (usuarioId ? new PlanosLocalesRepository(usuarioId) : undefined),
+        fs,
         apiUrl: deps?.apiUrl ?? obtenerBaseUrl(),
         token,
         usuarioId,
@@ -257,6 +261,9 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
       const enviados = new Set(['SINCRONIZADO', 'SIN_PENDIENTES', 'CERRADO']);
       if (resultados.length > 0 && resultados.every((r) => enviados.has(r.estado))) {
         useBorradorStore.setState({ colaEnvioPendiente: false });
+      }
+      if (usuarioId && sesionVigente()) {
+        await limpiarArchivosLocales(usuarioId, { fs }).catch(error => log.warn('No se pudo completar la limpieza local:', error));
       }
     } finally {
       try {

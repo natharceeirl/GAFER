@@ -242,4 +242,39 @@ describe('useSincronizacionStore', () => {
     expect(useSincronizacionStore.getState()).toMatchObject({ sincronizando: false, ultimaPasada: null, resultados: {}, rechazos: [] });
     expect(await colaAnterior.contarFallidas(SERVICIO)).toBe(1);
   });
+
+  it('libera el bloqueo al vencer el plazo de un tramo y permite volver a sincronizar', async () => {
+    iniciarSesion(ACTOR, 'token');
+    const outbox = new OutboxQueue(undefined, ACTOR);
+    await outbox.encolar(operacion(ACTOR, 1));
+    let iniciarTramo!: () => void;
+    const tramoIniciado = new Promise<void>(resolve => { iniciarTramo = resolve; });
+    const fetchFn = vi.fn(() => {
+      iniciarTramo();
+      return new Promise<Response>(() => {});
+    });
+    const api = {
+      asegurarInspeccion: vi.fn().mockResolvedValue({ id: INSPECCION, estado: 'BORRADOR' }),
+      solicitarUrlSubida: vi.fn(),
+      subirAUrlPrefirmada: vi.fn(),
+    };
+    const deps = { outbox, api, fs: new MemoryFilesystemAdapter(), apiUrl: 'http://api.test', fetchFn };
+    vi.useFakeTimers();
+    try {
+      const pasada = useSincronizacionStore.getState().sincronizarAhora({ token: 'token', deps });
+      await tramoIniciado;
+      expect(useSincronizacionStore.getState().sincronizando).toBe(true);
+      await vi.advanceTimersByTimeAsync(45_000);
+      await pasada;
+      expect(useSincronizacionStore.getState().sincronizando).toBe(false);
+      expect(outbox.obtenerPendientes()[0].ultimoError).toMatch(/Tiempo de espera agotado/);
+
+      fetchFn.mockRejectedValueOnce(new Error('sin conexión'));
+      await useSincronizacionStore.getState().reintentarFallidas({ token: 'token', deps });
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+      expect(useSincronizacionStore.getState().sincronizando).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -26,7 +26,7 @@ vi.mock('expo-status-bar', () => ({
   StatusBar: (props: Record<string, unknown>) => ({ type: 'StatusBar', props }),
 }));
 
-import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
+import { inicializarBaseDeDatos, cerrarBaseDeDatos, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { MobileApiClient, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { PreferenciasTecnicoRepository } from '../../operaciones/model/preferencias-tecnico.repository';
@@ -41,6 +41,8 @@ import { CODIGO_SIN_PERMISO, OutboxQueue } from '../../../shared/db/outbox';
 import { configurarFilesystem, MemoryFilesystemAdapter, reiniciarFilesystemPorDefecto } from '../../../shared/storage/filesystem';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { AgendaScreen } from './AgendaScreen';
+import { PlanosLocalesRepository } from '../../operaciones/model/planos-locales.repository';
+import { contarPendientesCierreSesion } from '../model/pendientes-cierre-sesion';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
 
@@ -96,6 +98,31 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     const [cerrar] = testRuntime.findAll((nodo) => nodo.props.accessibilityLabel === 'Cerrar perfil');
     (cerrar.props.onPress as () => void)();
     expect(testRuntime.queryByTestId('perfil-nombre')).toBeNull();
+  });
+
+  it('advierte de todos los pendientes del técnico al cerrar sesión y conserva sus filas', async () => {
+    const db = obtenerBaseDeDatos();
+    const fecha = '2026-12-01T00:00:00.000Z';
+    const fs = new MemoryFilesystemAdapter();
+    const archivos = new ArchivosLocalRepository(db, fs);
+    const servicio = '11111111-2222-4333-8444-555555555555';
+    const otro = '33333333-3333-4000-8000-000000000002';
+    for (const usuarioId of [TECNICO_UUID, otro]) {
+      await db.runAsync('INSERT INTO borradores_inspeccion (servicio_id, usuario_id, actualizado_en) VALUES (?, ?, ?);', [servicio, usuarioId, fecha]);
+      await db.runAsync("INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, actualizado_en) VALUES (?, ?, 'PENDIENTE', ?);", [servicio, usuarioId, fecha]);
+      const foto = await archivos.guardarFoto({ inspectionId: servicio, actorId: usuarioId, buffer: new Uint8Array([0xff, 0xd8, 1, 2, 0xff, 0xd9]) });
+      await archivos.marcarSubido(foto.file_id, 'remoto');
+      await new PlanosLocalesRepository(usuarioId).crear({ id: usuarioId, proyectoId: 'proyecto', nombre: 'Plano', imagenRuta: 'plano.jpg', ancho: 1, alto: 1 });
+    }
+
+    testRuntime.render(AgendaScreen);
+    await (testRuntime.getByTestId('boton-logout').props.onPress as () => Promise<void>)();
+    const aviso = rnTools.alertMock.mock.calls.find(([titulo]) => titulo === 'Cerrar sesión');
+    expect(aviso?.[1]).toContain('Borradores: 1 · Cierres: 1 · Operaciones: 1');
+    expect(aviso?.[1]).toContain('Archivos: 1 · Planos: 1');
+    await aviso?.[2]?.find(boton => boton.text === 'Cerrar sesión')?.onPress?.();
+    expect(useAuthStore.getState().usuario).toBeNull();
+    expect(await contarPendientesCierreSesion(TECNICO_UUID)).toEqual({ borradores: 1, cierres: 1, operaciones: 1, archivos: 1, planos: 1 });
   });
 
   it('muestra en la visita cómo quedó su sincronización y el estado del mapa, y avisa mientras envía (GAF-111)', async () => {

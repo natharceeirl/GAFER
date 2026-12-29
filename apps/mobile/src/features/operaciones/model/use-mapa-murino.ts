@@ -43,8 +43,12 @@ export function useMapaMurino(
   proyectoId: string | undefined,
   planosServidor: readonly Plano[],
   deps: DepsMapa | undefined,
+  usuarioId: string | undefined,
 ): EstadoMapaMurino {
-  const [locales, setLocales] = useState<PlanoLocal[]>([]);
+  const ambito = usuarioId && proyectoId ? JSON.stringify([usuarioId, proyectoId]) : null;
+  const ambitoRef = useRef(ambito);
+  ambitoRef.current = ambito;
+  const [locales, setLocales] = useState<{ ambito: string; planos: PlanoLocal[] } | null>(null);
   const [datos, setDatos] = useState<Record<string, DatosPlanoMapa | undefined>>({});
   const [cargandoDatos, setCargandoDatos] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,23 +58,20 @@ export function useMapaMurino(
   depsRef.current = deps;
 
   useEffect(() => {
-    if (!proyectoId || !depsRef.current) {
-      setLocales([]);
-      return;
-    }
+    if (!ambito || !proyectoId || !depsRef.current) return;
     let vigente = true;
     depsRef.current.planosLocales
       .listarPorProyecto(proyectoId)
       .then((l) => {
-        if (vigente) setLocales(l);
+        if (vigente) setLocales({ ambito, planos: l });
       })
       .catch(() => undefined);
     return () => {
       vigente = false;
     };
-  }, [proyectoId, ultimaPasada]);
+  }, [ambito, proyectoId, ultimaPasada]);
 
-  const planos = fusionarPlanos(planosServidor, locales);
+  const planos = fusionarPlanos(planosServidor, locales?.ambito === ambito ? locales.planos : []);
 
   const cargarDatos = useCallback((plano: PlanoMapa) => {
     const d = depsRef.current;
@@ -85,13 +86,14 @@ export function useMapaMurino(
   const crearPlano = useCallback(
     async (nombre: string, origen: OrigenImagenPlano): Promise<PlanoMapa | null> => {
       const d = depsRef.current;
-      if (!d || !proyectoId) return null;
+      if (!d || !ambito || !proyectoId) return null;
       setError(null);
       try {
         const imagen = await d.capturador.capturar(origen);
-        if (!imagen) return null;
-        const local = await crearPlanoLocal({ repo: d.planosLocales as PlanosLocalesRepository, fs: d.fs }, { proyectoId, nombre, imagen });
-        setLocales((prev) => [...prev, local]);
+        if (!imagen || ambitoRef.current !== ambito) return null;
+        const local = await crearPlanoLocal({ repo: d.planosLocales, fs: d.fs }, { proyectoId, nombre, imagen });
+        if (ambitoRef.current !== ambito) return null;
+        setLocales((prev) => ({ ambito, planos: [...(prev?.ambito === ambito ? prev.planos : []), local] }));
         d.alCrearPlano?.();
         return { id: local.id, nombre: local.nombre, local, pendiente: true };
       } catch (e) {
@@ -99,18 +101,20 @@ export function useMapaMurino(
         return null;
       }
     },
-    [proyectoId],
+    [ambito, proyectoId],
   );
 
   const reintentarPlano = useCallback(
     async (planoId: string, nombre: string): Promise<void> => {
       const d = depsRef.current;
-      if (!d?.planosLocales.reintentarConNombre || !proyectoId) return;
+      if (!d?.planosLocales.reintentarConNombre || !ambito || !proyectoId) return;
       await d.planosLocales.reintentarConNombre(planoId, nombre);
-      setLocales(await d.planosLocales.listarPorProyecto(proyectoId));
+      const actualizados = await d.planosLocales.listarPorProyecto(proyectoId);
+      if (ambitoRef.current !== ambito) return;
+      setLocales({ ambito, planos: actualizados });
       d.alCrearPlano?.();
     },
-    [proyectoId],
+    [ambito, proyectoId],
   );
 
   return { planos, datos, cargandoDatos, error, cargarDatos, crearPlano, reintentarPlano };

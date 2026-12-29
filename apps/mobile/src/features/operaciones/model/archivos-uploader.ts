@@ -1,5 +1,5 @@
 import { claveEvidenciaDeInspeccion } from '@gafer/contracts';
-import { ApiError, SesionVencidaError } from '../../../shared/api/api-client';
+import { ApiError, SesionVencidaError, subirConRenovacion } from '../../../shared/api/api-client';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { ArchivosLocalRepository, FilaFileLocal } from './archivos-local.repository';
 
@@ -67,8 +67,10 @@ export async function subirArchivosPendientes(
       const bytes = await deps.fs.leerBytes(archivo.local_path_relative);
       let key: string;
       try {
-        const destino = await deps.api.solicitarUrlSubida(claveRemota, archivo.mime_type, deps.token);
-        await deps.api.subirAUrlPrefirmada(destino.uploadUrl, bytes, archivo.mime_type);
+        const destino = await subirConRenovacion(
+          () => deps.api.solicitarUrlSubida(claveRemota, archivo.mime_type, deps.token),
+          url => deps.api.subirAUrlPrefirmada(url, bytes, archivo.mime_type),
+        );
         key = destino.key;
       } catch (err) {
         // 403: el servidor no admite la evidencia (inspección cerrada por otro, o técnico sin permiso). Reintentar no

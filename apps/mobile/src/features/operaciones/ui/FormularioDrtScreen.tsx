@@ -117,8 +117,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     if (depsMapaProp) return depsMapaProp;
     return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proyectoIdEfectivo, depsMapaProp, fuentePlanos, token]);
-  const mapaMurino = useMapaMurino(proyectoIdEfectivo, planosServidor, depsMapa);
+  }, [proyectoIdEfectivo, depsMapaProp, fuentePlanos, token, usuario?.id]);
+  const mapaMurino = useMapaMurino(proyectoIdEfectivo, planosServidor, depsMapa, usuario?.id);
   const planos = useMemo(
     () => (depsMapa ? mapaMurino.planos.map((p) => ({ id: p.id, nombre: p.nombre })) : planosServidor),
     [depsMapa, mapaMurino.planos, planosServidor],

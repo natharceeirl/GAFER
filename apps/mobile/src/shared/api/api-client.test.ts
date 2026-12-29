@@ -10,7 +10,36 @@ import {
   ApiError,
   SesionVencidaError,
   MENSAJE_SESION_VENCIDA,
+  fetchConTimeout,
+  TIMEOUT_ALMACENAMIENTO_MS,
 } from './api-client';
+
+describe('Plazos de red', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each(['api', 'sync', 'subida', 'descarga'] as const)('cancela %s con su plazo y devuelve ErrorDeConexion', async operacion => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
+    const cliente = new MobileApiClient('http://api.test', fetchFn as typeof fetch);
+    const url = 'https://almacenamiento.test/prefirmada';
+    const casos = {
+      api: [20_000, () => cliente.obtenerAgenda('2026-12-01')],
+      sync: [45_000, () => cliente.asegurarInspeccion('servicio')],
+      subida: [60_000, () => cliente.subirAUrlPrefirmada(url, new Uint8Array(), 'image/jpeg')],
+      descarga: [60_000, () => fetchConTimeout(fetchFn as typeof fetch, url, {}, TIMEOUT_ALMACENAMIENTO_MS)],
+    } as const;
+    const [plazo, ejecutar] = casos[operacion];
+    const resultado = ejecutar().catch(error => error);
+    const signal = fetchFn.mock.calls[0][1].signal;
+    await vi.advanceTimersByTimeAsync(plazo - 1);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+    const error = await resultado;
+    expect(error).toBeInstanceOf(ErrorDeConexion);
+    expect(error.message).toMatch(/Tiempo de espera agotado/);
+  });
+});
 
 describe('MobileApiClient', () => {
   const mockUsuario = {

@@ -33,7 +33,7 @@ describe('Cola de planos creados en el teléfono', () => {
   beforeEach(async () => {
     await cerrarBaseDeDatos();
     const db = await inicializarBaseDeDatos();
-    repo = new PlanosLocalesRepository(db);
+    repo = new PlanosLocalesRepository(ACTOR, db);
     fs = new MemoryFilesystemAdapter();
   });
   afterEach(async () => cerrarBaseDeDatos());
@@ -72,21 +72,41 @@ describe('Cola de planos creados en el teléfono', () => {
     expect(await repo.listarPendientes()).toEqual([]);
   });
 
-  it('si falla la subida reintenta sin volver a crear el plano', async () => {
+  it('renueva un 403 en la misma pasada y confirma la clave nueva sin duplicar el plano', async () => {
     await crear();
     const api = apiFalsa();
-    api.subirAUrlPrefirmada.mockRejectedValueOnce(new ApiError('rechazó', 403));
+    api.solicitarSubidaImagenPlano
+      .mockResolvedValueOnce({ key: 'original', uploadUrl: 'https://s3/original' })
+      .mockResolvedValueOnce({ key: 'renovada', uploadUrl: 'https://s3/renovada' });
+    api.subirAUrlPrefirmada.mockRejectedValueOnce(new ApiError('URL vencida', 403));
+
+    expect((await sincronizarPlanosLocales({ repo, fs, api })).listos).toEqual([PLANO]);
+    expect(api.crearPlano).toHaveBeenCalledTimes(1);
+    expect(api.solicitarSubidaImagenPlano).toHaveBeenCalledTimes(2);
+    expect(api.subirAUrlPrefirmada).toHaveBeenLastCalledWith('https://s3/renovada', BYTES, 'image/jpeg');
+    expect(api.confirmarImagenPlano).toHaveBeenCalledWith(PLANO, 'renovada', undefined);
+  });
+
+  it('si los dos PUT fallan vuelve a intentar en otra pasada sin volver a crear el plano', async () => {
+    await crear();
+    const api = apiFalsa();
+    api.subirAUrlPrefirmada
+      .mockRejectedValueOnce(new ApiError('rechazó', 403))
+      .mockRejectedValueOnce(new ApiError('rechazó', 403));
 
     const primera = await sincronizarPlanosLocales({ repo, fs, api });
     expect(primera.fallidos).toHaveLength(1);
     const tras = await repo.obtener(PLANO);
     expect(tras).toMatchObject({ estado: 'PENDIENTE_IMAGEN', intentos: 1 });
     expect(tras?.ultimoError).toMatch(/rechazó/);
+    expect(api.solicitarSubidaImagenPlano).toHaveBeenCalledTimes(2);
+    expect(api.subirAUrlPrefirmada).toHaveBeenCalledTimes(2);
+    expect(await fs.existe(rutaImagenPlanoLocal(PLANO))).toBe(true);
 
     const segunda = await sincronizarPlanosLocales({ repo, fs, api });
     expect(segunda.listos).toEqual([PLANO]);
     expect(api.crearPlano).toHaveBeenCalledTimes(1);
-    expect(api.subirAUrlPrefirmada).toHaveBeenCalledTimes(2);
+    expect(api.subirAUrlPrefirmada).toHaveBeenCalledTimes(3);
     expect((await repo.obtener(PLANO))?.estado).toBe('LISTO');
   });
 
@@ -228,7 +248,7 @@ describe('sincronizarPendientes: los planos suben antes que las inspecciones', (
   beforeEach(async () => {
     await cerrarBaseDeDatos();
     const db = await inicializarBaseDeDatos();
-    repo = new PlanosLocalesRepository(db);
+    repo = new PlanosLocalesRepository(ACTOR, db);
     fs = new MemoryFilesystemAdapter();
     archivos = new ArchivosLocalRepository(db, fs);
     outbox = new OutboxQueue(db);
@@ -267,7 +287,7 @@ describe('sincronizarPendientes: los planos suben antes que las inspecciones', (
       solicitarUrlSubida: vi.fn(),
     };
     const fetchFn = lote();
-    const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, planosLocales: repo });
+    const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, usuarioId: ACTOR, planosLocales: repo });
 
     expect(r[0].estado).toBe('SINCRONIZADO');
     expect(api.confirmarImagenPlano.mock.invocationCallOrder[0]).toBeLessThan(fetchFn.mock.invocationCallOrder[0]);
@@ -282,7 +302,7 @@ describe('sincronizarPendientes: los planos suben antes que las inspecciones', (
     };
     api.crearPlano.mockRejectedValue(new ErrorDeConexion());
     const fetchFn = lote();
-    const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, planosLocales: repo });
+    const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, usuarioId: ACTOR, planosLocales: repo });
 
     expect(r).toEqual([{ servicioId: SERVICIO, estado: 'ERROR', error: MENSAJE_PLANO_PENDIENTE }]);
     expect(api.asegurarInspeccion).not.toHaveBeenCalled();
@@ -298,7 +318,7 @@ describe('sincronizarPendientes: los planos suben antes que las inspecciones', (
     };
     api.crearPlano.mockRejectedValue(new ApiError('Sin servicio activo', 403));
     const fetchFn = lote();
-    const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, planosLocales: repo });
+    const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, usuarioId: ACTOR, planosLocales: repo });
 
     expect(r).toEqual([{ servicioId: SERVICIO, estado: 'ERROR', error: MENSAJE_PLANO_PENDIENTE }]);
     expect(fetchFn).not.toHaveBeenCalled();

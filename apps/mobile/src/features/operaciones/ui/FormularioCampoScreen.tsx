@@ -604,8 +604,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     if (depsMapaProp) return depsMapaProp;
     return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [esDrt, proyectoIdEfectivo, depsMapaProp, fuentePlanos, token]);
-  const mapaMurino = useMapaMurino(esDrt ? proyectoIdEfectivo : undefined, planosServidor, depsMapa);
+  }, [esDrt, proyectoIdEfectivo, depsMapaProp, fuentePlanos, token, usuario?.id]);
+  const mapaMurino = useMapaMurino(esDrt ? proyectoIdEfectivo : undefined, planosServidor, depsMapa, usuario?.id);
 
   const estaBloqueadaRef = useRef(estaBloqueada);
   estaBloqueadaRef.current = estaBloqueada;

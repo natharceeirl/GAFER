@@ -84,6 +84,81 @@ export class ErrorDeConexion extends Error {
   }
 }
 
+export const TIMEOUT_API_MS = 20_000;
+export const TIMEOUT_SYNC_MS = 45_000;
+export const TIMEOUT_ALMACENAMIENTO_MS = 60_000;
+
+export function fetchConTimeout(
+  fetchFn: typeof fetch, url: string, init?: RequestInit, timeoutMs?: number,
+): Promise<Response>;
+export function fetchConTimeout<T>(
+  fetchFn: typeof fetch, url: string, init: RequestInit, timeoutMs: number,
+  leerRespuesta: (respuesta: Response) => Promise<T>,
+): Promise<T>;
+export async function fetchConTimeout<T>(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = TIMEOUT_API_MS,
+  leerRespuesta?: (respuesta: Response) => Promise<T>,
+): Promise<Response | T> {
+  const controller = new AbortController();
+  const errorTimeout = () => new ErrorDeConexion(
+    'Tiempo de espera agotado al conectar con el servidor. Verifique su conexión e inténtelo de nuevo.',
+  );
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  const vencimiento = new Promise<never>((_, reject) => {
+    temporizador = setTimeout(() => {
+      reject(errorTimeout());
+      controller.abort();
+    }, timeoutMs);
+  });
+  const pedirRespuesta = async () => {
+    try {
+      return await fetchFn(url, { ...init, signal: controller.signal as RequestInit['signal'] });
+    } catch (error) {
+      if ((error as { name?: string } | null)?.name === 'AbortError') throw error;
+      throw new ErrorDeConexion();
+    }
+  };
+  try {
+    return await Promise.race<Response | T>([
+      pedirRespuesta().then<Response | T>(respuesta => leerRespuesta ? leerRespuesta(respuesta) : respuesta),
+      vencimiento,
+    ]);
+  } catch (error) {
+    if ((error as { name?: string } | null)?.name === 'AbortError') throw errorTimeout();
+    throw error;
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+/** Renueva una sola vez si el almacenamiento rechaza el PUT con 403. */
+export async function subirConRenovacion<T extends { uploadUrl: string }>(
+  solicitar: () => Promise<T>,
+  subir: (uploadUrl: string) => Promise<void>,
+): Promise<T> {
+  const destino = await solicitar();
+  try {
+    await subir(destino.uploadUrl);
+    return destino;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.statusCode !== 403) throw new Error(error.message, { cause: error });
+  }
+  try {
+    const renovado = await solicitar();
+    await subir(renovado.uploadUrl);
+    return renovado;
+  } catch (error) {
+    // Un fallo tras intentar renovar mantiene el archivo en cola.
+    if (error instanceof SesionVencidaError) throw error;
+    if (error instanceof ApiError) throw new Error(error.message, { cause: error });
+    throw error;
+  }
+}
+
 /**
  * Valida la URL de la API con la que se empaquetó este build. App.tsx la consulta al arrancar y,
  * si no es válida, muestra una pantalla de configuración en lugar del inicio de sesión.
@@ -116,9 +191,13 @@ export class MobileApiClient {
   constructor(
     baseUrl: string = obtenerBaseUrl(),
     private readonly fetchFn: typeof fetch = globalThis.fetch ? globalThis.fetch.bind(globalThis) : fetch,
-    private readonly timeoutMs: number = 6000,
+    private readonly timeoutMs: number = TIMEOUT_API_MS,
   ) {
     this.activeBaseUrl = baseUrl.trim().replace(/\/+$/, '');
+  }
+
+  private peticion(url: string, init: RequestInit, timeoutMs = this.timeoutMs): Promise<Response> {
+    return fetchConTimeout(this.fetchFn, url, init, timeoutMs);
   }
 
   setBaseUrl(url: string): void {
@@ -132,7 +211,7 @@ export class MobileApiClient {
   /**
    * Autenticación de usuario para cliente móvil (Spec §12, §16 / Decisión C10).
    * Siempre envía cliente: 'mobile' para autorizar el rol TECNICO_OPERADOR.
-   * Cuenta con AbortController de 6s para evitar bloqueos infinitos de red en Android.
+   * La petición tiene un plazo máximo para evitar bloqueos de red en Android.
    */
   async login(usuario: string, clave: string): Promise<LoginResponse> {
     const payload: LoginRequest = {
@@ -141,33 +220,14 @@ export class MobileApiClient {
       cliente: 'mobile',
     };
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal as any,
-      });
-    } catch (err: unknown) {
-      const errorObj = err as { name?: string };
-      if (errorObj?.name === 'AbortError') {
-        throw new ErrorDeConexion(
-          `Tiempo de espera agotado al conectar con el servidor. Verifique su conexión e inténtelo de nuevo.`,
-        );
-      }
-      throw new ErrorDeConexion(
-        `No se pudo conectar con el servidor. Verifique su conexión.`,
-      );
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(`${this.activeBaseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
 
     if (!response.ok) {
       let errorData: any = null;
@@ -209,32 +269,13 @@ export class MobileApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/operaciones/inspecciones/mis-servicios`,
-        {
-          method: 'GET',
-          headers,
-          signal: controller.signal as any,
-        },
-      );
-    } catch (err: unknown) {
-      const errorObj = err as { name?: string };
-      if (errorObj?.name === 'AbortError') {
-        throw new ErrorDeConexion(
-          `Tiempo de espera agotado al listar servicios.`,
-        );
-      }
-      throw new ErrorDeConexion(
-        `No se pudo conectar para listar servicios. Verifique su conexión.`,
-      );
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/operaciones/inspecciones/mis-servicios`,
+      {
+        method: 'GET',
+        headers,
+      },
+    );
 
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
@@ -304,33 +345,14 @@ export class MobileApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/operaciones/inspecciones/${inspeccionId}/solicitar-correccion`,
-        {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(validacion.data),
-          signal: controller.signal as any,
-        },
-      );
-    } catch (err: unknown) {
-      const errorObj = err as { name?: string };
-      if (errorObj?.name === 'AbortError') {
-        throw new ErrorDeConexion(
-          `Tiempo de espera agotado al solicitar corrección.`,
-        );
-      }
-      throw new ErrorDeConexion(
-        `No se pudo conectar para solicitar corrección. Verifique su conexión.`,
-      );
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/operaciones/inspecciones/${inspeccionId}/solicitar-correccion`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(validacion.data),
+      },
+    );
 
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
@@ -367,19 +389,10 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/datos-correccion`,
-        { method: 'GET', headers, signal: controller.signal as any },
-      );
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para traer los datos de la corrección. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/datos-correccion`,
+      { method: 'GET', headers },
+    );
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -410,19 +423,10 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/operaciones/agenda?fecha=${encodeURIComponent(fecha)}`,
-        { method: 'GET', headers, signal: controller.signal as any },
-      );
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar la agenda. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/operaciones/agenda?fecha=${encodeURIComponent(fecha)}`,
+      { method: 'GET', headers },
+    );
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -455,12 +459,7 @@ export class MobileApiClient {
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const llamar = async (url: string, init: RequestInit): Promise<any> => {
-      let response: Response;
-      try {
-        response = await this.fetchFn(url, { ...init, headers });
-      } catch {
-        throw new ErrorDeConexion(`No se pudo conectar con el servidor. Verifique su conexión.`);
-      }
+      const response = await this.peticion(url, { ...init, headers }, TIMEOUT_SYNC_MS);
       if (!response.ok) {
         if (response.status === 401) throw new SesionVencidaError();
         let errorData: any = null;
@@ -510,19 +509,10 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/mapa-murino/proyectos/${encodeURIComponent(proyectoId)}/planos`,
-        { method: 'GET', headers, signal: controller.signal as any },
-      );
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar los planos. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/mapa-murino/proyectos/${encodeURIComponent(proyectoId)}/planos`,
+      { method: 'GET', headers },
+    );
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -549,21 +539,11 @@ export class MobileApiClient {
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.activeBaseUrl}${ruta}`, {
-        method: init.method,
-        headers,
-        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-        signal: controller.signal as any,
-      });
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para ${accion}. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(`${this.activeBaseUrl}${ruta}`, {
+      method: init.method,
+      headers,
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -652,22 +632,12 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      // `todos=true`: también los catálogos del formulario (método, estado general, infestación, causas). Un servidor
-      // anterior ignora el parámetro y entrega los de siempre.
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/catalogos-texto?todos=true`, {
-        method: 'GET',
-        headers,
-        signal: controller.signal as any,
-      });
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar los catálogos de texto. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    // `todos=true`: también los catálogos del formulario (método, estado general, infestación, causas). Un servidor
+    // anterior ignora el parámetro y entrega los de siempre.
+    const response = await this.peticion(`${this.activeBaseUrl}/api/mantenimiento/catalogos-texto?todos=true`, {
+      method: 'GET',
+      headers,
+    });
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -695,20 +665,10 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/configuracion-formulario`, {
-        method: 'GET',
-        headers,
-        signal: controller.signal as any,
-      });
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar la configuración del formulario. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(`${this.activeBaseUrl}/api/mantenimiento/configuracion-formulario`, {
+      method: 'GET',
+      headers,
+    });
     if (response.status === 404) return null;
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
@@ -724,20 +684,10 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/operaciones/agenda/sedes-activas`, {
-        method: 'GET',
-        headers,
-        signal: controller.signal as any,
-      });
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar las sedes. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(`${this.activeBaseUrl}/api/operaciones/agenda/sedes-activas`, {
+      method: 'GET',
+      headers,
+    });
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -758,19 +708,10 @@ export class MobileApiClient {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/operaciones/agenda/servicios/${encodeURIComponent(servicioId)}/ultima-visita`,
-        { method: 'GET', headers, signal: controller.signal as any },
-      );
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cargar la última visita. Verifique su conexión.`);
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/operaciones/agenda/servicios/${encodeURIComponent(servicioId)}/ultima-visita`,
+      { method: 'GET', headers },
+    );
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       throw new ApiError(`Error al cargar la última visita (${response.status})`, response.status);
@@ -794,16 +735,11 @@ export class MobileApiClient {
     };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/storage/upload-url`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ key, contentType }),
-      });
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para solicitar la subida. Verifique su conexión.`);
-    }
+    const response = await this.peticion(`${this.activeBaseUrl}/api/mantenimiento/storage/upload-url`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ key, contentType }),
+    });
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
@@ -837,15 +773,11 @@ export class MobileApiClient {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    let response: Response;
-    try {
-      response = await this.fetchFn(
-        `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/cerrar`,
-        { method: 'POST', headers, body: JSON.stringify(datos ?? {}) },
-      );
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para cerrar el servicio. Verifique su conexión.`);
-    }
+    const response = await this.peticion(
+      `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/cerrar`,
+      { method: 'POST', headers, body: JSON.stringify(datos ?? {}) },
+      TIMEOUT_SYNC_MS,
+    );
     if (response.status === 409) return { estado: 'CERRADO', yaEstabaCerrada: true };
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
@@ -878,16 +810,11 @@ export class MobileApiClient {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
 
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/storage/evidencias/confirmar`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ key }),
-      });
-    } catch {
-      throw new ErrorDeConexion(`No se pudo conectar para confirmar la evidencia. Verifique su conexión.`);
-    }
+    const response = await this.peticion(`${this.activeBaseUrl}/api/mantenimiento/storage/evidencias/confirmar`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ key }),
+    });
     if (response.status === 409) return false;
     if (!response.ok) {
       if (response.status === 401) throw new SesionVencidaError();
@@ -898,16 +825,11 @@ export class MobileApiClient {
 
   /** Sube los bytes a la URL prefirmada (PUT directo al almacenamiento). */
   async subirAUrlPrefirmada(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<void> {
-    let response: Response;
-    try {
-      response = await this.fetchFn(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': contentType },
-        body: bytes as any,
-      });
-    } catch {
-      throw new ErrorDeConexion('No se pudo subir el archivo al almacenamiento.');
-    }
+    const response = await fetchConTimeout(this.fetchFn, uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: bytes as any,
+    }, TIMEOUT_ALMACENAMIENTO_MS);
     if (!response.ok) {
       // La URL prefirmada no usa el token de sesión: un rechazo aquí no significa que la sesión venció.
       throw new ApiError(`El almacenamiento rechazó la subida (${response.status})`, response.status);

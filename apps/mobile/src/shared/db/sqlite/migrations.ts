@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 12;
+export const ESQUEMA_VERSION_ACTUAL = 13;
 
 export interface Migracion {
   version: number;
@@ -378,6 +378,17 @@ export const MIGRACIONES: Migracion[] = [
     descripcion: 'Guarda lo que ya envió el cierre anterior de una corrección, para no restar dos veces el uso de un lote',
     ejecutar: async (db: SqliteDatabasePort) => {
       await db.execAsync('ALTER TABLE envios_servicio ADD COLUMN cierre_previo_json TEXT;');
+    },
+  },
+  {
+    version: 13,
+    descripcion: 'Aísla los planos locales por técnico y conserva los planos anteriores sin asignar',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      const columnas = await db.getAllAsync<{ name: string }>('PRAGMA table_info(planos_locales);');
+      if (!columnas.some((c) => c.name === 'usuario_id')) {
+        await db.execAsync('ALTER TABLE planos_locales ADD COLUMN usuario_id TEXT;');
+      }
+      await db.execAsync('CREATE INDEX IF NOT EXISTS idx_planos_locales_usuario ON planos_locales (usuario_id, estado);');
     },
   },
 ];

@@ -1,4 +1,5 @@
 import type { MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
+import { fetchConTimeout, TIMEOUT_ALMACENAMIENTO_MS } from '../../../shared/api/api-client';
 import { generarUuid } from '../../../shared/utils/uuid';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { ImagenPlanoCapturada } from './captura-plano';
@@ -53,7 +54,7 @@ export function rutaImagenPlanoCache(planoId: string, version: number, contentTy
  * para crearse y subirse al servidor. El id se genera aquí; reenviarlo no duplica el plano.
  */
 export async function crearPlanoLocal(
-  deps: { repo: PlanosLocalesRepository; fs: FilesystemPort },
+  deps: { repo: Pick<PlanosLocalesRepository, 'crear'>; fs: FilesystemPort },
   datos: { proyectoId: string; nombre: string; imagen: ImagenPlanoCapturada; id?: string },
 ): Promise<PlanoLocal> {
   const nombre = datos.nombre.trim();
@@ -135,9 +136,11 @@ async function resolverImagen(
   const ruta = rutaImagenPlanoCache(plano.id, imagen.version, imagen.contentType);
   if (await deps.fs.existe(ruta)) return deps.fs.obtenerUri?.(ruta) ?? null;
   try {
-    const respuesta = await (deps.fetchFn ?? fetch)(imagen.url);
-    if (!respuesta.ok) return null;
-    const bytes = new Uint8Array(await respuesta.arrayBuffer());
+    const bytes = await fetchConTimeout(
+      deps.fetchFn ?? fetch, imagen.url, {}, TIMEOUT_ALMACENAMIENTO_MS,
+      async respuesta => respuesta.ok ? new Uint8Array(await respuesta.arrayBuffer()) : null,
+    );
+    if (!bytes) return null;
     await deps.fs.escribir(ruta, bytes);
     return deps.fs.obtenerUri?.(ruta) ?? null;
   } catch {
