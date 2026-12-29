@@ -115,7 +115,7 @@ describe('AuditoriaService.registrar', () => {
     expect(service.obtenerEventosMemoria()).toHaveLength(0);
   });
 
-  it('redacta también el payload persistido en inspecciones_auditoria y detalles en auditoria_eventos', async () => {
+  it('conserva el payload operativo en inspecciones_auditoria y redacta detalles en auditoria_eventos', async () => {
     const values = jest.fn().mockReturnThis();
     const db: any = {
       insertInto: jest.fn().mockReturnThis(),
@@ -139,9 +139,14 @@ describe('AuditoriaService.registrar', () => {
     };
     const service = new AuditoriaService(db);
     await service.persistirInspeccionAuditoria({
-      inspeccionId: 'i', actorId: 'a', accion: 'X', payloadNuevo: { token: 'abc', n: 1 },
+      inspeccionId: 'i',
+      actorId: 'a',
+      accion: 'X',
+      payloadNuevo: { firmaCliente: { nombre: 'Ana Ruiz', cargo: 'Jefa' }, n: 1 },
     });
-    expect(values.mock.calls[0][0].payload_nuevo).toBe(JSON.stringify({ token: VALOR_REDACTADO, n: 1 }));
+    expect(values.mock.calls[0][0].payload_nuevo).toBe(
+      JSON.stringify({ firmaCliente: { nombre: 'Ana Ruiz', cargo: 'Jefa' }, n: 1 }),
+    );
 
     await service.registrarEvento({
       actorUsuario: 'admin',

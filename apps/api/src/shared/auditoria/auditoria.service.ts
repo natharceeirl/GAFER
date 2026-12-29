@@ -91,11 +91,13 @@ export class AuditoriaService {
         inspeccion_id: params.inspeccionId,
         actor_id: params.actorId,
         accion: params.accion,
+        // inspecciones_auditoria es el registro operativo de eventos de campo (no un log de depuración):
+        // de payload_nuevo se leen firmas, conformidad y datos para generar PDFs y correcciones.
         payload_anterior: params.payloadAnterior
-          ? JSON.stringify(redactarCamposSensibles(params.payloadAnterior))
+          ? JSON.stringify(params.payloadAnterior)
           : null,
         payload_nuevo: params.payloadNuevo
-          ? JSON.stringify(redactarCamposSensibles(params.payloadNuevo))
+          ? JSON.stringify(params.payloadNuevo)
           : null,
       })
       .execute();
