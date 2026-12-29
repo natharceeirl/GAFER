@@ -9,6 +9,17 @@ import { mergeMap } from 'rxjs/operators';
 import { AuditoriaService, EventoAuditoria } from './auditoria.service';
 import { resumirPayloadAuditoria } from './redactar-sensibles';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Los de la ruta y el del registro creado o devuelto. Solo UUID, nunca otros datos. */
+function idsDeLaPeticion(params: Record<string, unknown> | undefined, idRespuesta: unknown): Record<string, string> {
+  const ids: Record<string, string> = {};
+  for (const [clave, valor] of [...Object.entries(params ?? {}), ['idRespuesta', idRespuesta] as const]) {
+    if (typeof valor === 'string' && UUID.test(valor)) ids[clave] = valor;
+  }
+  return ids;
+}
+
 @Injectable()
 export class AuditoriaInterceptor implements NestInterceptor {
   constructor(private readonly auditoriaService: AuditoriaService) {}
@@ -40,6 +51,9 @@ export class AuditoriaInterceptor implements NestInterceptor {
     await this.auditoriaService.registrar({
       actor,
       handler,
+      metodo: req?.method,
+      ruta: req?.route?.path ?? url.split('?')[0],
+      ids: idsDeLaPeticion(req?.params, res?.id),
       timestamp: new Date().toISOString(),
       camposModificados: resumirPayloadAuditoria(req?.body),
     });

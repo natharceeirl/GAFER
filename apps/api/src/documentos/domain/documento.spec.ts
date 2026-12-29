@@ -45,7 +45,7 @@ describe('Documento - flujo de aprobación', () => {
   it('rechaza transiciones que se saltan pasos', () => {
     const doc = new Documento('d3', 'c1', 3);
     expect(() => doc.transicionarA('APROBADO')).toThrow(
-      'No se puede pasar de BORRADOR a APROBADO',
+      'No se puede pasar de «Borrador» a «Aprobado»',
     );
   });
 

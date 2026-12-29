@@ -874,6 +874,9 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
   });
 
   describe('AsignarClavePersonalUseCase', () => {
+    const tokenService = { generarToken: jest.fn(), verificarToken: jest.fn() };
+    const usuarioRepo = { buscarPorId: jest.fn(), buscarPorUsuario: jest.fn() };
+
     it.each([true, false])('confirma el desbloqueo si la auditoría se guarda (%s)', async (auditoriaGuardada) => {
       const { AsignarClavePersonalUseCase } = await import('./asignar-clave-personal.usecase');
       const { Personal } = await import('../domain/personal');
@@ -928,7 +931,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         }),
       } as any;
 
-      const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, mockKyselyDb, mockAuditoria);
+      const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, mockKyselyDb, mockAuditoria, tokenService, usuarioRepo);
       const resultado = useCase.execute({
         personalId: 'p1',
         clave: 'Gafer2026!Segura',
@@ -937,7 +940,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         actorRol: 'ADMINISTRADOR',
       });
       if (auditoriaGuardada) {
-        await expect(resultado).resolves.toBeUndefined();
+        await expect(resultado).resolves.toBeNull();
       } else {
         await expect(resultado).rejects.toThrow('Falló la auditoría');
       }
@@ -969,7 +972,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
-      const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, {} as any, {} as any);
+      const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, {} as any, {} as any, tokenService, usuarioRepo);
       await expect(
         useCase.execute({
           personalId: 'no-existe',
@@ -1001,7 +1004,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
-      const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, {} as any, {} as any);
+      const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, {} as any, {} as any, tokenService, usuarioRepo);
       await expect(
         useCase.execute({
           personalId: 'p1',
@@ -1132,7 +1135,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
             actorUsuario: 'SUPER',
             actorRol: 'SUPERVISOR',
           }),
-        ).rejects.toThrow("El catálogo 'motivos-modificacion' solo puede ser modificado por ADMINISTRADOR");
+        ).rejects.toThrow('solo lo puede modificar el Administrador');
       });
     });
 

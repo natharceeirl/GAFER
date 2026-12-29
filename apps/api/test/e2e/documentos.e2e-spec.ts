@@ -133,7 +133,7 @@ describe('API de documentos (GAF-47, GAF-49)', () => {
     const doc = (await crear()).body;
     const res = await transicionar(doc.id, 'APROBADO');
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe('No se puede pasar de BORRADOR a APROBADO');
+    expect(res.body.message).toBe('No se puede pasar de «Borrador» a «Aprobado»');
     const detalle = await http.get(`/documentos/${doc.id}`, autorizacion('SUPERVISOR'));
     expect(detalle.body.estado).toBe('BORRADOR');
     expect(detalle.body.transiciones).toHaveLength(1);

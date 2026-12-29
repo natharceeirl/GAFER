@@ -15,6 +15,14 @@ import {
 } from '@gafer/contracts';
 import type { EstacionMapa } from './mapa-estaciones';
 
+/** Nombre de cada estado de estación, en palabras completas. */
+export const ETIQUETA_ESTADO_ESTACION: Record<EstadoEstacionPlanilla, string> = {
+  SIN_ACTIVIDAD: 'Intacta',
+  CON_CONSUMO: 'Con consumo',
+  SIN_ACCESO: 'Sin acceso',
+  EXTRAVIADA: 'Extraviada',
+};
+
 /**
  * Identidad de una estación en la visita: la numeración es por plano, así que (plano, número) la distingue.
  * Las estaciones sin plano comparten la clave `#N` entre sí.
@@ -543,7 +551,7 @@ export function validarEstacionesPlanilla(
     }
 
     if ((est.estado === 'SIN_ACCESO' || est.estado === 'EXTRAVIADA') && (!est.observaciones || est.observaciones.trim() === '')) {
-      errores.push(`Estación #${est.numero}: Debe indicar el motivo en observaciones (${est.estado}).`);
+      errores.push(`Estación #${est.numero}: Debe indicar el motivo en observaciones (${ETIQUETA_ESTADO_ESTACION[est.estado].toLowerCase()}).`);
     }
 
     if (!seInstalaHoy(est, esPrimeraVisita)) {
@@ -556,7 +564,7 @@ export function validarEstacionesPlanilla(
 
       if (estadoSinConsumo && tieneDatosConsumo) {
         errores.push(
-          `Estación #${est.numero}: El estado ${est.estado} es incompatible con registro de consumo.`,
+          `Estación #${est.numero}: El estado «${ETIQUETA_ESTADO_ESTACION[est.estado]}» es incompatible con registro de consumo.`,
         );
       }
 
@@ -564,7 +572,7 @@ export function validarEstacionesPlanilla(
         errores.push(
           trampa
             ? `Estación #${est.numero}: Con captura requiere marcar que hubo captura en la trampa.`
-            : `Estación #${est.numero}: El estado CON_CONSUMO requiere confirmar consumo de cebo.`,
+            : `Estación #${est.numero}: El estado «Con consumo» requiere confirmar el consumo de cebo.`,
         );
       }
 

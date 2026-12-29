@@ -12,7 +12,7 @@ export async function ingresar(usuario: string, clave: string): Promise<UsuarioS
   try {
     crudo = await apiFetch('/auth/login', { metodo: 'POST', cuerpo: { usuario, clave, cliente: 'web' } });
   } catch (error) {
-    if (error instanceof ErrorApi && error.tipo === 'prohibido' && /TECNICO_OPERADOR/.test(error.message)) {
+    if (error instanceof ErrorApi && error.tipo === 'prohibido' && /Técnico Operador/.test(error.message)) {
       throw new ErrorApi({ tipo: 'prohibido', status: error.status, mensaje: MENSAJE_SIN_ACCESO_WEB });
     }
     throw error;

@@ -9,6 +9,7 @@ import { hayTrampaSinEspecificar, marcadorDe } from '../model/marcador';
 import { MarcadorEstacion } from './MarcadorEstacion';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { mensajeDeError } from '../../../shared/api/errores';
+import { useEtiquetasCatalogo } from '../../mantenimiento/api/use-formulario-configurable';
 import { useMapaVisita, useUbicarEstacionEnImagen, useVisitasPlano } from '../api/use-mapa';
 import type { ImagenPlanoVista, MapaVisitaVista, PlanoVista } from '../model/mapa-mapper';
 import { CargandoMapa, ErrorLecturaMapa } from './EstadoConsultaMapa';
@@ -253,6 +254,8 @@ function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar, aura }: Li
  */
 export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVista, aura = true, onCambiarAura }: Props) {
   const visitas = useVisitasPlano(plano.id);
+  // La ficha de cada estación muestra el cebo con su etiqueta vigente, no con su código.
+  useEtiquetasCatalogo();
   const ubicar = useUbicarEstacionEnImagen();
   const [elegido, setElegido] = useState<number | null>(null);
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);

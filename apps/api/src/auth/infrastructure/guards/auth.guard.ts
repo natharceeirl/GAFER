@@ -1,12 +1,14 @@
 import {
   CanActivate,
   ExecutionContext,
+  HttpStatus,
   Inject,
   Injectable,
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { CodigoSesionTerminada } from '@gafer/contracts';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import {
   TOKEN_SERVICE,
@@ -16,6 +18,17 @@ import {
   USUARIO_REPOSITORY,
   UsuarioRepository,
 } from '../../domain/ports/usuario.repository';
+
+/** 401 con el código y el mensaje que la web muestra al volver al ingreso. */
+function sesionTerminada(codigo: CodigoSesionTerminada, message: string): UnauthorizedException {
+  return new UnauthorizedException({ statusCode: HttpStatus.UNAUTHORIZED, error: 'Unauthorized', message, codigo });
+}
+
+/** Un token sin `iat` es anterior a este control: vale hasta que cambie el acceso de la persona. */
+function emitidaAntesDe(iat: number | undefined, validaDesde: Date | null): boolean {
+  if (!validaDesde) return false;
+  return iat === undefined || Math.round(iat * 1000) < validaDesde.getTime();
+}
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -55,17 +68,13 @@ export class AuthGuard implements CanActivate {
         throw new UnauthorizedException('La sesión ya no es válida: usuario no encontrado');
       }
       if (usuario.estado !== 'ACTIVO') {
-        throw new UnauthorizedException('La sesión ha sido revocada: el usuario está inactivo');
+        throw sesionTerminada('USUARIO_DESACTIVADO', 'Su usuario fue desactivado. Comuníquese con el Administrador.');
       }
-      if (usuario.cargo !== payload.cargo) {
-        throw new UnauthorizedException('La sesión ha expirado por cambio de rol o permisos');
-      }
-      if (usuario.sesionValidaDesde) {
-        const validoDesdeSeg = Math.floor(usuario.sesionValidaDesde.getTime() / 1000);
-        // Margen de 1 s para evitar falsos rechazos si el token se emite en el mismo segundo que la actualización.
-        if (payload.iat === undefined || payload.iat < validoDesdeSeg - 1) {
-          throw new UnauthorizedException('La sesión ha sido revocada por cambio de credenciales');
-        }
+      if (usuario.cargo !== payload.cargo || emitidaAntesDe(payload.iat, usuario.sesionValidaDesde)) {
+        throw sesionTerminada(
+          'ACCESO_ACTUALIZADO',
+          'Su acceso fue actualizado. Ingrese nuevamente; si le cambiaron la contraseña, use la nueva.',
+        );
       }
     }
 

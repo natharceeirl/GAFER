@@ -12,6 +12,7 @@ import { enfocarCampoInvalido } from '../components/enfocar-campo-invalido';
 import { LicenciaSanitaria } from '../components/LicenciaSanitaria';
 import { actualizacionDeConfiguracion, camposDeErrorConfiguracion, datosDeConfiguracion, type DatosConfiguracion } from '../model/configuracion-mapper';
 import { validarConfiguracion, validarFirma } from '../model/validaciones';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const NOTA_ANEXOS =
   'La ficha técnica y la MSDS se adjuntan al informe cuando se registra el consumo del insumo. El Administrador puede cargar por separado el PDF de la licencia sanitaria.';
@@ -27,6 +28,7 @@ interface FormularioProps {
 function FormularioConfiguracion({ configuracion }: FormularioProps) {
   const guardar = useActualizarConfiguracion();
   const [datos, setDatos] = useState<DatosConfiguracion>(() => datosDeConfiguracion(configuracion));
+  const marcarGuardado = useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
   const [errorFirma, setErrorFirma] = useState<string | null>(null);
   const [nombreFirma, setNombreFirma] = useState<string | null>(null);
@@ -69,7 +71,10 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
       return;
     }
     guardar.mutate(actualizacionDeConfiguracion(datos), {
-      onSuccess: () => toast.exito('Firma y resolución guardadas. El Director Técnico se estampará en los próximos documentos que se aprueben.'),
+      onSuccess: () => {
+        marcarGuardado();
+        toast.exito('Firma y resolución guardadas. El Director Técnico se estampará en los próximos documentos que se aprueben.');
+      },
     });
   }
 

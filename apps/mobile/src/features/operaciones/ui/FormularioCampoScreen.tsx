@@ -22,6 +22,7 @@ import {
   ActaServicioDrtSchema,
   CatalogoTexto,
   EspecieRoedorDrt,
+  etiquetaCodificada,
   NOMBRES_TIPO_SERVICIO,
   OperacionSyncSchema,
 } from '@gafer/contracts';
@@ -1796,7 +1797,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   </Text>
                   <Text style={styles.codigoEquipo}>
                     {eq.codigoInterno ? `Código: ${eq.codigoInterno}` : 'Sin código'}
-                    {eq.tipo ? ` · Tipo: ${eq.tipo}` : ''}
+                    {eq.tipo ? ` · Tipo: ${etiquetaCodificada(useEtiquetasFormulario.getState().etiquetas, 'tipos-equipo', eq.tipo)}` : ''}
                   </Text>
                 </View>
               </TouchableOpacity>

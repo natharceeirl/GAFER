@@ -96,3 +96,8 @@
   font-size: 13px;
   line-height: 1.45;
 }
+
+/* La sesión terminó: se explica el motivo, sin el rojo de un error al ingresar. */
+.login-card__aviso {
+  border-left-color: var(--gf-marca);
+}

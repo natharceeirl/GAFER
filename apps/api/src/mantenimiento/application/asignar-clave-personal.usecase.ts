@@ -8,6 +8,8 @@ import { Kysely } from 'kysely';
 import { GaferDatabase } from '../../database/types';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import { PERSONAL_REPOSITORY, PersonalRepository } from '../domain/ports/personal.repository';
+import { TOKEN_SERVICE, TokenServicePort } from '../../auth/domain/ports/token.service.port';
+import { USUARIO_REPOSITORY, UsuarioRepository } from '../../auth/domain/ports/usuario.repository';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { generarHashClave } from '../../auth/domain/clave-hash';
 import { reiniciarIntentosLogin } from '../../auth/infrastructure/adapters/kysely-intentos-login.repository';
@@ -28,9 +30,17 @@ export class AsignarClavePersonalUseCase {
     @Inject(KYSELY_DATABASE)
     private readonly db: Kysely<GaferDatabase>,
     private readonly auditoriaService: AuditoriaService,
+    @Inject(TOKEN_SERVICE)
+    private readonly tokenService: TokenServicePort,
+    @Inject(USUARIO_REPOSITORY)
+    private readonly usuarioRepository: UsuarioRepository,
   ) {}
 
-  async execute(command: AsignarClavePersonalCommand): Promise<void> {
+  /**
+   * El cambio termina las sesiones abiertas de la persona. Devuelve un token nuevo solo cuando cada quien cambia la suya,
+   * para que siga trabajando sin volver a ingresar; en los demás casos, `null`.
+   */
+  async execute(command: AsignarClavePersonalCommand): Promise<string | null> {
     const personal = await this.personalRepository.buscarPorId(command.personalId);
     if (!personal) {
       throw new NotFoundException(`Personal con ID ${command.personalId} no encontrado`);
@@ -74,5 +84,9 @@ export class AsignarClavePersonalUseCase {
         },
       }, trx);
     });
+
+    if (command.actorId !== command.personalId) return null;
+    const usuario = await this.usuarioRepository.buscarPorId(command.personalId);
+    return usuario ? this.tokenService.generarToken(usuario) : null;
   }
 }

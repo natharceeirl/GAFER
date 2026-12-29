@@ -88,6 +88,20 @@ describe('AuthGuard (SEC-01)', () => {
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
   });
 
+  it.each([
+    { caso: 'emitido 1 ms antes del cambio', iat: 1_800_000_000.499, vale: false },
+    { caso: 'emitido en el mismo instante del cambio', iat: 1_800_000_000.5, vale: true },
+    { caso: 'emitido después, en el mismo segundo', iat: 1_800_000_000.501, vale: true },
+    { caso: 'sin fecha de emisión (anterior a este control)', iat: undefined, vale: false },
+  ])('tras un cambio de acceso, un token $caso: vale = $vale', async ({ iat, vale }) => {
+    tokenService.verificarToken.mockReturnValue({ ...payloadBase, iat });
+    const usuario = new Usuario('u-1', '12345678', 'Juan', 'Pérez', 'TECNICO_OPERADOR', '999', 'TECNICO1', 'hash', 'ACTIVO', new Date(1_800_000_000_500));
+    const guard = new AuthGuard(tokenService, reflector, { buscarPorUsuario: jest.fn(), buscarPorId: jest.fn().mockResolvedValue(usuario) });
+    const resultado = guard.canActivate(crearContexto('Bearer tok').ctx);
+    if (vale) await expect(resultado).resolves.toBe(true);
+    else await expect(resultado).rejects.toMatchObject({ response: { codigo: 'ACCESO_ACTUALIZADO', statusCode: 401 } });
+  });
+
   it('rechaza con 401 si el usuario ya no existe', async () => {
     const repo = {
       buscarPorUsuario: jest.fn(),

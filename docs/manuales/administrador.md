@@ -37,7 +37,8 @@ Además, comparte con el Supervisor la programación de visitas, la revisión y 
 ### Datos importantes sobre la sesión
 
 - La sesión vale solo para la pestaña del navegador en la que se ingresó. Al cerrar la pestaña, se debe ingresar de nuevo.
-- Si la sesión expira, el sistema muestra «Su sesión expiró. Ingrese nuevamente.» y vuelve a la pantalla de ingreso.
+- La sesión dura 8 horas. Al vencer, el sistema vuelve a la pantalla de ingreso y muestra «Su sesión venció. Ingrese nuevamente.».
+- Si a la persona la desactivan, o le cambian el cargo o la contraseña, su sesión termina en la siguiente acción y la pantalla de ingreso muestra el motivo.
 - El botón con el ícono de sol o luna (junto a **Cerrar sesión** y en la pantalla de ingreso) cambia entre modo claro y modo oscuro.
 
 ---
@@ -59,6 +60,7 @@ El menú lateral muestra, de arriba hacia abajo:
 
 Al pie del menú aparecen el nombre de usuario y el rol (**Administrador**).
 
+- Elegir en el menú la sección en la que ya se está vuelve a su lista (por ejemplo, desde un expediente o desde un formulario de Mantenimiento). Si hay un formulario con datos sin guardar, el sistema pregunta antes de salir: **Seguir editando** o **Descartar cambios**.
 - Para ganar espacio, hacer clic en **Ocultar menú**. Para volver a verlo, hacer clic en **Mostrar menú**. El sistema recuerda esta preferencia por usuario.
 - En pantallas angostas (celular), el menú es una barra con el nombre de la sección. El botón **Abrir menú** muestra las opciones, la cuenta, el tema y **Cerrar sesión**; se cierra al elegir, con Escape o al tocar fuera.
 
@@ -366,6 +368,8 @@ Disponible cuando el plano tiene imagen y se está viendo la última visita.
 2. Hacer clic en **Generar reporte de roedores**.
 3. El sistema crea el reporte con la última visita registrada de la sede y lo envía a revisión. Se aprueba en **Documentos** como cualquier otro documento; su PDF se genera al aprobarlo.
 
+Cada visita tiene un solo reporte vigente. Si ya existe, el sistema lo avisa y ofrece **Abrir el reporte**. Para generar otro de la misma visita, primero hay que observar y anular el anterior; si solo cambió el mapa, conviene regenerarlo desde **Documentos**.
+
 Si la sede no tiene visitas con estaciones registradas, el sistema muestra un mensaje y no crea el reporte.
 
 ---
@@ -442,8 +446,9 @@ Si un equipo **Operativo** tiene su **Próximo mantenimiento** dentro de los pr�
 #### Activar o desactivar
 
 - En la fila de la persona, hacer clic en **Desactivar** o **Activar**. Una persona inactiva no puede ingresar al sistema.
+- Al **desactivar** a una persona, **cambiar su cargo** o **asignarle otra clave**, sus sesiones abiertas (web y app) terminan de inmediato y debe ingresar de nuevo. En la app no se pierde nada: los borradores y envíos pendientes quedan en el teléfono y se envían cuando vuelve a ingresar.
 
-> **Claves de acceso:** la clave no se define en esta pantalla. Mientras una persona no tenga clave asignada, no puede iniciar sesión. Ver «Limitaciones conocidas».
+> **Claves de acceso:** se asignan o cambian desde la lista, con **Asignar clave** (la persona necesita un usuario). Mientras una persona no tenga clave asignada, no puede iniciar sesión. Quien cambia su propia contraseña en **Mi cuenta** sigue trabajando sin volver a ingresar; sus otras sesiones se cierran.
 
 ### 8.4 Empresa y firma
 
@@ -614,7 +619,6 @@ Si el resultado supera 50 000 eventos, el sistema no exporta y pide acotar los f
 
 ## 12. Limitaciones conocidas
 
-- **Claves del personal:** la web no tiene una pantalla para asignar o cambiar la clave de una persona. El sistema ya admite esta operación, pero hoy la realiza el equipo técnico.
 - **Expediente del cliente:** la numeración (**Último informe**, **Último reporte**, **Último servicio**) aún no se carga por completo desde los datos reales.
 - **Vencimiento del certificado:** la alerta de vencimiento dentro del expediente y la columna **Último servicio** de la cartera aún no reciben datos reales. Para seguir los vencimientos, usar el Panel de control (alertas y pestañas Estadísticas y Resumen de clientes).
 - **Contorno del plano:** el contorno del terreno solo se puede dibujar al crear el plano; hoy no se puede editar después.
@@ -625,7 +629,7 @@ Si el resultado supera 50 000 eventos, el sistema no exporta y pide acotar los f
 ## 13. Preguntas frecuentes y solución de problemas
 
 **«Credenciales inválidas» al ingresar.**
-Revisar el usuario y la clave. Si persiste, solicitar la revisión de la clave al equipo técnico.
+Revisar el usuario y la clave. Si persiste, otro Administrador puede asignar una clave nueva en Mantenimiento → Personal.
 
 **«El usuario se encuentra inactivo».**
 La persona está desactivada en Mantenimiento → Personal. Un Administrador debe hacer clic en **Activar**.
@@ -633,8 +637,11 @@ La persona está desactivada en Mantenimiento → Personal. Un Administrador deb
 **«El Técnico Operador trabaja solo desde la aplicación Android…».**
 La cuenta es de técnico. Ingresar desde la app o usar una cuenta de Administrador o Supervisor.
 
-**«Su sesión expiró. Ingrese nuevamente.»**
+**«Su sesión venció. Ingrese nuevamente.»**
 Volver a ingresar con usuario y clave.
+
+**«Su usuario fue desactivado…» o «Su acceso fue actualizado…» al volver al ingreso.**
+Un Administrador desactivó a la persona, o le cambió el cargo o la clave. En el segundo caso basta con ingresar de nuevo, con la clave nueva si la cambiaron.
 
 **«No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.»**
 Verificar la conexión a internet y usar el botón **Reintentar** de la pantalla.

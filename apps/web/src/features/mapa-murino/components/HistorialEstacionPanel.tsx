@@ -5,6 +5,7 @@ import type { Estacion } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { InspeccionRegistrada } from '../model/aura';
+import { etiquetaCebo } from '../../mantenimiento/model/catalogos-etiquetas';
 import { marcadorDe } from '../model/marcador';
 import { CirculoEstado, TrianguloTipo } from './MarcadorEstacion';
 import './historial-estacion-panel.css';
@@ -36,9 +37,9 @@ function actividad(insp: InspeccionRegistrada, trampa: boolean): string {
 
 /** Una trampa no lleva cebo: solo su atrayente, si lo tiene. Del cebo raticida, lo que se registró. */
 function detalleCebo(insp: InspeccionRegistrada, trampa: boolean): string {
-  if (trampa) return insp.tipoCebo ? `Atrayente: ${insp.tipoCebo}` : 'Sin cebo ni atrayente';
+  if (trampa) return insp.tipoCebo ? `Atrayente: ${etiquetaCebo(insp.tipoCebo)}` : 'Sin cebo ni atrayente';
   const partes = [
-    insp.tipoCebo,
+    insp.tipoCebo ? etiquetaCebo(insp.tipoCebo) : undefined,
     insp.cantidadGramos !== undefined ? `${insp.cantidadGramos} g` : undefined,
     insp.lote ? `lote ${insp.lote}` : undefined,
     insp.huboConsumo && insp.cantidadReposicion !== undefined ? `repuso ${insp.cantidadReposicion} g` : undefined,

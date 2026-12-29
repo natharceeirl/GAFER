@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useSesion } from '../../../shared/api/sesion';
 import { json, PROYECTO_ID, VISITA_2 } from '../pruebas/api-mapa-simulada';
@@ -89,7 +89,43 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
 
   it('E5: explica bajo el botón qué es el borrador del reporte (§6.2)', () => {
     montar('SUPERVISOR');
-    expect(screen.getByText('Es el Reporte de Inspección de Roedores de la §6.2. Revíselo con la vista previa; recibe número y PDF al aprobarlo.')).toBeInTheDocument();
+    expect(screen.getByText('Es el Reporte de Inspección de Roedores para el cliente. Revíselo con la vista previa; recibe número y PDF al aprobarlo.')).toBeInTheDocument();
+  });
+
+  it('H-008: un doble clic envía un solo pedido y el botón queda deshabilitado mientras tanto', async () => {
+    let responder: (r: Response) => void = () => {};
+    fetchMock.mockReturnValue(new Promise<Response>((resolver) => (responder = resolver)));
+    montar('SUPERVISOR');
+    const boton = screen.getByRole('button', { name: 'Generar reporte de roedores' });
+    act(() => {
+      boton.click();
+      boton.click();
+    });
+    expect(await screen.findByRole('button', { name: 'Generando reporte…' })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    responder(json(201, creado));
+    expect(await screen.findByRole('button', { name: 'Generar reporte de roedores' })).toBeEnabled();
+  });
+
+  it('H-008: si la visita ya tiene un reporte lo dice y permite abrirlo; al elegir otra visita el aviso se quita', async () => {
+    const message = 'Ya existe un reporte de roedores de la visita del 15/10/2026. Ábralo en Documentos o anúlelo antes de generar otro.';
+    fetchMock.mockImplementation(async () => json(409, { statusCode: 409, codigo: 'REPORTE_YA_EXISTE', documentoId: creado.id, message }));
+    const abrir = vi.fn();
+    const cliente = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const con = (visitaId: string) => (
+      <QueryClientProvider client={cliente}>
+        <GenerarReporteRoedores proyectoId={PROYECTO_ID} rol="SUPERVISOR" visita={{ id: visitaId, fecha: '2026-10-15' }} onAbrirDocumento={abrir} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(con(VISITA_2));
+    fireEvent.click(screen.getByRole('button', { name: /Generar reporte/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el reporte' }));
+    expect(abrir).toHaveBeenCalledWith(creado.id);
+
+    rerender(con('e9999999-9999-4999-8999-999999999999'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('el Técnico Operador no ve el botón', () => {

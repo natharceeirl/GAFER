@@ -29,6 +29,11 @@ export interface ReporteRoedoresOrigenPort {
 export const REPORTE_ROEDORES_ORIGEN = Symbol('REPORTE_ROEDORES_ORIGEN');
 
 export interface ReporteRoedoresRepository {
+  /**
+   * Documento del reporte vigente (no anulado; el más reciente) de la visita, o `null`. Reserva la visita hasta que
+   * termina la transacción: dos pedidos simultáneos se atienden uno después del otro y el segundo ve el reporte del primero.
+   */
+  buscarVigenteDeLaVisita(visitaId: string, contexto: ContextoTransaccional): Promise<string | null>;
   /** Guarda los datos congelados del reporte (versión 1). Una vez guardados no se modifican. */
   guardar(documentoId: string, reporte: ReporteRoedores, contexto?: ContextoTransaccional): Promise<void>;
   /**

@@ -163,10 +163,54 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(nuevo.body.id).not.toBe(anterior.id);
   });
 
+  it('H-008: la visita tiene un solo reporte vigente, aunque se pida varias veces a la vez', async () => {
+    const { visitas } = await mapaConVisitas();
+    const pedido = { proyectoId, visitaId: visitas[3] };
+    const respuestas = await Promise.all([generar(pedido), generar(pedido), generar({ proyectoId }), generar(pedido, 'ADMINISTRADOR')]);
+
+    expect(respuestas.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
+    const creado = respuestas.find((r) => r.status === 201)!.body;
+    for (const { body } of respuestas.filter((r) => r.status === 409)) {
+      expect(body).toMatchObject({
+        codigo: 'REPORTE_YA_EXISTE',
+        documentoId: creado.id,
+        message: 'Ya existe un reporte de roedores de la visita del 22/03/2026. Ábralo en Documentos o anúlelo antes de generar otro.',
+      });
+    }
+    const vigentes = await t.db.query(`SELECT id FROM documentos WHERE tipo = 'REPORTE'`);
+    expect(vigentes.rows).toEqual([{ id: creado.id }]);
+    // Otra visita de la misma sede sí puede tener el suyo.
+    expect((await generar({ proyectoId, visitaId: visitas[2] })).status).toBe(201);
+
+    // Anulado, se puede reemplazar.
+    const motivo = 'Se corrigió el registro de la visita';
+    await http.post(`/documentos/${creado.id}/transicion`, { nuevoEstado: 'OBSERVADO', motivo }, gestion.SUPERVISOR);
+    expect((await generar(pedido)).body.documentoId).toBe(creado.id);
+    await http.post(`/documentos/${creado.id}/transicion`, { nuevoEstado: 'ANULADO', motivo }, gestion.SUPERVISOR);
+    expect((await generar(pedido)).status).toBe(201);
+  });
+
+  it('H-008: con duplicados anteriores sin anular responde 409 con el más reciente', async () => {
+    const { visitas } = await mapaConVisitas();
+    const pedido = { proyectoId, visitaId: visitas[3] };
+    const { body: primero } = await generar(pedido);
+    const copia = await t.db.query(
+      `INSERT INTO documentos (cliente_id, proyecto_id, tipo, estado, fecha, created_at)
+       SELECT cliente_id, proyecto_id, tipo, estado, fecha, created_at + INTERVAL '1 minute' FROM documentos WHERE id = $1 RETURNING id`,
+      [primero.id],
+    );
+    await t.db.query(
+      'INSERT INTO reportes_roedores (documento_id, proyecto_id, visita_id, datos) SELECT $2, proyecto_id, visita_id, datos FROM reportes_roedores WHERE documento_id = $1',
+      [primero.id, copia.rows[0].id],
+    );
+    const res = await generar(pedido);
+    expect([res.status, res.body.documentoId]).toEqual([409, copia.rows[0].id]);
+  });
+
   it('GAF-102: congela la leyenda de tipos y estados, con o sin aura según se pida', async () => {
     const { visitas } = await mapaConVisitas();
     const conAura = await generar({ proyectoId, visitaId: visitas[3] });
-    const sinAura = await generar({ proyectoId, visitaId: visitas[3], incluirAura: false });
+    const sinAura = await generar({ proyectoId, visitaId: visitas[1], incluirAura: false });
     const datos = async (id: string) => (await t.db.query('SELECT datos FROM reportes_roedores WHERE documento_id = $1', [id])).rows[0].datos;
     expect((await datos(conAura.body.id)).presentacion).toEqual({ marcador: 'TIPO_Y_ESTADO', aura: true });
     const congelado = await datos(sinAura.body.id);

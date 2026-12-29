@@ -318,4 +318,4 @@ export function motivoAprobacionBloqueada(evidencias: EvidenciasVista): string |
 
 /** E5: qué es el borrador del reporte de roedores (§6.2); se muestra en Mapa murino y en el documento. */
 export const AYUDA_REPORTE_ROEDORES =
-  'Es el Reporte de Inspección de Roedores de la §6.2. Revíselo con la vista previa; recibe número y PDF al aprobarlo.';
+  'Es el Reporte de Inspección de Roedores para el cliente. Revíselo con la vista previa; recibe número y PDF al aprobarlo.';

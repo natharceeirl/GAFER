@@ -127,6 +127,41 @@ describe('cliente HTTP', () => {
     expect(sessionStorage.length).toBe(0);
   });
 
+  it('H-012: quita de los mensajes los identificadores internos', async () => {
+    const id = '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11';
+    for (const [recibido, mostrado] of [
+      [`Cliente con ID ${id} no encontrado`, 'Cliente no encontrado'],
+      [`La visita ${id} está en revisión: su mapa no se puede modificar`, 'La visita está en revisión: su mapa no se puede modificar'],
+    ]) {
+      fetchMock.mockResolvedValue(respuesta(409, { statusCode: 409, message: recibido }));
+      expect((await capturar(apiFetch('/x'))).message).toBe(mostrado);
+    }
+  });
+
+  it('H-011: el 401 deja el motivo para el ingreso; si el acceso cambió, el que da el servidor', async () => {
+    useSesion.getState().iniciar('viejo', usuario);
+    fetchMock.mockResolvedValue(respuesta(401, { statusCode: 401, message: 'La sesión ha expirado' }));
+    await capturar(apiFetch('/x'));
+    expect(useSesion.getState()).toMatchObject({ token: null, aviso: 'Su sesión venció. Ingrese nuevamente.' });
+
+    useSesion.getState().iniciar('otro', usuario);
+    expect(useSesion.getState().aviso).toBeNull();
+    const message = 'Su usuario fue desactivado. Comuníquese con el Administrador.';
+    fetchMock.mockResolvedValue(respuesta(401, { statusCode: 401, codigo: 'USUARIO_DESACTIVADO', message }));
+    await capturar(apiFetchBlob('/x'));
+    expect(useSesion.getState()).toMatchObject({ token: null, aviso: message });
+  });
+
+  it('H-007: el 401 de una petición que salió con el token anterior no cierra la sesión renovada', async () => {
+    useSesion.getState().iniciar('anterior', usuario);
+    fetchMock.mockImplementation(async () => {
+      useSesion.getState().iniciar('renovado', usuario);
+      return respuesta(401, { statusCode: 401, codigo: 'ACCESO_ACTUALIZADO', message: 'x' });
+    });
+    await capturar(apiFetch('/x'));
+    expect(useSesion.getState().token).toBe('renovado');
+  });
+
   it('401 sin sesión (credenciales inválidas) conserva el mensaje del servidor', async () => {
     fetchMock.mockResolvedValue(respuesta(401, { statusCode: 401, message: 'Credenciales inválidas' }));
 

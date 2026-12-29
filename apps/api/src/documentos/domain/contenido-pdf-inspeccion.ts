@@ -18,6 +18,7 @@ import type {
 import {
   BloqueFormularioSchema,
   etiquetaHistorica,
+  nombreUnidadMedida,
   textoValorCampo,
   type EtiquetasCongeladas,
   type ValorCampo,
@@ -85,7 +86,7 @@ export function insumosDesdeSnapshot(snapshot: Registro, fichasCatalogo?: Readon
       presentacion: texto(insumo.presentacion) ?? '',
       ...ficha,
       ...datos,
-      cantidad: cantidad === null ? null : [cantidad, unidad].filter((v) => v !== null).join(' '),
+      cantidad: cantidad === null ? null : unidad === null ? String(cantidad) : `${cantidad} ${nombreUnidadMedida(unidad, cantidad)}`,
     };
   });
 }

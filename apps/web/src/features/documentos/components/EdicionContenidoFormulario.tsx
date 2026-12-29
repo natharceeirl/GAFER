@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { CATALOGOS_TEXTO_DEFECTO, type EdicionContenidoInforme } from '@gafer/contracts';
+import { CATALOGOS_TEXTO_DEFECTO, nombreUnidadMedida, type EdicionContenidoInforme } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -13,6 +13,7 @@ import {
   type FormularioContenido,
   type InsumoFormulario,
 } from '../model/edicion-contenido';
+import { CARGOS } from './bloques-contenido';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 const AYUDA_LISTA = 'Uno por línea.';
@@ -159,7 +160,7 @@ export function EdicionContenidoFormulario({ documentoId, edicion, requiereClave
               <Campo id={id('vencimiento')} label="Vencimiento" error={campo('vencimiento')}>
                 <CampoFecha {...ariaError(id('vencimiento'), campo('vencimiento'))} valor={insumo.vencimiento} atajos={[]} onCambiar={(vencimiento) => cambiarInsumo(i, { vencimiento })} />
               </Campo>
-              <Campo id={id('cantidad')} label={insumo.unidad ? `Cantidad (${insumo.unidad})` : 'Cantidad'} error={campo('cantidad')}>
+              <Campo id={id('cantidad')} label={insumo.unidad ? `Cantidad (${nombreUnidadMedida(insumo.unidad)})` : 'Cantidad'} error={campo('cantidad')}>
                 <input type="number" inputMode="decimal" min="0" step="any" {...ariaError(id('cantidad'), campo('cantidad'))} value={insumo.cantidad} onChange={(e) => cambiarInsumo(i, { cantidad: e.target.value })} />
               </Campo>
               <Campo id={id('concentracion')} label="Concentración" error={campo('concentracion')}>
@@ -233,7 +234,7 @@ export function EdicionContenidoFormulario({ documentoId, edicion, requiereClave
         <ul className="edicion-contenido__personal ff-campo--completo">
           {f.personal.map((p, i) => (
             <li key={`${p.actual ?? 'nuevo'}-${p.personalId ?? i}`}>
-              <span>{p.cargo ? `${p.nombre} · ${p.cargo}` : p.nombre}</span>
+              <span>{p.cargo ? `${p.nombre} · ${CARGOS[p.cargo] ?? p.cargo}` : p.nombre}</span>
               <Button type="button" variant="secondary" onClick={() => cambiar({ personal: f.personal.filter((_, j) => j !== i) })}>
                 Quitar a {p.nombre}
               </Button>
@@ -245,7 +246,7 @@ export function EdicionContenidoFormulario({ documentoId, edicion, requiereClave
             <Campo id="ec-integrante" label="Agregar del personal activo">
               <select id="ec-integrante" value={nuevoIntegrante} onChange={(e) => setNuevoIntegrante(e.target.value)}>
                 <option value="">Seleccione…</option>
-                {disponibles.map((p) => <option key={p.id} value={p.id}>{p.cargo ? `${p.nombre} · ${p.cargo}` : p.nombre}</option>)}
+                {disponibles.map((p) => <option key={p.id} value={p.id}>{p.cargo ? `${p.nombre} · ${CARGOS[p.cargo] ?? p.cargo}` : p.nombre}</option>)}
               </select>
             </Campo>
             <Button type="button" variant="secondary" disabled={nuevoIntegrante === ''} onClick={() => {

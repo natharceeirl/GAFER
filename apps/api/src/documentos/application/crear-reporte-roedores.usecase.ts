@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { ReporteRoedores } from '@gafer/contracts';
 import { ActorDocumento, Documento } from '../domain/documento';
 import {
@@ -10,6 +10,9 @@ import {
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { congelarReporteRoedores, presentacionReporteRoedores } from './congelar-reporte-roedores';
+
+/** `codigo` del 409 cuando la visita ya tiene un reporte vigente; `documentoId` dice cuál es. */
+export const CODIGO_REPORTE_YA_EXISTE = 'REPORTE_YA_EXISTE';
 
 /**
  * Reporte de Inspección de Roedores de un proyecto (GAF-63). Es un documento REPORTE con el mismo ciclo que el
@@ -31,6 +34,7 @@ export class CrearReporteRoedoresUseCase {
   /**
    * GAF-102: el reporte dibuja la leyenda de GAFER (tipo de dispositivo y estado en la visita) y, salvo que se pida
    * `incluirAura: false`, también el aura. La elección queda congelada con los datos.
+   * Una visita tiene un solo reporte vigente (H-008): 409 si ya existe; uno anulado se puede reemplazar.
    */
   async ejecutar(
     proyectoId: string,
@@ -46,6 +50,18 @@ export class CrearReporteRoedoresUseCase {
       presentacionReporteRoedores(opciones.incluirAura),
     );
     const documento = await this.transaccion.ejecutar(async (contexto) => {
+      const existente = await this.reportes.buscarVigenteDeLaVisita(reporte.visitaId, contexto);
+      if (existente) {
+        throw new ConflictException({
+          statusCode: HttpStatus.CONFLICT,
+          error: 'Conflict',
+          codigo: CODIGO_REPORTE_YA_EXISTE,
+          documentoId: existente,
+          message:
+            `Ya existe un reporte de roedores de la visita del ${reporte.fechaVisita.split('-').reverse().join('/')}. ` +
+            'Ábralo en Documentos o anúlelo antes de generar otro.',
+        });
+      }
       const creado = await this.crear.crearEnTransaccion(
         contexto,
         { clienteId, tipo: 'REPORTE', actor, proyectoId, inspeccionId: null },

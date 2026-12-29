@@ -8,6 +8,7 @@ import { validarProyecto, type DatosProyecto, type Errores } from '../model/vali
 import { NOMBRE_SEDE_PRINCIPAL, sedePrincipalDe, type UbicacionSede } from '../model/alta-rapida';
 import type { ClienteFila } from '../model/cliente-fila';
 import './pasos-alta-rapida.css';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   cliente: ClienteFila;
@@ -49,6 +50,7 @@ export function PasoSedeAltaRapida({
 }: Props) {
   const [sinSedes, setSinSedes] = useState(false);
   const [ubicacion, setUbicacion] = useState<UbicacionSede>({ distrito: '', provincia: 'Arequipa', departamento: 'Arequipa' });
+  useCambiosSinGuardar(ubicacion);
   const [intentado, setIntentado] = useState(false);
   const opcionRef = useRef<HTMLInputElement>(null);
   const reenfocarOpcion = useRef(false);
@@ -114,7 +116,7 @@ export function PasoSedeAltaRapida({
 
   return (
     <AltaFormLayout
-      code={`ALTA DE PROYECTO · ${cliente.codigoCorto} · §7.2`}
+      code={`ALTA DE SEDE · ${cliente.codigoCorto}`}
       title="Sede principal"
       meta={`${cliente.razonSocial} · la sede ${NOMBRE_SEDE_PRINCIPAL} agrupa los servicios del local del cliente`}
       textoConfirmar={sedePrincipalId ? `Continuar con la sede ${NOMBRE_SEDE_PRINCIPAL}` : `Registrar sede ${NOMBRE_SEDE_PRINCIPAL}`}

@@ -62,7 +62,7 @@ describe('ingreso con usuario y clave', () => {
   });
 
   it('403 del servidor para un técnico conserva el mensaje claro', async () => {
-    fetchMock.mockResolvedValue(json(403, { statusCode: 403, message: 'El rol TECNICO_OPERADOR solo tiene acceso a la aplicación móvil (decisión C10, §16)' }));
+    fetchMock.mockResolvedValue(json(403, { statusCode: 403, message: 'El Técnico Operador solo tiene acceso a la aplicación móvil. Ingrese desde la app.' }));
 
     await expect(ingresar('t.quispe', 'clave')).rejects.toMatchObject({ tipo: 'prohibido' });
     expect(useSesion.getState().token).toBeNull();

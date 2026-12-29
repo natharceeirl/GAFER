@@ -84,7 +84,7 @@ export const FotoEvidenciaDrtSchema = z.object({
   id: z.string().uuid(),
   nombre: z.string(),
   rutaLocalRelativa: z.string(),
-  tamanoBytes: z.number().int().positive().max(1024 * 1024, 'La foto no debe superar 1 MB (Decisión C15)'),
+  tamanoBytes: z.number().int().positive().max(1024 * 1024, 'La foto no debe superar 1 MB'),
   sha256: z.string(),
   mimeType: z.string().default('image/jpeg'),
   capturadaEn: z.string(),

@@ -1,3 +1,4 @@
+import { ETIQUETAS_ESTADO_DOCUMENTO } from '@gafer/contracts';
 import type { TipoDocumento } from './ports/numerador-correlativo.port';
 
 export type EstadoDocumento =
@@ -218,7 +219,7 @@ export class Documento {
   exigirReapertura(motivo?: string | null): void {
     if (!ESTADOS_REABRIBLES.includes(this.estado)) {
       throw new ReaperturaNoPermitidaError(
-        `Solo se puede reabrir para modificar un documento aprobado o enviado (estado actual: ${this.estado})`,
+        `Solo se puede reabrir para modificar un documento aprobado o enviado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[this.estado]})`,
       );
     }
     if (!motivo?.trim()) {
@@ -276,7 +277,7 @@ export class Documento {
       );
     }
     if (!ESTADOS_REPORTE_REGENERABLE.includes(this.estado)) {
-      throw new RegeneracionNoPermitidaError(`Solo se puede regenerar un reporte en revisión u observado (estado actual: ${this.estado})`);
+      throw new RegeneracionNoPermitidaError(`Solo se puede regenerar un reporte en revisión u observado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[this.estado]})`);
     }
   }
 
@@ -314,7 +315,7 @@ export class Documento {
    */
   solicitarPdf(): void {
     if (this.estado !== 'APROBADO' && this.estado !== 'ENVIADO') {
-      throw new Error(`Solo se puede generar el PDF de un documento aprobado (estado actual: ${this.estado})`);
+      throw new Error(`Solo se puede generar el PDF de un documento aprobado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[this.estado]})`);
     }
     if (this.pdf.estado === 'GENERADO') {
       throw new Error(`El PDF del documento ${this.codigo ?? this.id} ya fue emitido y es inmutable: no se puede volver a generar`);
@@ -384,7 +385,7 @@ export class Documento {
     // (reabierto) o no (observado antes de su primera aprobación).
     const aprobacionTrasCorreccionWeb = nuevoEstado === 'APROBADO' && this.estado === 'OBSERVADO' && this.tipo === 'INFORME';
     if (!permitidas.includes(nuevoEstado) && !aprobacionTrasCorreccionWeb) {
-      throw new Error(`No se puede pasar de ${this.estado} a ${nuevoEstado}`);
+      throw new Error(`No se puede pasar de «${ETIQUETAS_ESTADO_DOCUMENTO[this.estado]}» a «${ETIQUETAS_ESTADO_DOCUMENTO[nuevoEstado]}»`);
     }
     // Observar devuelve el documento (y su inspección) al técnico: sin motivo no sabría qué corregir (GAF-48).
     if (nuevoEstado === 'OBSERVADO' && !motivo?.trim()) {

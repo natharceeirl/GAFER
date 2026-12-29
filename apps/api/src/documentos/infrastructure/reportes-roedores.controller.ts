@@ -65,7 +65,12 @@ export class ReportesRoedoresController {
   @ApiCreatedResponse({ type: ReporteRoedoresCreadoResponseDto })
   @ApiResponse({ status: 400, description: 'Datos inválidos', type: BadRequestErrorDto })
   @ApiResponse({ status: 404, description: 'Proyecto o visita no encontrados', type: NotFoundErrorDto })
-  @ApiResponse({ status: 409, description: 'La visita (o el proyecto) no tiene estaciones registradas en el mapa murino' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'La visita (o el proyecto) no tiene estaciones registradas en el mapa murino, o ya tiene un reporte sin anular ' +
+      '(`codigo: REPORTE_YA_EXISTE`, con su `documentoId`)',
+  })
   async crear(@Body() dto: CrearReporteRoedoresDto, @UsuarioActual() usuario: TokenPayload): Promise<ReporteRoedoresCreadoResponseDto> {
     const { documento, reporte } = await this.crearReporte.ejecutar(
       dto.proyectoId,

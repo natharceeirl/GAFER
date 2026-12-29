@@ -1,4 +1,5 @@
 import type { ReporteRoedores } from '@gafer/contracts';
+import type { DocumentoRepository } from '../domain/ports/documento.repository';
 import { ReporteRoedoresRepository } from '../domain/ports/reporte-roedores.port';
 
 /**
@@ -7,6 +8,17 @@ import { ReporteRoedoresRepository } from '../domain/ports/reporte-roedores.port
  */
 export class ReporteRoedoresRepositoryMemory implements ReporteRoedoresRepository {
   private readonly reportes = new Map<string, ReporteRoedores[]>();
+
+  /** Con los documentos se reconoce qué reportes están anulados; sin ellos, todos cuentan como vigentes. */
+  constructor(private readonly documentos?: Pick<DocumentoRepository, 'buscarPorId'>) {}
+
+  async buscarVigenteDeLaVisita(visitaId: string): Promise<string | null> {
+    for (const [id, versiones] of [...this.reportes].reverse()) {
+      if (versiones[0].visitaId !== visitaId) continue;
+      if ((await this.documentos?.buscarPorId(id))?.getEstado() !== 'ANULADO') return id;
+    }
+    return null;
+  }
 
   async guardar(documentoId: string, reporte: ReporteRoedores): Promise<void> {
     if (this.reportes.has(documentoId)) throw new Error(`Los datos del reporte ${documentoId} ya están congelados`);

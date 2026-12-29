@@ -124,7 +124,7 @@ describe('Programación de visitas (GAF-72)', () => {
 
       const error = await errorDe(programar().ejecutar({ ...registro, ...ACTOR }, HOY));
       expect(error).toBeInstanceOf(ConflictException);
-      expect(error.message).toMatch(/CONCLUIDO/);
+      expect(error.message).toMatch(/está concluido/);
       expect(repo.crear).not.toHaveBeenCalled();
     });
 

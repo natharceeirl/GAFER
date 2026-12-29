@@ -227,6 +227,56 @@ describe('App: barra lateral plegable', () => {
   });
 });
 
+describe('App: elegir en el menú la pantalla en la que ya se está (H-010)', () => {
+  const menu = (nombre: string) => fireEvent.click(within(screen.getByRole('navigation', { name: 'Menú principal' })).getByRole('button', { name: nombre }));
+
+  beforeEach(() => {
+    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
+    render(<App />);
+  });
+
+  it('desde un formulario de Mantenimiento sin cambios vuelve a la lista de su sección', async () => {
+    menu('Mantenimiento');
+    fireEvent.click(screen.getByRole('button', { name: 'Proveedores' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo proveedor/ }));
+    expect(screen.getByRole('heading', { name: 'Nuevo proveedor' })).toBeVisible();
+
+    menu('Mantenimiento');
+
+    expect(screen.queryByRole('heading', { name: 'Nuevo proveedor' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Proveedores' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it.each(['Mantenimiento', 'Documentos'])('con cambios sin guardar pregunta antes de ir a %s', async (destino) => {
+    menu('Mantenimiento');
+    fireEvent.click(screen.getByRole('button', { name: 'Proveedores' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo proveedor/ }));
+    fireEvent.change(screen.getByLabelText(/Razón social/), { target: { value: 'Distribuidora Demo' } });
+
+    menu(destino);
+    const dialogo = screen.getByRole('dialog', { name: 'Hay cambios sin guardar' });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText(/Razón social/)).toHaveValue('Distribuidora Demo');
+
+    menu(destino);
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(screen.queryByLabelText(/Razón social/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: destino })).toBeVisible();
+
+    // Descartado, el menú ya no pregunta.
+    menu('Programación');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('desde el alta de un cliente vuelve a la cartera', async () => {
+    menu('Clientes');
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo cliente|Alta rápida/ }));
+    expect(screen.queryByRole('heading', { name: 'Clientes' })).not.toBeInTheDocument();
+    menu('Clientes');
+    expect(await screen.findByRole('button', { name: /Nuevo cliente|Alta rápida/ })).toBeVisible();
+  });
+});
+
 describe('App: Mi cuenta', () => {
   beforeEach(() => {
     vi.mocked(asignarClavePersonal).mockReset().mockResolvedValue(undefined);

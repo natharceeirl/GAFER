@@ -155,7 +155,7 @@ describe('Numeración al aprobar (spec §2: «asignada automáticamente al momen
     const { transicionar, enRevision } = montar();
     const id = await enRevision('cli-1', 'REPORTE');
     await transicionar.ejecutar(id, 'OBSERVADO', SUPERVISOR, 'Faltan estaciones por registrar');
-    await expect(transicionar.ejecutar(id, 'APROBADO', SUPERVISOR)).rejects.toThrow('No se puede pasar de OBSERVADO a APROBADO');
+    await expect(transicionar.ejecutar(id, 'APROBADO', SUPERVISOR)).rejects.toThrow('No se puede pasar de «Observado» a «Aprobado»');
   });
 
   it('una aprobación rechazada por evidencia pendiente (409) no consume número', async () => {
@@ -174,7 +174,7 @@ describe('Numeración al aprobar (spec §2: «asignada automáticamente al momen
     const { crear, transicionar, enRevision } = montar();
     const borrador = await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR);
 
-    await expect(transicionar.ejecutar(borrador.id, 'APROBADO', SUPERVISOR)).rejects.toThrow('No se puede pasar de BORRADOR a APROBADO');
+    await expect(transicionar.ejecutar(borrador.id, 'APROBADO', SUPERVISOR)).rejects.toThrow('No se puede pasar de «Borrador» a «Aprobado»');
 
     const otro = await transicionar.ejecutar(await enRevision('cli-1'), 'APROBADO', SUPERVISOR);
     expect(otro.numeroCorrelativo).toBe(1);

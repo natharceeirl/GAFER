@@ -111,8 +111,8 @@ describe('E2E: Fotos con Compresión C15 y Firma en Pantalla (GAF-36)', () => {
       });
       expect(parseInvalido.success).toBe(false);
       if (!parseInvalido.success) {
-        const errorC15 = parseInvalido.error.errors.find((e) => e.message.includes('C15'));
-        expect(errorC15?.message).toContain('La foto no debe superar 1 MB (Decisión C15)');
+        const errorC15 = parseInvalido.error.errors.find((e) => e.message.includes('1 MB'));
+        expect(errorC15?.message).toContain('La foto no debe superar 1 MB');
       }
     });
 

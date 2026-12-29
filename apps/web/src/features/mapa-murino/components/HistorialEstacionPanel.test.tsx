@@ -103,7 +103,7 @@ describe('HistorialEstacionPanel (GAF-102)', () => {
       <HistorialEstacionPanel
         estacion={estacion}
         historial={[
-          { fecha: '2026-09-01', huboConsumo: false, tipoCebo: 'PASTA' },
+          { fecha: '2026-09-01', huboConsumo: false, tipoCebo: 'BLOQUE_10G' },
           { fecha: '2026-10-01', huboConsumo: true },
         ]}
         aura
@@ -114,7 +114,7 @@ describe('HistorialEstacionPanel (GAF-102)', () => {
     expect(filas[0]).toHaveTextContent('con captura');
     expect(filas[0]).toHaveTextContent('Sin cebo ni atrayente');
     expect(filas[1]).toHaveTextContent('sin captura');
-    expect(filas[1]).toHaveTextContent('Atrayente: PASTA');
+    expect(filas[1]).toHaveTextContent('Atrayente: Bloque de 10 g');
     for (const fila of filas) {
       expect(fila).not.toHaveTextContent('undefined');
       expect(fila).not.toHaveTextContent(' g ·');

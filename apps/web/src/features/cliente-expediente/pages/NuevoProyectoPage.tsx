@@ -6,6 +6,7 @@ import { InputTelefono } from '../../../shared/ui/atoms/InputTelefono';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
 import type { ClienteFila } from '../model/cliente-fila';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   cliente: ClienteFila;
@@ -64,6 +65,7 @@ export function NuevoProyectoPage({
 }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosProyecto>(inicial ?? INICIAL);
+  useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
   /** Ya se salió del teléfono con algo escrito: muestra su error sin esperar a registrar. */
   const [telefonoRevisado, setTelefonoRevisado] = useState(false);
@@ -98,7 +100,7 @@ export function NuevoProyectoPage({
 
   return (
     <AltaFormLayout
-      code={edicion ? `SEDE · ${cliente.codigoCorto} · ${inicial.nombre} · §7.2` : `ALTA DE PROYECTO · ${cliente.codigoCorto} · §7.2`}
+      code={edicion ? `SEDE · ${cliente.codigoCorto} · ${inicial.nombre}` : `ALTA DE SEDE · ${cliente.codigoCorto}`}
       title={edicion ? 'Editar sede' : 'Nueva sede'}
       meta={
         edicion

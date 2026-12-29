@@ -147,7 +147,7 @@ describe('GAF-72: programación de visitas (PostgreSQL E2E)', () => {
     await t.db.query(`UPDATE servicios_contratados SET estado_trabajo = 'CONCLUIDO' WHERE id = $1`, [esc.servicioId]);
     const concluido = await programar(esc);
     expect(concluido.status).toBe(409);
-    expect(concluido.body.message).toMatch(/CONCLUIDO/);
+    expect(concluido.body.message).toMatch(/está concluido/);
 
     await t.db.query(`UPDATE servicios_contratados SET estado_trabajo = 'CANCELADO' WHERE id = $1`, [esc.servicioId]);
     expect((await programar(esc)).status).toBe(409);

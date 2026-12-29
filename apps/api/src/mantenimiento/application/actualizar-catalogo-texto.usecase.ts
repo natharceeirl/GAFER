@@ -30,7 +30,7 @@ export class ActualizarCatalogoTextoUseCase {
 
     if (catalogo.soloAdministrador && command.actorRol !== 'ADMINISTRADOR') {
       throw new ForbiddenException(
-        `El catálogo '${command.id}' solo puede ser modificado por ADMINISTRADOR`,
+        `El catálogo «${catalogo.titulo}» solo lo puede modificar el Administrador`,
       );
     }
 

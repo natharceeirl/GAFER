@@ -41,6 +41,8 @@ export class LoginUseCase {
     const minutos = minutosDeBloqueo(await this.intentosLogin.buscarBloqueo(dto.usuario));
     if (minutos > 0) throw this.errorDeBloqueo(minutos);
 
+    // La sesión se fecha antes de leer a la persona: si su contraseña cambia mientras se comprueba, no sobrevive al cambio.
+    const emitidoEn = Date.now();
     const usuario = await this.usuarioRepo.buscarPorUsuario(dto.usuario);
 
     // Siempre se calcula un hash (aunque el usuario no exista o no tenga clave) para que el tiempo
@@ -50,7 +52,7 @@ export class LoginUseCase {
       : await verificarContraHashFicticio(dto.clave);
 
     const accesoDenegado = usuario && claveValida ? this.verificarAcceso(usuario, dto.cliente || 'web') : null;
-    const token = usuario && claveValida && !accesoDenegado ? this.tokenService.generarToken(usuario) : null;
+    const token = usuario && claveValida && !accesoDenegado ? this.tokenService.generarToken(usuario, emitidoEn) : null;
 
     // Una clave válida con acceso denegado respeta el bloqueo sin reiniciar el contador.
     const { bloqueadoHasta, bloqueoNuevo } = accesoDenegado
@@ -94,7 +96,7 @@ export class LoginUseCase {
     // Regla de Negocio C10 / Spec §12 y §16.
     if (cliente === 'web' && !usuario.puedeAccederAWeb()) {
       return new ForbiddenException(
-        'El rol TECNICO_OPERADOR solo tiene acceso a la aplicación móvil (decisión C10, §16)',
+        'El Técnico Operador solo tiene acceso a la aplicación móvil. Ingrese desde la app.',
       );
     }
     return null;

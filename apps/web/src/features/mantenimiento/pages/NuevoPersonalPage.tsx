@@ -6,6 +6,7 @@ import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormField
 import { CARGOS_PERSONAL } from '../model/catalogos-etiquetas';
 import type { DatosPersonal } from '../model/personal-mapper';
 import { validarPersonal, type PersonalExistente } from '../model/validaciones';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   /** Con `inicial` el formulario edita una persona ya registrada. */
@@ -34,6 +35,7 @@ const INICIAL: DatosPersonal = { dni: '', nombres: '', apellidos: '', cargo: '',
 export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, enviando = false, erroresServidor = SIN_ERRORES, errorGeneral = null, onRegistrar, onCancelar }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosPersonal>(inicial ?? INICIAL);
+  useCambiosSinGuardar(datos);
   const [intentado, setIntentado] = useState(false);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
@@ -60,7 +62,7 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
 
   return (
     <AltaFormLayout
-      code={edicion ? `PERSONAL · DNI ${inicial.dni} · §7.6` : 'ALTA DE PERSONAL · §7.6'}
+      code={edicion ? `PERSONAL · DNI ${inicial.dni}` : 'ALTA DE PERSONAL'}
       title={edicion ? 'Editar persona' : 'Nueva persona'}
       meta={edicion ? `${inicial.nombres} ${inicial.apellidos}` : 'Personal técnico y de supervisión que usa el sistema'}
       textoConfirmar={edicion ? 'Guardar persona' : 'Registrar persona'}

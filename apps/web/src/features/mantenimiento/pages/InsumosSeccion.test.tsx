@@ -103,7 +103,7 @@ describe('InsumosSeccion', () => {
     expect(within(con.nextElementSibling as HTMLElement).getByRole('button', { name: 'Ver autorización DIGESA de Producto Con Resolución' })).toBeInTheDocument();
     expect(within(con).queryByText('Sin autorización DIGESA')).toBeNull();
     const sin = screen.getByText('Producto Antiguo').closest('tr') as HTMLElement;
-    expect(within(sin).getByText('Sin autorización DIGESA')).toHaveAttribute('title', 'Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.');
+    expect(within(sin).getByText('Sin autorización DIGESA')).toHaveAttribute('title', 'Falta la resolución directoral; adjúntela al editar el insumo.');
   });
 
   it('sin insumos invita a registrar el primero', async () => {

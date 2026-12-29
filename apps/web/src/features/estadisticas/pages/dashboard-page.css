@@ -646,6 +646,11 @@
 .alertas__fila:hover {
   background: var(--gf-panel);
 }
+.alertas__fila--solo-lectura,
+.alertas__fila--solo-lectura:hover {
+  background: transparent;
+  cursor: default;
+}
 .alertas__fila:focus-visible {
   outline-offset: -3px;
 }

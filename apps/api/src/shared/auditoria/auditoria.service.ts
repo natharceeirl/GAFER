@@ -11,6 +11,11 @@ import { redactarCamposSensibles } from './redactar-sensibles';
 export interface EventoAuditoria {
   actor: string;
   handler: string;
+  /** Método y ruta (la plantilla, sin parámetros de consulta: pueden llevar nombres o DNI). */
+  metodo?: string;
+  ruta?: string;
+  /** Identificadores (UUID) de los registros afectados. */
+  ids?: Record<string, string>;
   timestamp: string;
   camposModificados: unknown;
 }

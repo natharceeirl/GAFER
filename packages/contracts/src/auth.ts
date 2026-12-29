@@ -31,6 +31,13 @@ export const LoginResponseSchema = z.object({
 });
 export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 
+/**
+ * `codigo` de la respuesta 401 cuando la sesión termina antes de vencer: la persona fue desactivada, o cambió su cargo o
+ * su contraseña. Su `message` se puede mostrar tal cual. Sin código, la sesión simplemente venció o no es válida.
+ */
+export const CodigoSesionTerminadaSchema = z.enum(['USUARIO_DESACTIVADO', 'ACCESO_ACTUALIZADO']);
+export type CodigoSesionTerminada = z.infer<typeof CodigoSesionTerminadaSchema>;
+
 /** Política mínima de clave al crearla o cambiarla; el login no la exige para no revelar la política. */
 export const ClaveNuevaSchema = z
   .string()
@@ -62,3 +69,12 @@ export const AsignarClavePersonalSchema = z.object({
   clave: ClaveNuevaSchema,
 });
 export type AsignarClavePersonal = z.infer<typeof AsignarClavePersonalSchema>;
+
+/** Respuesta al asignar una contraseña. `token` solo llega a quien cambió la suya: reemplaza al que tenía, que deja de valer. */
+export const AsignarClavePersonalResponseSchema = z.object({
+  id: z.string().uuid(),
+  usuario: z.string().nullable(),
+  mensaje: z.string(),
+  token: z.string().optional(),
+});
+export type AsignarClavePersonalResponse = z.infer<typeof AsignarClavePersonalResponseSchema>;

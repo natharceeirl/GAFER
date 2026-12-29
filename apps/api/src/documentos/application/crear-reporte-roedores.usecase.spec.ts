@@ -50,7 +50,7 @@ class OrigenFalso implements ReporteRoedoresOrigenPort {
 
 function montar(origen: ReporteRoedoresOrigenPort) {
   const repo = new DocumentoRepositoryMemory();
-  const reportes = new ReporteRoedoresRepositoryMemory();
+  const reportes = new ReporteRoedoresRepositoryMemory(repo);
   const tx = new TransaccionMemory();
   const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }), tx);
   return { repo, reportes, uc: new CrearReporteRoedoresUseCase(crear, origen, reportes, tx), obtener: new ObtenerDocumentoUseCase(repo) };
@@ -87,7 +87,8 @@ describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
   });
 
   it('al aprobarlo, el reporte toma el siguiente número de su serie REPORTE (spec §2)', async () => {
-    const { uc, repo } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() })));
+    const visitas = ['v3', 'v4'];
+    const { uc, repo } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte(visitas.pop()) })));
     const numeracion = new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }));
     const transicionar = new TransicionarDocumentoUseCase(repo, new TransaccionMemory(), numeracion);
     const a = await uc.ejecutar('proy-1', undefined, ACTOR);
@@ -98,6 +99,21 @@ describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
 
     expect([aprobadoB.numeroCorrelativo, aprobadoA.numeroCorrelativo]).toEqual([1, 2]);
     expect(aprobadoB.codigo).toMatch(/^REPORTE-KAPPA-001-\d{4}$/);
+  });
+
+  it('H-008: con un reporte vigente de la visita responde 409 con ese documento; anulado, permite reemplazarlo', async () => {
+    const { uc, repo } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() })));
+    const { documento } = await uc.ejecutar('proy-1', 'v4', ACTOR);
+
+    const repetido = await uc.ejecutar('proy-1', 'v4', ACTOR).catch((error: ConflictException) => error);
+    expect(repetido).toBeInstanceOf(ConflictException);
+    expect((repetido as ConflictException).getResponse()).toMatchObject({ codigo: 'REPORTE_YA_EXISTE', documentoId: documento.id });
+
+    const numeracion = new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }));
+    const transicionar = new TransicionarDocumentoUseCase(repo, new TransaccionMemory(), numeracion);
+    await transicionar.ejecutar(documento.id, 'OBSERVADO', ACTOR, 'Corregir');
+    await transicionar.ejecutar(documento.id, 'ANULADO', ACTOR, 'Se reemplaza');
+    expect((await uc.ejecutar('proy-1', 'v4', ACTOR)).documento.id).not.toBe(documento.id);
   });
 
   it('los datos congelados no cambian aunque el mapa cambie después', async () => {
