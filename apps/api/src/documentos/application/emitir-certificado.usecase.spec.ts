@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { NumeracionDocumento } from './numeracion-documento';
 import { CertificadoSaneamientoSchema } from '@gafer/contracts';
+import { ConfiguracionSistema } from '../../mantenimiento/domain/configuracion-sistema';
+import type { ConfiguracionRepository } from '../../mantenimiento/domain/ports/configuracion.repository';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { EmitirCertificadoUseCase } from './emitir-certificado.usecase';
 import { EmitirInformeInspeccionUseCase } from './emitir-informe-inspeccion.usecase';
@@ -35,7 +37,7 @@ function servicio(inspeccionId: string, extra: Partial<ServicioCertificable['ser
   };
 }
 
-function montar() {
+function montar(configuracion?: ConfiguracionRepository) {
   const repo = new DocumentoRepositoryMemory();
   const tx = new TransaccionMemory();
   const inspecciones = new InspeccionOrigenMemory();
@@ -58,7 +60,7 @@ function montar() {
     emitirInforme: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
     transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' }))),
     reabrir: new ReabrirDocumentoUseCase(repo, tx),
-    uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf),
+    uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf, configuracion),
     obtener: new ObtenerDocumentoUseCase(repo, undefined, certificados, origen, undefined, () => AHORA),
   };
 }
@@ -71,6 +73,25 @@ async function informeAprobado(m: ReturnType<typeof montar>, inspeccionId = 'ins
 }
 
 describe('EmitirCertificadoUseCase', () => {
+  it('bloquea la emisión en producción con configuración incompleta y conserva el primer número', async () => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, GAFER_MODO_OPERACION: 'produccion' });
+    try {
+      const obtener = jest.fn().mockResolvedValue(new ConfiguracionSistema());
+      const m = montar({ obtener, guardar: jest.fn() });
+      const informe = await informeAprobado(m);
+
+      await expect(m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS)).rejects.toThrow(ConflictException);
+      expect(await m.certificados.buscarPorInforme(informe.id)).toBeNull();
+      expect(m.cola.trabajos).toEqual([]);
+
+      obtener.mockResolvedValue(new ConfiguracionSistema('global', 'Ing. Ana Torres Vega', '72431', null, '0045-2026-DESA/MINSA'));
+      const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
+      expect(documento.numeroCorrelativo).toBe(1);
+    } finally {
+      env.restore();
+    }
+  });
+
   it('emite un CERTIFICADO ya aprobado con numeración global, del cliente y sede del informe, y encola su PDF', async () => {
     const m = montar();
     const informe = await informeAprobado(m);
