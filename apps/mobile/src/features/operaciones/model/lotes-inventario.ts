@@ -4,7 +4,7 @@
  * lo que el técnico aplicó de verdad y el saldo lo lleva el servidor.
  * Una lista vacía significa «ningún lote con stock»; `undefined`, que el inventario no se descargó.
  */
-import type { LoteDisponibleAgenda } from '@gafer/contracts';
+import { cantidadConUnidad, type LoteDisponibleAgenda } from '@gafer/contracts';
 
 export interface LoteElegido {
   lote: string;
@@ -143,25 +143,9 @@ export function descontarUso(
   });
 }
 
-const NOMBRE_UNIDAD: Record<string, readonly [string, string]> = {
-  SOBRE: ['sobre', 'sobres'],
-  BLOQUE: ['bloque', 'bloques'],
-  UNIDAD: ['unidad', 'unidades'],
-  // Mismos símbolos que muestra el campo Cantidad.
-  KG: ['kg', 'kg'],
-  G: ['g', 'g'],
-  ML: ['ml', 'ml'],
-};
-
-/** «1 bloque», «30 bloques», «2.5 L»: el saldo como se lee en pantalla. */
-export function saldoLegible(cantidad: number, unidad: string | undefined): string {
-  const nombres = NOMBRE_UNIDAD[(unidad ?? '').trim().toUpperCase()];
-  return `${Number(cantidad.toFixed(3))} ${nombres ? nombres[Math.abs(cantidad) === 1 ? 0 : 1] : (unidad ?? '').trim()}`.trim();
-}
-
 /** «Saldo 30 L» o, si se restó uso propio pendiente, «Saldo 30 L, con lo que aún no se envía». */
 export function textoSaldo(l: { cantidadDisponible: number; unidadMedida?: string; sinEnviar?: number }): string {
-  return `Saldo ${saldoLegible(l.cantidadDisponible, l.unidadMedida)}${l.sinEnviar ? ', con lo que aún no se envía' : ''}`;
+  return `Saldo ${cantidadConUnidad(l.cantidadDisponible, l.unidadMedida ?? null)}${l.sinEnviar ? ', con lo que aún no se envía' : ''}`;
 }
 
 /**
@@ -180,7 +164,7 @@ export function avisoSaldo(
   const a = aBase(usado, unidad);
   const b = aBase(encontrado.cantidadDisponible, encontrado.unidadMedida);
   if (a.base !== b.base || a.valor <= b.valor) return null;
-  return `La cantidad supera el saldo de este lote (${saldoLegible(encontrado.cantidadDisponible, encontrado.unidadMedida)}). Se registrará igual; revise la cantidad.`;
+  return `La cantidad supera el saldo de este lote (${cantidadConUnidad(encontrado.cantidadDisponible, encontrado.unidadMedida ?? null)}). Se registrará igual; revise la cantidad.`;
 }
 
 export interface LotesDescargados {
