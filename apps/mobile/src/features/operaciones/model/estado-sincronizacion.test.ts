@@ -106,7 +106,7 @@ describe('resumirSincronizacion', () => {
     });
     expect(res).toEqual({
       tono: 'espera',
-      texto: 'Sin enviar: 2 servicios. Está guardado en el teléfono y se envía solo con señal.',
+      texto: 'Sin enviar: 2 servicios. Están guardados en el teléfono y se envían solos con señal.',
     });
   });
 
@@ -137,6 +137,17 @@ describe('resumirSincronizacion', () => {
       tono: 'ok',
       texto: 'Todo enviado · 09:05',
     });
+  });
+
+  it('sin contacto con el servidor en la última pasada no da una hora de envío que no ocurrió', () => {
+    const res = resumirSincronizacion({
+      sincronizando: false,
+      colaEnvioPendiente: false,
+      ultimaPasada: new Date(2026, 10, 30, 9, 5).toISOString(),
+      sinConexion: true,
+      resultados: {},
+    });
+    expect(res).toEqual({ tono: 'espera', texto: 'Sin conexión. Nada pendiente de enviar.' });
   });
 
   it('informa que aún no se conecta cuando nunca ha sincronizado y no hay pendientes', () => {

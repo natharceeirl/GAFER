@@ -186,7 +186,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
     expect(testRuntime.queryByTestId('aviso-prellenado-ultima-visita')).not.toBeNull();
-    expect(testRuntime.getTextContent()).toContain('Sugerido desde visita del 2026-10-03 (editable).');
+    expect(testRuntime.getTextContent()).toContain('Sugerido desde visita del sáb 3 oct 2026 (editable).');
     expect(testRuntime.getByTestId('input-areas-atendidas').props).toMatchObject({ value: esperada, editable: true });
   });
 
@@ -415,19 +415,18 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const inputLote = `input-lote-${insumoId}`;
     const inputVencimiento = `input-vencimiento-${insumoId}-valor`;
     const vencimientoVisible = () => testRuntime.getTextContent(testRuntime.getByTestId(inputVencimiento));
-    // El único insumo viene «Aplicado»; con dos lotes en inventario no se elige ninguno solo.
-    expect(testRuntime.getTextContent()).toContain('LOTE-A · 12 L');
-    expect(testRuntime.getTextContent()).toContain('LOTE-B · 3 L');
-    expect(testRuntime.getByTestId(chipA).props.accessibilityLabel).toMatch(/LOTE-A.*stock disponible 12 L, vence 2027-08-30/);
-    expect(testRuntime.getByTestId(chipB).props.accessibilityLabel).not.toContain('vence');
-    expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
-    expect(vencimientoVisible()).toBe('Elegir fecha');
-    tocarCampo(chipA);
-    expect(testRuntime.getByTestId(inputLote).props).toMatchObject({ value: 'LOTE-A', editable: true });
+    // El único insumo viene «Aplicado»; con dos lotes se propone el que vence primero, a la vista y editable.
+    expect(testRuntime.getByTestId(chipA).props.accessibilityLabel).toBe('LOTE-A. Vence lun 30 ago 2027 · Saldo 12 L');
+    expect(testRuntime.getByTestId(chipB).props.accessibilityLabel).toBe('LOTE-B. Sin vencimiento registrado · Saldo 3 L');
+    expect(testRuntime.getByTestId(chipA).props.accessibilityState).toMatchObject({ selected: true });
+    expect(testRuntime.getTextContent()).toContain('Vence primero');
+    expect(testRuntime.queryByTestId(inputLote)).toBeNull();
     expect(vencimientoVisible()).toBe('lun 30 ago 2027');
     tocarCampo(chipB);
-    expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-B');
+    expect(testRuntime.getByTestId(chipB).props.accessibilityState).toMatchObject({ selected: true });
     expect(vencimientoVisible()).toBe('Elegir fecha');
+    tocarCampo(`lote-chip-${insumoId}-otro`);
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
     (testRuntime.getByTestId(inputLote).props.onChangeText as (valor: string) => void)('LOTE-MANUAL');
     expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
   });
@@ -468,7 +467,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
     irAPasoCampo(testRuntime, 'insumos');
 
-    expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-07');
+    expect(testRuntime.getByTestId(`lote-chip-${insumoId}-L-07`).props.accessibilityState).toMatchObject({ selected: true });
     expect(testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.disabled).toBe(true);
     expect(testRuntime.getTextContent()).toContain('Vencimiento (del lote)');
     expect(testRuntime.queryByTestId(`aviso-lote-${insumoId}`)).toBeNull();
@@ -476,8 +475,17 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       'Dosis = concentración preparada; Cantidad = total de producto usado en la visita.',
     );
 
-    (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)('L-99');
-    expect(testRuntime.getTextContent(testRuntime.getByTestId(`aviso-lote-${insumoId}`))).toContain('no figura en el inventario');
+    // La cantidad que supera el saldo se avisa, sin bloquear.
+    (testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.onChangeText as (t: string) => void)('3,5');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`aviso-lote-${insumoId}-saldo`))).toContain('supera el saldo');
+
+    tocarCampo(`lote-chip-${insumoId}-otro`);
+    (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)('L-07');
+    expect(testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.disabled).toBe(true);
+    (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)('L-079');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`aviso-lote-${insumoId}`))).toContain('no figura con stock');
+    // El vencimiento del L-07 no se queda pegado a otro número de lote.
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`input-vencimiento-${insumoId}-valor`))).toBe('Elegir fecha');
     expect(testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.disabled).toBe(false);
   });
 
@@ -497,10 +505,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       },
     });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-    expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('L-RAT');
+    expect(testRuntime.getByTestId('cebo-lote-chip-L-RAT').props.accessibilityState).toMatchObject({ selected: true });
     expect(testRuntime.getByTestId('selector-cebo-visita-vencimiento-abrir').props.disabled).toBe(true);
+    tocarCampo('cebo-lote-chip-otro');
     (testRuntime.getByTestId('input-cebo-visita-lote').props.onChangeText as (t: string) => void)('L-FALSO');
-    expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-cebo-lote'))).toContain('no figura en el inventario');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-cebo-lote'))).toContain('no figura con stock');
   });
 
   it('D2b: «Sin aplicación en esta visita» desmarca los insumos y cumple el bloque sin inventar cantidades', async () => {
@@ -560,9 +569,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getTextContent(detalles())).toContain('Nivel de infestación');
     expect(testRuntime.getTextContent(detalles())).not.toContain('Nivel de infestación (*)');
     tocarCampo('nivel-infestacion-Bajo');
-    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: true });
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toMatchObject({ selected: true });
     tocarCampo('nivel-infestacion-Bajo');
-    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: false });
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toMatchObject({ selected: false });
     tocarCampo('toggle-detalles-diagnostico');
     expect(control().props.accessibilityState).toEqual({ expanded: false });
     expect(detalles().props.style).toMatchObject({ display: 'none' });
@@ -1176,11 +1185,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       irAPasoCampo(testRuntime, 'conformidad');
       expect(textoProgreso()).toBe('Paso 5 de 5 · Conformidad y firma');
       expect(testRuntime.queryByTestId('certificado-entregado')).not.toBeNull();
-      expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toEqual({ selected: false });
-      expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toEqual({ selected: false });
+      expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toMatchObject({ selected: false });
+      expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toMatchObject({ selected: false });
       (testRuntime.getByTestId('certificado-entregado-no').props.onPress as () => void)();
-      expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toEqual({ selected: true });
-      expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toEqual({ selected: false });
+      expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toMatchObject({ selected: true });
+      expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toMatchObject({ selected: false });
 
       testRuntime.unmount();
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
@@ -1839,10 +1848,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
         irAPasoCampoDrt(testRuntime, 'insumos');
         expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-insumo-drt-calculado'))).toBe(
-          'El consumo del cebo se calcula desde las estaciones. Solo edita o marca otro insumo si aplicaste un producto adicional.',
+          'El consumo del cebo se calcula desde las estaciones. Solo edite o marque otro insumo si aplicó un producto adicional.',
         );
         expect(testRuntime.getTextContent(testRuntime.getByTestId(`ayuda-insumo-${insumoId}`))).toContain(
-          'Marca «Aplicado» para registrar lote y consumo.',
+          'Marque «Aplicado» para registrar lote y consumo.',
         );
         tocar(`insumo-toggle-aplicado-${insumoId}`);
         expect(testRuntime.queryByTestId(`ayuda-insumo-${insumoId}`)).toBeNull();
@@ -1866,7 +1875,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         tocar('chip-estado-estacion-CON_CONSUMO');
         tocar('chip-porcentaje-estacion-1-50');
         irAPasoCampoDrt(testRuntime, 'insumos');
-        expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-VIS');
+        expect(testRuntime.getByTestId(`lote-chip-${insumoId}-L-VIS`).props.accessibilityState).toMatchObject({ selected: true });
         // D2a-5: el raticida se mide en bloques: 10 g repuestos son 1 bloque de 10 g (el servidor no convierte g a BLOQUE).
         expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('1');
         expect(testRuntime.getTextContent(testRuntime.getByTestId(`unidad-fija-${insumoId}`))).toBe('bloque');
@@ -1883,7 +1892,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         escribir('input-cebo-visita-lote', 'L-NUEVO');
         escribir('input-cebo-visita-gramos', '40');
         irAPasoCampoDrt(testRuntime, 'insumos');
-        expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-NUEVO');
+        expect(testRuntime.getByTestId(`lote-chip-${insumoId}-L-NUEVO`).props.accessibilityState).toMatchObject({ selected: true });
         expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('16');
       });
 
@@ -1974,17 +1983,18 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         if (dosLotes) {
           // Sin reposición el cebo no viene «Aplicado» (D2b): se marca a mano.
           tocar(aplicado);
-          escribir(inputLote, '');
+          tocar(`lote-chip-${insumoId}-otro`);
           expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
           expect(testRuntime.queryByTestId(`lote-chip-${insumoId}-L-1`)).not.toBeNull();
           tocar(`lote-chip-${insumoId}-L-2`);
         } else {
           tocar(aplicado);
         }
-        expect(testRuntime.getByTestId(inputLote).props.value).toBe('L-2');
+        expect(testRuntime.getByTestId(`lote-chip-${insumoId}-L-2`).props.accessibilityState).toMatchObject({ selected: true });
         const borrador = await guardarYLeer();
         const aplicadoGuardado = borrador?.datosCampo?.insumos.find((i) => i.insumoId === insumoId);
         expect(aplicadoGuardado).toMatchObject({ lote: 'L-2', vencimiento: '2027-06-15' });
+        tocar(`lote-chip-${insumoId}-otro`);
         escribir(inputLote, 'MANUAL');
         expect(testRuntime.getByTestId(inputLote).props.value).toBe('MANUAL');
         tocar(`insumo-toggle-aplicado-${otroId}`);
@@ -2028,11 +2038,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         });
         testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
         expect(testRuntime.queryByTestId('cebo-lote-chip-LT-BROMA-25A')).not.toBeNull();
-        tocar('cebo-lote-chip-LT-BROMA-25A');
-        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('LT-BROMA-25A');
+        // Ya viene propuesto: es el que vence primero.
+        expect(testRuntime.getByTestId('cebo-lote-chip-LT-BROMA-25A').props.accessibilityState).toMatchObject({ selected: true });
         expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-cebo-visita-vencimiento-valor'))).toContain('2027');
         tocar('cebo-lote-chip-LT-BROMA-26B');
-        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('LT-BROMA-26B');
+        expect(testRuntime.getByTestId('cebo-lote-chip-LT-BROMA-26B').props.accessibilityState).toMatchObject({ selected: true });
         expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-cebo-visita-vencimiento-valor'))).toBe('Elegir fecha');
       });
 
@@ -2168,7 +2178,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(testRuntime.getTextContent(testRuntime.getByTestId('integrante-0'))).toContain('Juan Perez');
       tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('12345678');
-      expect(testRuntime.getByTestId('integrante-0-cargo-Técnico').props.accessibilityState).toEqual({ selected: true });
+      expect(testRuntime.getByTestId('integrante-0-cargo-Técnico').props.accessibilityState).toMatchObject({ selected: true });
     });
 
     it.each([
@@ -2192,7 +2202,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('45678912');
 
       tocar('integrante-0-cargo-Ayudante');
-      expect(testRuntime.getByTestId('integrante-0-cargo-Ayudante').props.accessibilityState).toEqual({ selected: true });
+      expect(testRuntime.getByTestId('integrante-0-cargo-Ayudante').props.accessibilityState).toMatchObject({ selected: true });
       tocar('integrante-0-cargo-otro');
       escribir('integrante-0-cargo-texto', 'Operario de fumigación');
       expect(testRuntime.getByTestId('integrante-0-cargo-texto').props.value).toBe('Operario de fumigación');
@@ -2229,7 +2239,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await abrir();
       tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('87654321');
-      expect(testRuntime.getByTestId('integrante-0-cargo-Supervisor de campo').props.accessibilityState).toEqual({ selected: true });
+      expect(testRuntime.getByTestId('integrante-0-cargo-Supervisor de campo').props.accessibilityState).toMatchObject({ selected: true });
     });
 
     it('la firma del técnico es obligatoria y solo se recuerda si el técnico elige guardarla', async () => {
@@ -2448,7 +2458,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(testRuntime.queryByTestId('nivel-infestacion-Alto')).toBeNull();
       tocar('toggle-detalles-diagnostico');
       tocar('tipo-infestacion-Roedores');
-      expect(testRuntime.getByTestId('tipo-infestacion-Roedores').props.accessibilityState).toEqual({ selected: true });
+      expect(testRuntime.getByTestId('tipo-infestacion-Roedores').props.accessibilityState).toMatchObject({ selected: true });
     });
 
     it('pide la zona de un hallazgo marcado y el campo personalizado en su paso', async () => {

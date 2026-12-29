@@ -146,18 +146,6 @@ export const pasosDrtStyles = StyleSheet.create({
     borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.panelRaised,
   },
-  chipActivo: {
-    backgroundColor: TOKENS.marca,
-    borderColor: TOKENS.marca,
-  },
-  chipTexto: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.ink,
-  },
-  chipTextoActivo: {
-    color: TOKENS.sobreColor,
-  },
   botonAutoSuma: {
     minHeight: TOKENS.toque,
     backgroundColor: TOKENS.verdeInk,

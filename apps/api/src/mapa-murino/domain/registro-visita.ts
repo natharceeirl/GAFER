@@ -8,7 +8,7 @@ export class ReglaMapaError extends Error {}
 /** Se superó la capacidad de planos o de estaciones (§5.1): responde 409. */
 export class LimiteMapaExcedidoError extends Error {}
 
-/** El usuario no puede escribir el mapa de esa visita (por ejemplo, un Técnico que no es su titular): responde 403. */
+/** El usuario no puede escribir el mapa de esa visita (por ejemplo, un Técnico en la visita de otro titular): responde 403. */
 export class PermisoMapaError extends Error {}
 
 /** Quién registra el mapa: su id de personal y su cargo. */
@@ -18,14 +18,20 @@ export interface ActorMapa {
 }
 
 /**
- * Administrador y Supervisor registran el mapa de cualquier visita; un Técnico, solo el de una visita de la que es titular.
- * Una visita sin titular solo la registran Administrador o Supervisor.
+ * Administrador y Supervisor registran el mapa de cualquier visita. Un Técnico, el de una visita de la que es titular,
+ * el de una visita sin titular (cualquier técnico activo la atiende, spec v6) o el de una visita en cuya inspección ya
+ * participa. Es la misma regla con que se abre la inspección (GAF-104). Registrar no cambia el titular de la visita.
  */
-export function verificarPermisoDeRegistro(actor: ActorMapa, tecnicoTitularId: string | null): void {
-  if (actor.cargo !== 'TECNICO_OPERADOR') return;
-  if (tecnicoTitularId === null || tecnicoTitularId !== actor.id) {
-    throw new PermisoMapaError('Solo el técnico titular de la visita puede registrar su mapa murino');
-  }
+export function verificarPermisoDeRegistro(actor: ActorMapa, tecnicoTitularId: string | null, participa: boolean): void {
+  if (!requiereParticipar(actor, tecnicoTitularId) || participa) return;
+  throw new PermisoMapaError(
+    'La visita está asignada a otro técnico: su mapa lo registra el técnico titular o quien participa en su inspección',
+  );
+}
+
+/** ¿El permiso depende de que la persona participe en la inspección? Solo el Técnico en la visita de otro titular. */
+export function requiereParticipar(actor: ActorMapa, tecnicoTitularId: string | null): boolean {
+  return actor.cargo === 'TECNICO_OPERADOR' && tecnicoTitularId !== null && tecnicoTitularId !== actor.id;
 }
 
 /**

@@ -18,12 +18,13 @@ import {
   escalaParaEnfocar,
   escalaQueMuestraVecinas,
   vistaCentradaEn,
+  vistaGeneral,
   zoomEnPunto,
   type PuntoNormalizado,
   type VistaMapa,
 } from '../../model/mapa-geometria';
 import { aMarco, desdeMarco, type MarcoPlano } from '../../model/mapa-marco';
-import { centroMarcador, colorRellenoMarcador, crearPictureMarcador, GROSOR_ARO_SELECCION, radioIconoParaAncho } from './mapa-dibujo';
+import { centroMarcador, colorRellenoMarcador, crearPictureMarcador, GROSOR_ARO_SELECCION, radioIconoParaAncho, semiladoMarcador } from './mapa-dibujo';
 import { esGestoContaminado, esToqueParaCrear } from './mapa-toque';
 import { imagenDeCalor, rasterDelPlano } from './mapa-calor';
 
@@ -56,6 +57,8 @@ export interface MapaPlanoCanvasProps {
   modo?: ModoMapa;
   /** El visor ocupa todo el alto que le dé el contenedor (recorrido) en vez de los 380 pt fijos. */
   llenar?: boolean;
+  /** El mapa comparte la pantalla con la ficha: solo queda "Centrar" para no tapar estaciones (el zoom sigue con los dedos). */
+  controlesReducidos?: boolean;
   /** Centra (con animación) el plano en la estación cada vez que cambia `nonce`. */
   enfocar?: { numero: number; nonce: number } | null;
   /** Modo `editar`: pulsación larga sobre una estación (pedir confirmación para retirarla). */
@@ -126,6 +129,9 @@ const MarcadorFijo = React.memo(function MarcadorFijo({
   );
 });
 
+/** Ancho (dp) que ocupa la columna de botones del mapa. */
+const FRANJA_CONTROLES = TOKENS.toque + 2 * TOKENS.esp.xs;
+
 /**
  * Plano sobre la foto: Skia dibuja la imagen y las estaciones; pan y zoom son valores compartidos de reanimated
  * (sin re-render de React por cuadro). Toques, pellizco y arrastre se resuelven con `PanResponder` y la geometría
@@ -143,6 +149,7 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   contorno = null,
   modo = 'legado',
   llenar = false,
+  controlesReducidos = false,
   enfocar = null,
   onPulsacionLarga,
   aura = true,
@@ -211,6 +218,22 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   const vivo = useRef({ marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga, visorMedido, fotoPendiente });
   vivo.current = { marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga, visorMedido, fotoPendiente };
 
+  // Con la ficha abierta el mapa es bajo: el botón va al lado contrario de la estación elegida para no taparla.
+  const controlesALaIzquierda =
+    controlesReducidos === true && marcadores.some((m) => m.numero === seleccionada && m.posicion.x > 0.5);
+
+  /** Todo el plano con cada estación entera; es también el mínimo hasta el que se puede alejar. */
+  const generalActual = () => {
+    const { marcadores: ms, rect: r, visor: vs } = vivo.current;
+    return vistaGeneral(ms.map((m) => m.posicion), r, vs.ancho, vs.alto, semiladoMarcador(vs.ancho));
+  };
+  // Vigente al abrir y al tocar «Centrar»; deja de estarlo cuando el técnico mueve el plano o se enfoca una estación.
+  const enVistaGeneral = useRef(true);
+  const verTodo = () => {
+    enVistaGeneral.current = true;
+    aplicarVista(generalActual());
+  };
+
   // Centrado animado en una estación: el objetivo se guarda y se aplica en cuanto el visor y la imagen están medidos.
   const enfoquePendiente = useRef<number | null>(null);
   // Si el usuario ya hizo zoom (pellizco o botones), enfocar respeta su nivel y solo centra.
@@ -223,6 +246,7 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     if (!m) return;
     if (r.ancho <= 0 || (imagenUri && imgAncho <= 0)) return;
     enfoquePendiente.current = null;
+    enVistaGeneral.current = false;
     // El zoom automático no tapa las vecinas (al crear una estación o elegirla, el contexto del plano sigue a la vista).
     const vecinas = ms.filter((x) => x.numero !== numero).map((x) => x.posicion);
     const tope = escalaQueMuestraVecinas(m.posicion, vecinas, r, vs.ancho, vs.alto);
@@ -245,7 +269,8 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   useEffect(() => {
     const cambio = altoVisorPrevio.current !== visor.alto;
     altoVisorPrevio.current = visor.alto;
-    if (cambio && seleccionada !== null && seleccionada !== undefined) enfoquePendiente.current = seleccionada;
+    // En la vista general ya se ve entera: la estación que se elige sola al abrir no acerca el plano.
+    if (cambio && !enVistaGeneral.current && seleccionada !== null && seleccionada !== undefined) enfoquePendiente.current = seleccionada;
     // Solo cuando cambia el alto medido.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visor.alto]);
@@ -254,6 +279,13 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     // Cuando el visor, la imagen o las estaciones quedan listos después de pedir el centrado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rect, marcadores, imgAncho]);
+
+  // La vista general se recalcula al medir el visor, al cargar la foto y cuando llegan las estaciones; no al agregar una.
+  const hayMarcadores = marcadores.length > 0;
+  useEffect(() => {
+    if (enVistaGeneral.current && enfoquePendiente.current === null && visorMedido && !fotoPendiente) aplicarVista(generalActual());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rect, imgAncho, hayMarcadores]);
 
   const gesto = useRef<EstadoGesto>({
     modo: 'ninguno',
@@ -404,13 +436,15 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
           if (g.modo !== 'pinch' || g.distInicial === 0) {
             g.modo = 'pinch';
             zoomManual.current = true;
+            enVistaGeneral.current = false;
             g.distInicial = dist || 1;
             g.escalaInicial = vistaRef.current.escala;
             g.vistaInicio = vistaRef.current;
           }
           g.movido = true;
           const foco = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-          aplicarVista(limitarVista(zoomEnPunto(g.vistaInicio, g.escalaInicial * (dist / g.distInicial), foco.x, foco.y), vs.ancho, vs.alto));
+          const { escala: minima } = generalActual();
+          aplicarVista(limitarVista(zoomEnPunto(g.vistaInicio, g.escalaInicial * (dist / g.distInicial), foco.x, foco.y, minima), vs.ancho, vs.alto, minima));
           return;
         }
         if (g.modo === 'pinch') return;
@@ -435,10 +469,11 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
             return;
           }
           g.modo = 'pan';
+          enVistaGeneral.current = false;
         }
         if (g.modo === 'pan') {
           aplicarVista(
-            limitarVista({ ...g.vistaInicio, tx: g.vistaInicio.tx + estado.dx, ty: g.vistaInicio.ty + estado.dy }, vs.ancho, vs.alto),
+            limitarVista({ ...g.vistaInicio, tx: g.vistaInicio.tx + estado.dx, ty: g.vistaInicio.ty + estado.dy }, vs.ancho, vs.alto, generalActual().escala),
           );
         }
       },
@@ -460,7 +495,9 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     const { visor: vs } = vivo.current;
     const v = vistaRef.current;
     zoomManual.current = true;
-    aplicarVista(limitarVista(zoomEnPunto(v, v.escala * factor, vs.ancho / 2, vs.alto / 2), vs.ancho, vs.alto));
+    enVistaGeneral.current = false;
+    const { escala: minima } = generalActual();
+    aplicarVista(limitarVista(zoomEnPunto(v, v.escala * factor, vs.ancho / 2, vs.alto / 2, minima), vs.ancho, vs.alto, minima));
   };
 
   const camara = useMemo(() => ({ tx, ty, escala }), [tx, ty, escala]);
@@ -532,18 +569,22 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
           ) : null}
         </Canvas>
       </View>
-      <View style={llenar ? styles.controlesFlotantes : styles.controles} pointerEvents="box-none">
+      {/* Si el plano deja libre una franja al costado, los botones van ahí en columna y no tapan ninguna estación. */}
+      <View
+        testID="mapa-controles"
+        style={llenar ? [styles.controlesFlotantes, rect.x >= FRANJA_CONTROLES ? styles.controlesEnColumna : null, controlesALaIzquierda ? styles.controlesIzquierda : null] : styles.controles}
+        pointerEvents="box-none"
+      >
         {([
           { id: 'mapa-zoom-mas', etiqueta: 'Acercar el plano', icono: 'mas', texto: null, accion: () => zoomBoton(1.4), centrar: false },
           { id: 'mapa-zoom-menos', etiqueta: 'Alejar el plano', icono: 'menos', texto: null, accion: () => zoomBoton(1 / 1.4), centrar: false },
-          { id: 'mapa-centrar', etiqueta: 'Centrar el plano', icono: 'centrar', texto: 'Centrar', accion: () => aplicarVista(VISTA_INICIAL), centrar: true },
-        ] satisfies readonly { id: string; etiqueta: string; icono: NombreIcono; texto: string | null; accion: () => void; centrar: boolean }[]).map((b) => (
+          { id: 'mapa-centrar', etiqueta: 'Centrar el plano', icono: 'centrar', texto: 'Centrar', accion: verTodo, centrar: true },
+        ] satisfies readonly { id: string; etiqueta: string; icono: NombreIcono; texto: string | null; accion: () => void; centrar: boolean }[]).filter((b) => b.centrar || !controlesReducidos).map((b) => (
           <Pressable
             key={b.id}
             testID={b.id}
             accessibilityRole="button"
             accessibilityLabel={b.etiqueta}
-            hitSlop={llenar ? 5 : undefined}
             style={llenar ? styles.botonIcono : [styles.botonControl, b.centrar ? styles.botonCentrar : null]}
             onPress={b.accion}
           >
@@ -590,10 +631,12 @@ const styles = StyleSheet.create({
     bottom: TOKENS.esp.xs,
     gap: 6,
   },
+  controlesIzquierda: { right: undefined, left: TOKENS.esp.xs },
+  controlesEnColumna: { flexDirection: 'column' },
   canvas: { flex: 1 },
   botonIcono: {
-    width: 38,
-    height: 38,
+    width: TOKENS.toque,
+    height: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.9)',

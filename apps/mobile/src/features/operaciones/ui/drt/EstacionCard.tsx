@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   EstadoEstacionPlanilla,
   EstadoFisicoEstacion,
@@ -8,14 +8,15 @@ import type {
   TipoCeboDrt,
   TipoDispositivoElegible,
 } from '@gafer/contracts';
+import type { LoteConUso } from '../../model/lotes-inventario';
 import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge, Icono, estiloFilaIcono } from '../../../../shared/ui';
+import { Button, Chip, ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge } from '../../../../shared/ui';
 import { claveEstacion, erroresPorCampoEstacion, esTrampa, tipoDispositivoEnPlanilla } from '../../model/estaciones-drt';
 import type { EstacionMapa } from '../../model/mapa-estaciones';
 import { CampoDecimal } from './CampoDecimal';
-import { fechaHoy } from '../../../../shared/ui/tiempo';
+import { ejemploObservacion } from './estaciones-ui';
 
 /** Operaciones sobre una estación. El padre las entrega estables (no cambian entre renders). */
 export interface AccionesEstacion {
@@ -51,6 +52,13 @@ export interface CeboVisitaEnTarjeta {
   resumen: string;
   /** La estación tiene un cebo propio: sus campos se muestran completos. */
   propio: boolean;
+  /** Lotes del insumo raticida en el inventario descargado, cuándo se recibieron y la fecha del servicio. */
+  lotes?: readonly LoteConUso[];
+  lotesActualizadosEn?: string;
+  fechaServicio?: string;
+  /** Dato obligatorio que le falta al cebo de la visita ("la formulación") y cómo ir a completarlo. */
+  falta?: string;
+  onCompletar?: () => void;
   /** "Cambiar cebo de la estación": la estación deja de seguir el cebo de la visita. */
   onMarcarPropio: (clave: string) => void;
   /** "Usar cebo de la visita": la estación vuelve al valor por defecto. */
@@ -147,7 +155,6 @@ export const EstacionCard = React.memo(function EstacionCard({
     est.estado === 'SIN_ACCESO' ||
     est.estado === 'EXTRAVIADA' ||
     Boolean(est.observaciones);
-  const bloqueo = bloqueada ? styles.bloqueado : null;
   const estiloInput = bloqueada ? INPUT_BLOQUEADO : styles.input;
 
   const erroresCampos = useMemo(
@@ -267,16 +274,14 @@ export const EstacionCard = React.memo(function EstacionCard({
           {erroresCampos.tipoCebo || erroresCampos.cantidadGramos || erroresCampos.lote || erroresCampos.vencimiento ? (
             <Text style={styles.textoError}>Complete el cebo de la visita (paso Cebo de la visita).</Text>
           ) : null}
-          <Pressable
+          <Button
             testID={`boton-cambiar-cebo-${n}`}
-            disabled={bloqueada}
-            accessibilityRole="button"
+            titulo="Cambiar cebo de la estación"
+            variante="secundario"
+            deshabilitado={bloqueada}
             accessibilityLabel={`Cambiar cebo de la estación ${n}`}
-            style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
             onPress={() => ceboVisita.onMarcarPropio(clave)}
-          >
-            <Text style={styles.ceboVisitaBotonTexto}>Cambiar cebo de la estación</Text>
-          </Pressable>
+          />
         </View>
       ) : (
         <View>
@@ -328,7 +333,6 @@ export const EstacionCard = React.memo(function EstacionCard({
               valor={est.vencimiento}
               error={erroresCampos.vencimiento}
               mostrarHoy={false}
-              minimo={fechaHoy()}
               deshabilitado={bloqueada}
               onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
               onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}
@@ -337,18 +341,16 @@ export const EstacionCard = React.memo(function EstacionCard({
         )}
   
           {!trampa && ceboVisita ? (
-            <Pressable
+            <Chip
               testID={`boton-usar-cebo-visita-${n}`}
-              disabled={bloqueada}
-              accessibilityRole="button"
-              accessibilityLabel={`Usar cebo de la visita en la estación ${n}`}
-              accessibilityHint={ceboVisita.resumen}
-              style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
+              etiqueta="Usar cebo de la visita"
+              descripcion={ceboVisita.resumen}
+              rol="button"
+              deshabilitado={bloqueada}
+              accesibleEtiqueta={`Usar cebo de la visita en la estación ${n}. ${ceboVisita.resumen}`}
               onPress={() => ceboVisita.onUsarVisita(clave)}
-            >
-              <Text style={styles.ceboVisitaBotonTexto}>Usar cebo de la visita</Text>
-              <Text style={styles.ceboVisitaTexto}>{ceboVisita.resumen}</Text>
-            </Pressable>
+              style={styles.opcionAncha}
+            />
           ) : null}
         </View>
       )}
@@ -386,27 +388,17 @@ export const EstacionCard = React.memo(function EstacionCard({
         <Text style={styles.pista}>Ubique la estación tocando el plano en la vista "Plano".</Text>
       ) : null}
 
-      <Pressable
+      <Chip
         testID={`toggle-estacion-retirada-${n}`}
-        disabled={bloqueada}
+        etiqueta={est.retirada ? 'Estación retirada en esta visita' : 'Marcar como retirada'}
+        rol="checkbox"
+        seleccionado={!!est.retirada}
+        relleno={TOKENS.naranja}
+        deshabilitado={bloqueada}
+        accesibleEtiqueta="Estación retirada en esta visita"
         onPress={() => acciones.cambiarDato(clave, 'retirada', !est.retirada)}
-        accessibilityRole="checkbox"
-        accessibilityLabel="Estación retirada en esta visita"
-        accessibilityState={{ checked: !!est.retirada, disabled: bloqueada }}
-        style={({ pressed }) => [
-          styles.retirada,
-          est.retirada ? styles.retiradaActiva : null,
-          pressed ? styles.presionado : null,
-          bloqueo,
-        ]}
-      >
-        <View style={estiloFilaIcono}>
-          {est.retirada ? <Icono nombre="confirmar" color={TOKENS.sobreColor} /> : null}
-          <Text style={[styles.retiradaTexto, est.retirada ? styles.retiradaTextoActivo : null]}>
-            {est.retirada ? 'Estación retirada en esta visita' : 'Marcar como retirada'}
-          </Text>
-        </View>
-      </Pressable>
+        style={styles.opcionAncha}
+      />
 
       {pedirObservacion ? (
         <Field etiqueta={etiquetaObservacion(est)}>
@@ -415,7 +407,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             style={estiloInput}
             editable={!bloqueada}
             value={est.observaciones || ''}
-            placeholder="Ej. Tapa rota por golpe de montacargas"
+            placeholder={ejemploObservacion(est)}
             placeholderTextColor={TOKENS.placeholder}
             onChangeText={(t) => acciones.cambiarNota(clave, t)}
           />
@@ -423,42 +415,25 @@ export const EstacionCard = React.memo(function EstacionCard({
       ) : null}
 
       <View style={styles.navegacion}>
-        <Pressable
+        <Button
           testID="boton-estacion-anterior"
-          disabled={anteriorClave === null}
+          titulo="Estación anterior"
+          icono="anterior"
+          variante="secundario"
+          deshabilitado={anteriorClave === null}
           onPress={() => (anteriorClave !== null ? onSeleccionar(anteriorClave) : undefined)}
-          accessibilityRole="button"
-          accessibilityLabel="Estación anterior"
-          accessibilityState={{ disabled: anteriorClave === null }}
-          style={({ pressed }) => [
-            styles.botonNav,
-            pressed ? styles.presionado : null,
-            anteriorClave === null ? styles.bloqueado : null,
-          ]}
-        >
-          <View style={estiloFilaIcono}>
-            <Icono nombre="anterior" />
-            <Text style={styles.botonNavTexto} numberOfLines={2}>Estación anterior</Text>
-          </View>
-        </Pressable>
-        <Pressable
+          style={styles.botonNav}
+        />
+        <Button
           testID="boton-estacion-siguiente"
-          disabled={siguienteClave === null}
+          titulo="Estación siguiente"
+          icono="siguiente"
+          iconoAlFinal
+          variante="secundario"
+          deshabilitado={siguienteClave === null}
           onPress={() => (siguienteClave !== null ? onSeleccionar(siguienteClave) : undefined)}
-          accessibilityRole="button"
-          accessibilityLabel="Estación siguiente"
-          accessibilityState={{ disabled: siguienteClave === null }}
-          style={({ pressed }) => [
-            styles.botonNav,
-            pressed ? styles.presionado : null,
-            siguienteClave === null ? styles.bloqueado : null,
-          ]}
-        >
-          <View style={estiloFilaIcono}>
-            <Text style={styles.botonNavTexto} numberOfLines={2}>Estación siguiente</Text>
-            <Icono nombre="siguiente" />
-          </View>
-        </Pressable>
+          style={styles.botonNav}
+        />
       </View>
     </View>
   );
@@ -529,12 +504,6 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panel,
     color: TOKENS.inkFaint,
   },
-  bloqueado: {
-    opacity: 0.5,
-  },
-  presionado: {
-    opacity: 0.75,
-  },
   pista: {
     ...fuente('400'),
     fontSize: TOKENS.fs.etiqueta,
@@ -565,69 +534,21 @@ const styles = StyleSheet.create({
   },
   ceboVisitaTexto: {
     ...fuente('700'),
-    fontSize: 16,
-    color: TOKENS.ink,
-  },
-  ceboVisitaBoton: {
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: TOKENS.esp.md,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1,
-    borderColor: TOKENS.info,
-    backgroundColor: TOKENS.infoInk,
-    marginVertical: TOKENS.esp.xs,
-  },
-  ceboVisitaBotonTexto: {
-    ...fuente('800'),
-    fontSize: 16,
-    color: TOKENS.info,
-    textAlign: 'center',
-  },
-  retirada: {
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: TOKENS.esp.lg,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1.5,
-    borderColor: TOKENS.ruleStrong,
-    backgroundColor: TOKENS.panelRaised,
-    marginVertical: TOKENS.esp.sm,
-  },
-  retiradaActiva: {
-    backgroundColor: TOKENS.naranja,
-    borderColor: TOKENS.naranja,
-  },
-  retiradaTexto: {
-    ...fuente('700'),
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
   },
-  retiradaTextoActivo: {
-    color: TOKENS.sobreColor,
+  opcionAncha: {
+    alignSelf: 'stretch',
+    marginVertical: TOKENS.esp.sm,
+  },
+  botonNav: {
+    flex: 1,
+    paddingHorizontal: TOKENS.esp.sm,
   },
   navegacion: {
     flexDirection: 'row',
     gap: TOKENS.esp.sm,
     marginTop: TOKENS.esp.md,
-  },
-  botonNav: {
-    flex: 1,
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: TOKENS.radius,
-    borderWidth: 1.5,
-    borderColor: TOKENS.ink,
-    backgroundColor: TOKENS.panel,
-  },
-  botonNavTexto: {
-    ...fuente('700'),
-    fontSize: TOKENS.fs.cuerpo,
-    color: TOKENS.ink,
-    textAlign: 'center',
   },
 });
 

@@ -18,11 +18,14 @@ import {
   actualizarEstadoEstacion,
   actualizarEstadoFisicoEstacion,
   aplicarPrimeraVisita,
+  cambiarActividadEstaciones,
   cambiarTipoDispositivoEstacion,
+  conReposicionSegunActividad,
   copiarCeboALote,
   claveEstacion,
   crearEstacionDrt,
   esTrampa,
+  marcarNoInspeccionadas,
 } from '../../../model/estaciones-drt';
 import {
   estacionDesdeServidor,
@@ -160,30 +163,25 @@ export function useEstacionesDrt({
   );
 
   /**
-   * La Actividad decide si la visita es la primera: Instalación equivale a primera visita (se instalan estaciones
-   * con el cebo de la visita y no se evalúa consumo). Cualquier otra actividad es una visita de seguimiento.
+   * Instalación equivale a primera visita: las estaciones nuevas nacen instaladas con el cebo de la visita. Cambiar la
+   * actividad no borra lo registrado ni convierte en nuevas las que el plano ya tenía.
    */
   const handleCambiarActividad = useCallback(
     (actividad: ActividadDrt) => {
       if (estaBloqueadaRef.current) return;
       const meta = metaActualizacionEstacion();
       const esPrimera = actividad === 'INSTALACION';
-      setActa((prev) => {
-        const cambiaPrimera = !!prev.primeraVisita !== esPrimera;
-        return {
-          ...prev,
+      setActa((prev) => ({
+        ...prev,
+        actividad,
+        primeraVisita: esPrimera,
+        planillaEstaciones: cambiarActividadEstaciones(
+          prev.planillaEstaciones,
           actividad,
-          primeraVisita: esPrimera,
-          planillaEstaciones: cambiaPrimera
-            ? aplicarPrimeraVisita(
-                prev.planillaEstaciones,
-                esPrimera,
-                { tipoCebo: prev.tipoCebo, ...ceboParaEstacion(ceboVisitaRef?.current) },
-                meta,
-              )
-            : prev.planillaEstaciones,
-        };
-      });
+          { tipoCebo: prev.tipoCebo, ...ceboParaEstacion(ceboVisitaRef?.current) },
+          meta,
+        ),
+      }));
     },
     [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
@@ -230,7 +228,7 @@ export function useEstacionesDrt({
     setActa((prev) => ({
       ...prev,
       planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        claveEstacion(est) === clave ? actualizarEstadoEstacion(est, nuevoEstado, meta) : est,
+        claveEstacion(est) === clave ? conReposicionSegunActividad(est, actualizarEstadoEstacion(est, nuevoEstado, meta), prev.actividad) : est,
       ),
     }));
   };
@@ -245,7 +243,7 @@ export function useEstacionesDrt({
     setActa((prev) => ({
       ...prev,
       planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        claveEstacion(est) === clave ? actualizarConsumoEstacion(est, huboConsumo, porcentaje, meta) : est,
+        claveEstacion(est) === clave ? conReposicionSegunActividad(est, actualizarConsumoEstacion(est, huboConsumo, porcentaje, meta), prev.actividad) : est,
       ),
     }));
   };
@@ -434,15 +432,15 @@ export function useEstacionesDrt({
       setActa((prev) => {
         const porClave = new Map<string, EstacionMapa>(prev.planillaEstaciones.map((e) => [claveEstacion(e), e as EstacionMapa]));
         for (const s of estaciones) {
-          if (!s.posicion) continue;
           const clave = claveEstacion({ planoId, numero: s.numero });
           const existente = porClave.get(clave);
           porClave.set(
             clave,
             existente
-              ? { ...ubicarEstacion(existente, planoId, s.posicion, [s]), ...meta }
+              ? { ...(s.posicion ? ubicarEstacion(existente, planoId, s.posicion, [s]) : { ...existente, estacionId: s.estacionId }), ...meta }
               : estacionDesdeServidor(s, planoId, {
-                  esInstalacion: !!prev.primeraVisita,
+                  // Ya estaba instalada: en una ampliación se inspecciona, no se vuelve a instalar.
+                  esInstalacion: false,
                   cebo: ceboParaEstacion(ceboVisitaRef?.current),
                   meta,
                 }),
@@ -476,6 +474,16 @@ export function useEstacionesDrt({
             : prev.planillaEstaciones.filter((e) => claveEstacion(e) !== clave),
         };
       });
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
+  /** Deja sin inspección, con su motivo, las estaciones que no se revisaron en esta visita. */
+  const marcarPendientesNoInspeccionadas = useCallback(
+    (motivo: string) => {
+      if (estaBloqueadaRef.current) return;
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => ({ ...prev, planillaEstaciones: marcarNoInspeccionadas(prev.planillaEstaciones, motivo, meta) }));
     },
     [estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
@@ -682,6 +690,7 @@ export function useEstacionesDrt({
     ubicarEstacionEnPlano,
     crearEstacionEnMapa,
     vincularEstacionesDelPlano,
+    marcarPendientesNoInspeccionadas,
     onLayoutCuerpoEstaciones,
     onLayoutTarjetaEstacion,
   };

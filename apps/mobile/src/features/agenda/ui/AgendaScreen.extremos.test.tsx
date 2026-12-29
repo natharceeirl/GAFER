@@ -27,6 +27,7 @@ import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sq
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useAgendaStore } from '../model/agenda';
+import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import { AgendaScreen } from './AgendaScreen';
 
@@ -162,6 +163,39 @@ describe('AgendaScreen con datos extremos', () => {
     expect(texto).not.toMatch(/undefined|null|NaN/);
     expect(texto).toContain('Z'); // nombre del técnico sin "null"
     expect(textosLargosSinTope()).toEqual([]);
+  });
+
+  it('al cerrarse un servicio en el servidor vuelve a pedir la agenda (saldos nuevos), una sola vez', async () => {
+    visitas = [visitaExtrema(1)];
+    const pedidas = vi.mocked(MobileApiClient.prototype.obtenerAgenda);
+    testRuntime.render(AgendaScreen);
+    await esperarCarga();
+    const antes = pedidas.mock.calls.length;
+    const pasada = async (ultimaPasada: string, estado: 'CERRADO' | 'SIN_PENDIENTES') => {
+      useSincronizacionStore.setState({ ultimaPasada, resultados: { s1: { servicioId: 's1', estado } as never } });
+      await esperarCarga();
+    };
+    await pasada('2026-12-28T10:00:00.000Z', 'SIN_PENDIENTES');
+    expect(pedidas.mock.calls.length).toBe(antes);
+    await pasada('2026-12-28T10:01:00.000Z', 'CERRADO');
+    expect(pedidas.mock.calls.length).toBe(antes + 1);
+    await pasada('2026-12-28T10:02:00.000Z', 'CERRADO');
+    expect(pedidas.mock.calls.length).toBe(antes + 1);
+    useSincronizacionStore.setState({ ultimaPasada: null, resultados: {} });
+  });
+
+  it('letra grande: la orden, la hora y el distintivo de la tarjeta bajan de línea en vez de salirse', async () => {
+    visitas = [visitaExtrema(1, { numeroOrden: 'ORD-LETRA', hora: '08:30' })];
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBe(1));
+    await esperarCarga();
+
+    const filas = testRuntime
+      .findAll((n) => n.type === 'View' && contenido(n).startsWith('ORD-LETRA') && contenido(n).includes('08:30 hrs'))
+      .map((n) => Object.assign({}, ...[n.props.style].flat(9).filter(Boolean)) as { flexDirection?: string; flexWrap?: string })
+      .filter((e) => e.flexDirection === 'row');
+    expect(filas.length).toBeGreaterThanOrEqual(2);
+    expect(filas.every((e) => e.flexWrap === 'wrap')).toBe(true);
   });
 
   it('300 sedes de muchos clientes con datos largos: agrupa, trunca y el conteo es correcto', async () => {

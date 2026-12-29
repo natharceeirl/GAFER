@@ -72,6 +72,8 @@ export interface InsumoAplicado {
   concentracion?: string;
   /** Vacía: el inventario no tiene lotes con stock. Ausente: el inventario no se descargó. */
   lotesDisponibles?: LoteDisponibleAgenda[];
+  /** Cuándo recibió el teléfono esos lotes (ISO); ausente en borradores anteriores. */
+  lotesActualizadosEn?: string;
   aplicado: boolean;
   lote: string;
   vencimiento: string;
@@ -598,7 +600,7 @@ export function crearFormularioCampo({
   const insumosAplicados: InsumoAplicado[] = [];
 
   // Solo se listan los insumos que el servicio tiene autorizados. La dosis real no se copia de la referencia ni se
-  // inventa la cantidad: el técnico declara cuánto aplicó. El lote se propone del inventario (lote único vigente) o, sin
+  // inventa la cantidad: el técnico declara cuánto aplicó. El lote se propone del inventario (el que vence primero) o, sin
   // inventario descargado, el de la última visita (D2a-2).
   const lotesPrevios = new Map((servicio.ultimaVisita?.insumos ?? []).map((i) => [i.insumoId, i]));
   for (const item of insumosConfig) {

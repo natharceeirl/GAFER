@@ -43,9 +43,13 @@ describe('BarraPasos de navegación directa', () => {
     { numero: 4, titulo: 'Fotos de evidencia', estado: 'sinRevisar', faltan: 0, texto: 'Sin revisar' },
   ];
 
-  afterEach(() => testRuntime.unmount());
+  afterEach(() => {
+    testRuntime.unmount();
+    rnTools.setWindowDimensions(400, 800);
+  });
 
   it('muestra los estados y permite saltar a cualquier paso hacia delante o atrás sin abrir la lista', () => {
+    rnTools.setWindowDimensions(320, 640);
     const onIrAlPaso = vi.fn();
     const onAbrirLista = vi.fn();
     testRuntime.render(ProgresoPasos, {
@@ -83,7 +87,21 @@ describe('BarraPasos de navegación directa', () => {
     expect(onAbrirLista).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [360, 1, 6, 'Prell.'],
+    [411, 1, 5, 'Prell.'],
+    [800, 1, 6, 'Prellenado'],
+    [1280, 1, 5, 'Prellenado'],
+    [800, 2, 6, 'Prell.'],
+  ])('con %i dp de ancho y letra x%i en %i pasos el estado dice «%s»', (ancho, letra, total, esperado) => {
+    rnTools.setWindowDimensions(ancho, 900, letra);
+    const lista: ResumenPaso[] = Array.from({ length: total }, (_, i) => ({ ...pasos[1], numero: i + 1 }));
+    testRuntime.render(BarraPasos, { pasoActual: 1, pasos: lista, intentoFinalizar: false, onIrAlPaso: vi.fn() });
+    expect(texto('segmento-paso-2')).toBe(`2${esperado}`);
+  });
+
   it('al intentar finalizar, el paso pendiente conserva su texto e icono de advertencia en rojo', () => {
+    rnTools.setWindowDimensions(320, 640);
     testRuntime.render(BarraPasos, { pasoActual: 2, pasos, intentoFinalizar: true, onIrAlPaso: vi.fn() });
     const pendiente = testRuntime.getByTestId('segmento-paso-3');
     expect(testRuntime.getTextContent(pendiente)).toContain('Pend.');

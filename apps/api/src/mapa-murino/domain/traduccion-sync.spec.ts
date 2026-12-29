@@ -271,6 +271,17 @@ describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla'
     expect(entradaDe(r)?.inspeccion).toMatchObject({ estadoEstacion: 'SIN_ACCESO' });
   });
 
+  it.each(['SIN_ACCESO', 'EXTRAVIADA'] as const)('%s: nadie la vio, así que no exige cebo ni estado físico', (estadoEstacion) => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, estadoEstacion, observaciones: 'Candado' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    expect(r.tipo).toBe('LISTA');
+    expect(entradaDe(r)?.inspeccion).toMatchObject({ estadoEstacion });
+    expect(entradaDe(r)?.inspeccion?.estadoFisico).toBeUndefined();
+  });
+
   it('una app anterior sin estado de planilla no lo inventa', () => {
     const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
     expect(entradaDe(r)?.inspeccion).not.toHaveProperty('estadoEstacion');

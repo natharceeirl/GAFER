@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { Icono, estiloFilaIcono } from '../../../../shared/ui';
+import { Chip } from '../../../../shared/ui';
 import { OPCIONES_VISIBLES, filtrarOpciones, opcionesVisibles } from '../../model/catalogos-texto';
 
 export interface SelectorCatalogoTextoProps {
@@ -37,32 +37,24 @@ export const SelectorCatalogoTexto: React.FC<SelectorCatalogoTextoProps> = ({ ti
         {visibles.map((texto) => {
           const activo = marcados.includes(texto);
           return (
-            <TouchableOpacity
+            <Chip
               key={texto}
+              rol="checkbox"
               testID={`catalogo-${clave}-chip`}
+              etiqueta={texto}
+              seleccionado={activo}
               onPress={() => onAlternar(texto)}
-              style={[estilos.chip, activo && estilos.chipActivo]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-              accessibilityLabel={texto}
-            >
-              <View style={estiloFilaIcono}>
-                <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
-                <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{texto}</Text>
-              </View>
-            </TouchableOpacity>
+            />
           );
         })}
         {opciones.length > OPCIONES_VISIBLES ? (
-          <TouchableOpacity
+          <Chip
+            rol="button"
             testID={`catalogo-${clave}-ver-todos`}
+            etiqueta={`Ver todos (${opciones.length})`}
+            accesibleEtiqueta={`Ver todos los ${opciones.length} de ${titulo}`}
             onPress={() => setAbierto(true)}
-            style={[estilos.chip, estilos.chipVerTodos]}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver todos los ${opciones.length} de ${titulo}`}
-          >
-            <Text style={estilos.textoVerTodos}>Ver todos ({opciones.length})</Text>
-          </TouchableOpacity>
+          />
         ) : null}
       </View>
 
@@ -87,20 +79,15 @@ export const SelectorCatalogoTexto: React.FC<SelectorCatalogoTextoProps> = ({ ti
               {coincidencias.map((texto) => {
                 const activo = marcados.includes(texto);
                 return (
-                  <TouchableOpacity
+                  <Chip
                     key={texto}
+                    rol="checkbox"
                     testID={`catalogo-${clave}-fila`}
+                    etiqueta={texto}
+                    seleccionado={activo}
                     onPress={() => onAlternar(texto)}
-                    style={[estilos.fila, activo && estilos.chipActivo]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: activo }}
-                    accessibilityLabel={texto}
-                  >
-                    <View style={estiloFilaIcono}>
-                      <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
-                      <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{texto}</Text>
-                    </View>
-                  </TouchableOpacity>
+                    style={estilos.fila}
+                  />
                 );
               })}
             </ScrollView>
@@ -123,23 +110,8 @@ export const SelectorCatalogoTexto: React.FC<SelectorCatalogoTextoProps> = ({ ti
 const estilos = StyleSheet.create({
   etiqueta: { fontSize: TOKENS.fs.cuerpo, ...fuente('800'), color: TOKENS.inkSoft, marginTop: 8, marginBottom: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: {
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    marginBottom: 4,
-  },
-  chipActivo: { backgroundColor: TOKENS.verdeInk, borderColor: TOKENS.marca },
-  chipVerTodos: { borderStyle: 'dashed' },
-  textoChip: { fontSize: TOKENS.fs.cuerpo, ...fuente('400'), color: TOKENS.ink },
-  textoChipActivo: { color: TOKENS.marca, ...fuente('700') },
-  textoVerTodos: { fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.marca },
   fondo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 16 },
-  hoja: { backgroundColor: TOKENS.sobreColor, borderRadius: TOKENS.radius, padding: 16, maxHeight: '85%' },
+  hoja: { backgroundColor: TOKENS.sobreColor, borderRadius: TOKENS.radius, padding: 16, maxHeight: '85%', width: '100%', maxWidth: 640, alignSelf: 'center' },
   tituloHoja: { fontSize: TOKENS.fs.cuerpo, ...fuente('800'), color: TOKENS.ink, marginBottom: 8 },
   buscador: {
     minHeight: TOKENS.toque,
@@ -151,16 +123,7 @@ const estilos = StyleSheet.create({
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
   },
-  fila: {
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    marginBottom: 6,
-  },
+  fila: { marginBottom: 6 },
   vacio: { fontSize: TOKENS.fs.cuerpo, color: TOKENS.inkSoft, paddingVertical: 12 },
   cerrar: {
     minHeight: TOKENS.toquePrincipal,

@@ -27,6 +27,8 @@ import { traducirRechazo } from '../../../shared/api/mensajes-rechazo';
 interface EstadoSincronizacion {
   sincronizando: boolean;
   ultimaPasada: string | null;
+  /** En la última pasada el servidor no respondió nada: no hay hora de envío que mostrar. */
+  sinConexion: boolean;
   resultados: Record<string, ResultadoSincronizacionServicio>;
   /** Planos creados en el teléfono sin terminar de subir, y planos rechazados por el servidor. */
   planosPendientes: number;
@@ -73,6 +75,7 @@ const estadosDeEnvioIncompleto = new Set<ResultadoSincronizacionServicio['estado
 const estadoInicial = {
   sincronizando: false,
   ultimaPasada: null,
+  sinConexion: false,
   resultados: {},
   planosPendientes: 0,
   planosConError: 0,
@@ -208,9 +211,9 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
 
       const api = deps?.api ?? new MobileApiClient();
       // Catálogos de texto para el Diagnóstico sin conexión: reemplazo completo en cada pasada (no falla nunca).
-      await refrescarCatalogosTexto({ api: api as Partial<ClienteCatalogosTexto>, repo: catalogosRepo ?? new CatalogosTextoCacheRepository(), token });
+      const llegaronCatalogos = await refrescarCatalogosTexto({ api: api as Partial<ClienteCatalogosTexto>, repo: catalogosRepo ?? new CatalogosTextoCacheRepository(), token });
       // Etiquetas de códigos fijos y campos personalizados del formulario (§4.5, §13): mismo criterio.
-      await refrescarConfiguracionFormulario({
+      const llegoConfiguracion = await refrescarConfiguracionFormulario({
         api: api as Partial<ClienteConfiguracionFormulario>,
         repo: configuracionRepo ?? new ConfiguracionFormularioCacheRepository(),
         token,
@@ -241,6 +244,8 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
 
       set((estado) => ({
         ultimaPasada: new Date().toISOString(),
+        sinConexion: 'obtenerCatalogosTexto' in api && !llegaronCatalogos && !llegoConfiguracion
+          && resultados.every((r) => r.estado === 'ERROR' || r.estado === 'SIN_PENDIENTES'),
         resultados: {
           ...estado.resultados,
           ...Object.fromEntries(resultados

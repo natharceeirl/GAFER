@@ -23,6 +23,13 @@ import { AvisoPlanoRechazado, TEXTO_PLANO_RECHAZADO } from './AvisoPlanoRechazad
 
 export const TEXTO_PLANO_VACIO = 'Toma una foto del plano del local para ubicar las estaciones';
 export const TEXTO_PLANO_PENDIENTE = 'Plano pendiente de subir';
+
+/** Sin señal basta decir que está pendiente (la barra superior ya avisa); solo un motivo distinto se muestra. */
+export function textoPlanoPendiente(ultimoError: string | null | undefined): string {
+  return ultimoError && !/^No se pudo conectar/.test(ultimoError)
+    ? `${TEXTO_PLANO_PENDIENTE} (se reintentará: ${ultimoError})`
+    : TEXTO_PLANO_PENDIENTE;
+}
 export { TEXTO_PLANO_RECHAZADO };
 
 type Temporizador = number;
@@ -286,12 +293,11 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
           <AvisoPlanoRechazado plano={plano} onReintentar={onReintentarPlano} />
           {plano.pendiente ? (
             <Text testID="mapa-plano-pendiente" style={styles.textoPendiente}>
-              {TEXTO_PLANO_PENDIENTE}
-              {plano.local?.ultimoError ? ` (se reintentará: ${plano.local.ultimoError})` : ''}
+              {textoPlanoPendiente(plano.local?.ultimoError)}
             </Text>
           ) : null}
           {datosPlano?.desactualizado ? (
-            <Text style={styles.nota}>Colores de la última visita guardada en el teléfono (sin conexión).</Text>
+            <Text style={styles.nota}>Colores de la última visita guardada en el teléfono.</Text>
           ) : null}
 
           {datosPlano && textoEstadoImagen(estadoImagenPlano(plano, datosPlano, cargandoDatos)) ? (

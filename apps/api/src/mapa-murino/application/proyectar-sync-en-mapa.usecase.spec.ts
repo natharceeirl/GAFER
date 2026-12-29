@@ -35,14 +35,15 @@ async function armar(planos: string[] = [P1]) {
   sync.sembrarInspeccion(INSP, { proyectoId: PROYECTO, visitaId: 'v1' });
   const imagenes = new ImagenPlanoRepositoryMemory();
   let n = 0;
+  const registrar = new RegistrarVisitaMapaUseCase(mapa);
   const uc = new ProyectarSyncEnMapaUseCase(
     mapa,
     sync,
-    new RegistrarVisitaMapaUseCase(mapa),
+    registrar,
     () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
     imagenes,
   );
-  return { mapa, sync, imagenes, uc, obtener: new ObtenerMapaVisitaUseCase(mapa) };
+  return { mapa, sync, imagenes, uc, registrar, obtener: new ObtenerMapaVisitaUseCase(mapa) };
 }
 
 describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
@@ -135,19 +136,44 @@ describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
       estado: 'PENDIENTE',
       visitaId: 'v1',
       planos: [],
-      motivos: [`El técnico ${OTRO_TECNICO} no es el titular de la visita: solo el titular registra su mapa murino`],
+      motivos: [`El técnico ${OTRO_TECNICO} no es el titular de la visita ni participa en su inspección: no registra su mapa murino`],
     });
     expect(espia).not.toHaveBeenCalled();
   });
 
-  it('en una visita sin titular un técnico no escribe el mapa; un Supervisor sí', async () => {
-    const { uc, mapa, sync } = await armar();
-    mapa.sembrarVisita({ id: 'v3', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
-    sync.sembrarInspeccion('i3', { proyectoId: PROYECTO, visitaId: 'v3' });
-    const delTecnico = await uc.ejecutar('i3', [instalar(1)], { hayCambios: true });
-    expect(delTecnico.estado).toBe('PENDIENTE');
-    expect(delTecnico.motivos[0]).toContain('no tiene técnico titular');
-    expect((await uc.ejecutar('i3', [instalar(1, {}, SUPERVISOR)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
+  describe('visita sin titular: la atiende cualquier técnico activo (spec v6 §4 y §9)', () => {
+    async function armarSinTitular() {
+      const ctx = await armar();
+      ctx.mapa.sembrarVisita({ id: 'v3', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
+      ctx.sync.sembrarInspeccion('i3', { proyectoId: PROYECTO, visitaId: 'v3' });
+      return ctx;
+    }
+
+    it('el técnico escribe el mapa a su nombre y la visita sigue sin titular', async () => {
+      const { uc, mapa, registrar } = await armarSinTitular();
+      const espia = jest.spyOn(registrar, 'ejecutar');
+      expect(await uc.ejecutar('i3', [instalar(1)], { hayCambios: true })).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v3', planos: [P1], motivos: [] });
+      expect(espia.mock.calls[0][3]).toEqual({ id: TECNICO, cargo: 'TECNICO_OPERADOR' });
+      expect((await mapa.buscarVisita('v3'))?.tecnicoTitularId).toBeNull();
+    });
+
+    it('un mapa que quedó PENDIENTE por la regla anterior se proyecta con el siguiente lote, aunque no traiga cambios', async () => {
+      const { uc, sync } = await armarSinTitular();
+      await sync.guardarEstado('i3', { estado: 'PENDIENTE', visitaId: 'v3', planos: [], motivos: ['La visita no tiene técnico titular'] });
+      expect((await uc.ejecutar('i3', [instalar(1)], { hayCambios: false })).estado).toBe('ACTUALIZADO');
+    });
+
+    it('un Supervisor también', async () => {
+      const { uc } = await armarSinTitular();
+      expect((await uc.ejecutar('i3', [instalar(1, {}, SUPERVISOR)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
+    });
+  });
+
+  it('un técnico que ya participa en la inspección de la visita de otro titular escribe el mapa; la visita conserva su titular', async () => {
+    const { uc, mapa } = await armar();
+    mapa.sembrarParticipantes('v1', [OTRO_TECNICO]);
+    expect((await uc.ejecutar(INSP, [instalar(1), instalar(2, {}, OTRO_TECNICO)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
+    expect((await mapa.buscarVisita('v1'))?.tecnicoTitularId).toBe(TECNICO);
   });
 
   it('un Supervisor que sincroniza la visita de otro titular escribe el mapa', async () => {

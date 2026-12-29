@@ -1,7 +1,8 @@
 import React from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { TipoTrampaDrt, TipoTrampaDrtSchema } from '@gafer/contracts';
 import { enteroOVacio, LABELS_TRAMPA, pasosDrtStyles as styles, textoNumero } from './constantes';
+import { Chip } from '../../../../../shared/ui';
 
 export interface PasoTrampasDrtProps {
   tipoTrampa: TipoTrampaDrt | undefined;
@@ -30,19 +31,14 @@ export const PasoTrampasDrt: React.FC<PasoTrampasDrtProps> = ({
       {TipoTrampaDrtSchema.options.map((tt) => {
         const seleccionado = tipoTrampa === tt;
         return (
-          <TouchableOpacity
+          <Chip
             key={`trampa-${tt}`}
             testID={`chip-trampa-${tt}`}
-            disabled={bloqueada}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: seleccionado, disabled: bloqueada }}
-            style={[styles.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+            etiqueta={LABELS_TRAMPA[tt]}
+            seleccionado={seleccionado}
+            deshabilitado={bloqueada}
             onPress={() => onCambiarTipoTrampa(tt)}
-          >
-            <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
-              {LABELS_TRAMPA[tt]}
-            </Text>
-          </TouchableOpacity>
+          />
         );
       })}
     </View>

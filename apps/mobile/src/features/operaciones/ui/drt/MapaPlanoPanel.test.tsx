@@ -16,7 +16,7 @@ vi.mock('../../../../shared/ui/selector-sistema', () => ({ abrirSelectorSistema:
 import { claveEstacion, crearEstacionDrt } from '../../model/estaciones-drt';
 import { construirEstacionesServidor, type EstacionMapa } from '../../model/mapa-estaciones';
 import type { DatosPlanoMapa, PlanoMapa } from '../../model/mapa-murino.service';
-import { TEXTO_PLANO_PENDIENTE, TEXTO_PLANO_RECHAZADO, TEXTO_PLANO_VACIO } from './MapaPlanoPanel';
+import { TEXTO_PLANO_PENDIENTE, textoPlanoPendiente, TEXTO_PLANO_RECHAZADO, TEXTO_PLANO_VACIO } from './MapaPlanoPanel';
 import { PasoEstacionesDrt, type PasoEstacionesDrtProps } from './pasos/PasoEstacionesDrt';
 
 const PLANO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -118,6 +118,14 @@ const operacionesPicture = () =>
   testRuntime
     .findAll((n) => n.type === 'SkiaPicture')
     .flatMap((nodo) => (nodo.props.picture as { operaciones: { tipo: string; color?: string; estilo?: number }[] } | undefined)?.operaciones ?? []);
+
+describe('texto del plano pendiente', () => {
+  it('sin señal no repite el error de conexión; otro motivo sí se muestra', () => {
+    expect(textoPlanoPendiente('No se pudo conectar para crear el plano en http://10.0.2.2:3000')).toBe(TEXTO_PLANO_PENDIENTE);
+    expect(textoPlanoPendiente(null)).toBe(TEXTO_PLANO_PENDIENTE);
+    expect(textoPlanoPendiente('Imagen demasiado grande')).toContain('se reintentará: Imagen demasiado grande');
+  });
+});
 
 describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
   beforeEach(() => vi.useFakeTimers());

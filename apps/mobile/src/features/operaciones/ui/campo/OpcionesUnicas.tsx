@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Chip } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 
@@ -29,17 +30,14 @@ export const OpcionesUnicas: React.FC<OpcionesUnicasProps> = ({ etiqueta, prefij
         {lista.map((opcion) => {
           const activa = valor === opcion;
           return (
-            <TouchableOpacity
+            <Chip
               key={opcion}
               testID={`${prefijo}-${opcion}`}
+              etiqueta={opcion}
+              accesibleEtiqueta={`${etiqueta.replace(/\s*\(\*\)$/, '')}: ${opcion}`}
+              seleccionado={activa}
               onPress={() => onCambio(opcional && activa ? '' : opcion)}
-              style={[estilos.boton, activa && estilos.botonActivo]}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: activa }}
-              accessibilityLabel={`${etiqueta.replace(/\s*\(\*\)$/, '')}: ${opcion}`}
-            >
-              <Text style={[estilos.texto, activa && estilos.textoActivo]}>{opcion}</Text>
-            </TouchableOpacity>
+            />
           );
         })}
       </View>
@@ -52,20 +50,5 @@ const estilos = StyleSheet.create({
   etiqueta: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.inkSoft, marginBottom: 4 },
   fila: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
   conError: { borderWidth: 1, borderColor: TOKENS.rojo, borderRadius: TOKENS.radius, padding: 4 },
-  boton: {
-    flexGrow: 1,
-    minWidth: 80,
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-  },
-  botonActivo: { backgroundColor: TOKENS.marca, borderColor: TOKENS.marca },
-  texto: { fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.ink },
-  textoActivo: { color: TOKENS.sobreColor },
   error: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.rojo, marginTop: -6, marginBottom: 8 },
 });

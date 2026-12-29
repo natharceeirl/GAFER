@@ -184,7 +184,8 @@ export function aplicarCeboAEstacion(
   meta?: MetadataActualizacionEstacion,
 ): ItemEstacionPlanilla {
   const gramos = cebo.cantidadGramos;
-  const recalcular = Boolean(est.huboConsumo && est.porcentajeConsumo && gramos && gramos > 0);
+  // Cambiar solo el lote o la formulación no toca lo consumido ni lo que el técnico repuso.
+  const recalcular = gramos !== est.cantidadGramos && Boolean(est.huboConsumo && est.porcentajeConsumo && gramos && gramos > 0);
   const consumo = recalcular ? calcularConsumoGramos(gramos as number, est.porcentajeConsumo as NonNullable<typeof est.porcentajeConsumo>) : undefined;
   return {
     ...est,
@@ -247,6 +248,24 @@ export function inferirTipoTrampaDesdeEstaciones(
     inferido = tipo;
   }
   return inferido;
+}
+
+/**
+ * Tipo de trampa del acta según las estaciones. `origen` es quién lo puso en esta sesión: lo elegido por el técnico no se
+ * toca; lo propuesto sigue a las estaciones; de un borrador reabierto solo se corrige «Ninguna» si ya hay trampas.
+ * Con tipos mezclados queda sin definir para que el técnico elija el principal.
+ */
+export function tipoTrampaSegunEstaciones(
+  actual: TipoTrampaDrt | undefined,
+  estaciones: Parameters<typeof inferirTipoTrampaDesdeEstaciones>[0],
+  origen: 'auto' | 'manual' | undefined,
+): TipoTrampaDrt | undefined {
+  if (origen === 'manual') return actual;
+  const inferido = inferirTipoTrampaDesdeEstaciones(estaciones);
+  if (!inferido) return actual;
+  const contradice = actual === 'NINGUNA' && inferido !== 'NINGUNA';
+  if (actual && origen !== 'auto' && !contradice) return actual;
+  return inferido === 'OTRA' ? undefined : inferido;
 }
 
 export interface ResultadosCalculados extends Record<CampoResultado, number> {
@@ -364,7 +383,7 @@ function formulacionDe(i: InsumoConfigLeve): TipoCeboDrt | undefined {
 
 /**
  * Cebo de la visita a partir del insumo raticida autorizado del servicio y del cebo de la última visita (§8.2). La
- * formulación y los gramos salen de la última visita (o de la dosis del catálogo); el lote, del único lote vigente del
+ * formulación y los gramos salen de la última visita (o de la dosis del catálogo); el lote, del que vence primero en el
  * inventario o, sin inventario descargado, del de la última visita (D2a-2).
  */
 export function ceboVisitaDesdeInsumos(
@@ -421,6 +440,16 @@ export function drtLocalDesdeActa(acta: ActaServicioDrtBorrador | undefined): Dr
 export function mesAnio(fecha: string | undefined): string {
   const m = fecha ? /^(\d{4})-(\d{2})-\d{2}$/.exec(fecha) : null;
   return m ? `${m[2]}/${m[1]}` : '';
+}
+
+/** Primer dato obligatorio que le falta al cebo de la visita, con su artículo; `undefined` si está completo. */
+export function faltaEnCeboVisita(
+  cebo: Pick<CeboVisita, 'tipoCebo' | 'cantidadGramos' | 'lote' | 'vencimiento'>,
+): string | undefined {
+  if (!cebo.tipoCebo) return 'la formulación';
+  if (!(cebo.cantidadGramos && cebo.cantidadGramos > 0)) return 'la cantidad';
+  if (!cebo.lote.trim()) return 'el lote';
+  return cebo.vencimiento ? undefined : 'el vencimiento del lote';
 }
 
 /** "Bloque 10g · 20 g · Lote X · vence 05/2027"; lo que falta se omite. */
@@ -506,9 +535,12 @@ export function ceboVisitaEnActa(
 ): ActaServicioDrtBorrador {
   if (!cebo) return acta;
   const { lotes: _l, componenteActivo: _c, tipoCeboOtro: _o, ...resto } = acta;
-  const lotes = lotesDeCebo(cebo);
+  const usados = cebosPorLote(acta, cebo);
+  // El lote declara lo aplicado: sin cebo instalado ni repuesto (evaluación, visita sin consumo) no se declara ninguno.
+  const nadaAplicado = acta.planillaEstaciones.length > 0 && !usados.some((u) => u.gramos > 0);
+  const lotes = nadaAplicado ? [] : lotesDeCebo(cebo);
   // Un lote usado solo en alguna estación también se lista.
-  for (const usado of cebosPorLote(acta, cebo)) {
+  for (const usado of usados) {
     if (!(usado.gramos > 0) || !usado.lote || lotes.some((l) => claveLote(l.lote) === usado.clave)) continue;
     lotes.push({ lote: usado.lote, ...(usado.vencimiento ? { vencimiento: usado.vencimiento } : {}) });
   }

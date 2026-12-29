@@ -5,6 +5,7 @@ import {
   limpiarDni,
   type IntegrantePersonal,
 } from '../../model/personal-firmas';
+import { Chip } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 
@@ -106,37 +107,31 @@ export const PersonalServicio: React.FC<PersonalServicioProps> = ({
                   {CARGOS_PERSONAL.map((cargo) => {
                     const activo = !modoOtro && integrante.cargo === cargo;
                     return (
-                      <TouchableOpacity
+                      <Chip
                         key={cargo}
                         testID={`integrante-${idx}-cargo-${cargo}`}
-                        disabled={bloqueado}
+                        etiqueta={cargo}
+                        accesibleEtiqueta={`Cargo ${cargo}`}
+                        seleccionado={activo}
+                        deshabilitado={bloqueado}
                         onPress={() => {
                           setOtroAbierto((prev) => ({ ...prev, [idx]: false }));
                           actualizar(idx, { cargo });
                         }}
-                        style={[styles.chip, activo && styles.chipActivo]}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: activo }}
-                        accessibilityLabel={`Cargo ${cargo}`}
-                      >
-                        <Text style={[styles.textoChip, activo && styles.textoChipActivo]}>{cargo}</Text>
-                      </TouchableOpacity>
+                      />
                     );
                   })}
-                  <TouchableOpacity
+                  <Chip
                     testID={`integrante-${idx}-cargo-otro`}
-                    disabled={bloqueado}
+                    etiqueta="Otro"
+                    accesibleEtiqueta="Otro cargo"
+                    seleccionado={modoOtro}
+                    deshabilitado={bloqueado}
                     onPress={() => {
                       setOtroAbierto((prev) => ({ ...prev, [idx]: true }));
                       if (CARGOS_PERSONAL.includes(integrante.cargo)) actualizar(idx, { cargo: '' });
                     }}
-                    style={[styles.chip, modoOtro && styles.chipActivo]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: modoOtro }}
-                    accessibilityLabel="Otro cargo"
-                  >
-                    <Text style={[styles.textoChip, modoOtro && styles.textoChipActivo]}>Otro</Text>
-                  </TouchableOpacity>
+                  />
                 </View>
                 {modoOtro ? (
                   <TextInput
@@ -281,28 +276,6 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radius,
     padding: 4,
     backgroundColor: TOKENS.rojoInk,
-  },
-  chip: {
-    minHeight: ALTO_BOTON,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: TOKENS.sobreColor,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-  },
-  chipActivo: {
-    backgroundColor: TOKENS.marca,
-    borderColor: TOKENS.marca,
-  },
-  textoChip: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('700'),
-    color: TOKENS.ink,
-  },
-  textoChipActivo: {
-    color: TOKENS.sobreColor,
   },
   input: {
     backgroundColor: TOKENS.sobreColor,

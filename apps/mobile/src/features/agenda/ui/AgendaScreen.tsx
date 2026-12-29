@@ -47,7 +47,7 @@ import { avisar } from '../../../shared/ui/AvisoBreve';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
-import { Button, AlertBanner, Icono } from '../../../shared/ui';
+import { Button, AlertBanner, Chip, Icono } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import { log } from '../../../shared/log';
@@ -167,14 +167,19 @@ export const AgendaScreen: React.FC = () => {
     recargarAgendaYSedes();
   }, [recargarAgendaYSedes]);
 
+  // Al volver la señal se refresca la copia guardada; al cerrarse un servicio, también: el saldo de los lotes ya es otro.
+  const cerradosVistosRef = useRef(new Set<string>());
   const ultimaPasadaRef = useRef<string | null>(ultimaPasada);
   useEffect(() => {
     if (!ultimaPasada || ultimaPasada === ultimaPasadaRef.current) return;
     ultimaPasadaRef.current = ultimaPasada;
-    if (agendaDesactualizada || sedesDesactualizadas) {
+    const cerrados = Object.values(resultadosSync).filter((r) => r.estado === 'CERRADO').map((r) => r.servicioId);
+    const recienCerrado = cerrados.some((id) => !cerradosVistosRef.current.has(id));
+    cerradosVistosRef.current = new Set(cerrados);
+    if (agendaDesactualizada || sedesDesactualizadas || recienCerrado) {
       recargarAgendaYSedes();
     }
-  }, [ultimaPasada, agendaDesactualizada, sedesDesactualizadas, recargarAgendaYSedes]);
+  }, [ultimaPasada, resultadosSync, agendaDesactualizada, sedesDesactualizadas, recargarAgendaYSedes]);
 
   // Mapa Murino sin señal: los planos (lista, imagen y último mapa) de los proyectos de la agenda quedan en el teléfono.
   usePrecargaPlanos(items.map((i) => i.proyectoId), token);
@@ -1171,46 +1176,22 @@ export const AgendaScreen: React.FC = () => {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.chipsServiciosFila}
             >
-              <TouchableOpacity
+              <Chip
                 testID="chip-filtro-servicio-TODOS"
-                style={[
-                  styles.chipFiltroServicio,
-                  filtroTipoServicioSede === null && styles.chipFiltroServicioActivo,
-                ]}
+                etiqueta="Todos"
+                seleccionado={filtroTipoServicioSede === null}
                 onPress={() => setFiltroTipoServicioSede(null)}
-                accessibilityRole="button"
-              >
-                <Text
-                  style={[
-                    styles.textoChipFiltroServicio,
-                    filtroTipoServicioSede === null && styles.textoChipFiltroServicioActivo,
-                  ]}
-                >
-                  Todos
-                </Text>
-              </TouchableOpacity>
+              />
               {tiposServicioSedes.map((tipo) => {
                 const activo = filtroTipoServicioSede === tipo;
                 return (
-                  <TouchableOpacity
+                  <Chip
                     key={tipo}
                     testID={`chip-filtro-servicio-${tipo}`}
-                    style={[
-                      styles.chipFiltroServicio,
-                      activo && styles.chipFiltroServicioActivo,
-                    ]}
+                    etiqueta={tipo}
+                    seleccionado={activo}
                     onPress={() => setFiltroTipoServicioSede(activo ? null : tipo)}
-                    accessibilityRole="button"
-                  >
-                    <Text
-                      style={[
-                        styles.textoChipFiltroServicio,
-                        activo && styles.textoChipFiltroServicioActivo,
-                      ]}
-                    >
-                      {tipo}
-                    </Text>
-                  </TouchableOpacity>
+                  />
                 );
               })}
             </ScrollView>
@@ -1458,7 +1439,7 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panel,
     borderWidth: 1.5,
     borderColor: TOKENS.marca,
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1497,7 +1478,7 @@ const styles = StyleSheet.create({
     color: TOKENS.ink,
   },
   modalBorradoresCerrar: {
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
@@ -1550,7 +1531,7 @@ const styles = StyleSheet.create({
   },
   botonAbrirActaDrt: {
     backgroundColor: TOKENS.marca,
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1565,7 +1546,7 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panel,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1657,28 +1638,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     paddingVertical: 2,
-  },
-  chipFiltroServicio: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    borderRadius: TOKENS.radiusSm,
-    borderWidth: 1.5,
-    borderColor: TOKENS.ruleStrong,
-    backgroundColor: TOKENS.panelRaised,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipFiltroServicioActivo: {
-    backgroundColor: TOKENS.marca,
-    borderColor: TOKENS.marca,
-  },
-  textoChipFiltroServicio: {
-    fontSize: TOKENS.fs.etiqueta,
-    ...fuente('800'),
-    color: TOKENS.inkSoft,
-  },
-  textoChipFiltroServicioActivo: {
-    color: TOKENS.sobreColor,
   },
   cabeceraSeccionAgenda: {
     flexDirection: 'row',
@@ -1773,7 +1732,11 @@ const styles = StyleSheet.create({
     color: TOKENS.inkSoft,
     ...fuente('600'),
   },
+  // En tableta las tarjetas no se estiran a todo el ancho.
   listaContenido: {
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
     padding: 14,
   },
   fichaOrden: {
@@ -1794,6 +1757,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 8,
+    flexWrap: 'wrap',
+    gap: 8,
   },
   fichaOrdenInfo: {
     flex: 1,
@@ -1801,6 +1766,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexWrap: 'wrap',
   },
   numeroOrdenTexto: {
     fontSize: TOKENS.fs.nota,
@@ -1820,8 +1786,7 @@ const styles = StyleSheet.create({
   },
   badgeTitular: {
     flexShrink: 1,
-    maxWidth: '45%',
-    marginLeft: 8,
+    maxWidth: '100%',
     backgroundColor: TOKENS.verdeInk,
     borderColor: TOKENS.verde,
     borderWidth: 1,
@@ -1836,8 +1801,7 @@ const styles = StyleSheet.create({
   },
   badgeAbierta: {
     flexShrink: 1,
-    maxWidth: '45%',
-    marginLeft: 8,
+    maxWidth: '100%',
     backgroundColor: TOKENS.amarilloInk,
     borderColor: TOKENS.amarillo,
     borderWidth: 1,
@@ -1852,8 +1816,7 @@ const styles = StyleSheet.create({
   },
   badgeColega: {
     flexShrink: 1,
-    maxWidth: '45%',
-    marginLeft: 8,
+    maxWidth: '100%',
     backgroundColor: TOKENS.panelRaised,
     borderColor: TOKENS.ruleStrong,
     borderWidth: 1,

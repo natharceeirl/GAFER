@@ -179,7 +179,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
             <Text testID="titulo-nueva-estacion" style={estilos.tituloNueva} accessibilityRole="header">
               Tocar el plano crea:
             </Text>
-            <Text style={estilos.pistaNueva}>Elige el tipo y toca un espacio libre del plano.</Text>
+            <Text style={estilos.pistaNueva}>Elija el tipo y toque un espacio libre del plano.</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Tipo de estación nueva">
               {TIPOS_DISPOSITIVO.map((t) => {
                 const elegido = t === tipoNuevo;
@@ -392,7 +392,7 @@ const estilos = StyleSheet.create({
   textoFlexible: { flexShrink: 1 },
   filaPlanos: { gap: TOKENS.esp.sm, alignItems: 'center' },
   chipTipo: {
-    minHeight: 40,
+    minHeight: TOKENS.toque,
     paddingHorizontal: TOKENS.esp.md,
     alignItems: 'center',
     justifyContent: 'center',

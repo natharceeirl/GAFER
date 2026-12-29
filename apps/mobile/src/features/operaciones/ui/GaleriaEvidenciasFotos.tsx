@@ -13,6 +13,7 @@ import { FotoEvidenciaDrt } from '@gafer/contracts';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import { Icono, estiloFilaIcono } from '../../../shared/ui/Icono';
+import { StatusBadge } from '../../../shared/ui/StatusBadge';
 import { avisar } from '../../../shared/ui/AvisoBreve';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { bytesABase64 } from '../../../shared/utils/base64';
@@ -358,30 +359,18 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     const cumpleC15 = validarTamanoC15(foto.tamanoBytes);
     return (
       <View style={styles.filaBadges}>
-        <View
-          style={[
-            styles.badgeTamano,
-            {
-              backgroundColor: cumpleC15 ? TOKENS.verdeInk : TOKENS.rojoInk,
-              borderColor: cumpleC15 ? TOKENS.verde : TOKENS.rojo,
-            },
-          ]}
-        >
-          <Text style={[styles.badgeTamanoTexto, { color: cumpleC15 ? TOKENS.verde : TOKENS.rojo }]}>
-            {formatearKBytes(foto.tamanoBytes)} de 1 MB
-          </Text>
-        </View>
-        <View testID={`badge-c15-${foto.id}`} style={[styles.badgeC15, !cumpleC15 && styles.badgeC15Invalido]}>
-          <Text style={[styles.badgeC15Texto, !cumpleC15 && styles.badgeC15TextoInvalido]}>
-            {cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
-          </Text>
-        </View>
+        <StatusBadge tono={cumpleC15 ? 'ok' : 'error'} texto={`${formatearKBytes(foto.tamanoBytes)} de 1 MB`} />
+        <StatusBadge
+          testID={`badge-c15-${foto.id}`}
+          tono={cumpleC15 ? 'ok' : 'error'}
+          texto={cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
+        />
         {ESTADO_ENVIO_VISIBLE[estadosEnvio[foto.id]] ? (
-          <View testID={`estado-envio-${foto.id}`} style={[styles.badgeC15, styles.badgeC15Invalido]}>
-            <Text style={[styles.badgeC15Texto, styles.badgeC15TextoInvalido]}>
-              {ESTADO_ENVIO_VISIBLE[estadosEnvio[foto.id]]}
-            </Text>
-          </View>
+          <StatusBadge
+            testID={`estado-envio-${foto.id}`}
+            tono="error"
+            texto={ESTADO_ENVIO_VISIBLE[estadosEnvio[foto.id]] as string}
+          />
         ) : null}
       </View>
     );
@@ -766,7 +755,7 @@ const styles = StyleSheet.create({
     color: TOKENS.sobreColor,
   },
   visorBotonCerrar: {
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 16,
     borderRadius: TOKENS.radiusSm,
     backgroundColor: TOKENS.panel,
@@ -796,36 +785,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     alignItems: 'center',
-  },
-  badgeTamano: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1,
-  },
-  badgeTamanoTexto: {
-    fontSize: TOKENS.fs.nota,
-    ...fuente('800'),
-  },
-  badgeC15: {
-    backgroundColor: TOKENS.verdeInk,
-    borderColor: TOKENS.verde,
-    borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: TOKENS.radius,
-  },
-  badgeC15Invalido: {
-    backgroundColor: TOKENS.rojoInk,
-    borderColor: TOKENS.rojo,
-  },
-  badgeC15Texto: {
-    color: TOKENS.verde,
-    fontSize: TOKENS.fs.nota,
-    ...fuente('800'),
-  },
-  badgeC15TextoInvalido: {
-    color: TOKENS.rojo,
   },
   rutaFoto: {
     fontSize: TOKENS.fs.nota,

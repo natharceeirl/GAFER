@@ -15,11 +15,11 @@ import {
   marcoDelPlano,
 } from "../../../model/mapa-marco";
 import { MapaPlanoCanvas, type ModoMapa } from "../MapaPlanoCanvas";
+import { textoPlanoPendiente } from "../MapaPlanoPanel";
 import { textoEstadoImagen } from "../texto-imagen-plano";
 import { ALTO_TOQUE, TEXTO_CAMPO } from "./PanelEstacion";
 import { AvisoPlanoRechazado, TEXTO_PLANO_RECHAZADO } from "../AvisoPlanoRechazado";
 
-export const TEXTO_PLANO_PENDIENTE = "Plano pendiente de subir";
 export { TEXTO_PLANO_RECHAZADO };
 
 export interface AvisoMapa {
@@ -37,6 +37,8 @@ export interface MapaRecorridoProps {
   seleccionada: number | null;
   modo: ModoMapa;
   soloLectura: boolean;
+  /** La ficha ocupa parte de la pantalla: el mapa queda bajo y muestra menos botones. */
+  controlesReducidos?: boolean;
   enfocar: { numero: number; nonce: number } | null;
   /** Indicación para editar o ubicar una estación existente en el plano. */
   ayuda: string | null;
@@ -65,6 +67,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
   seleccionada,
   modo,
   soloLectura,
+  controlesReducidos,
   enfocar,
   ayuda,
   aviso,
@@ -91,15 +94,12 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
       <AvisoPlanoRechazado plano={plano} onReintentar={onReintentarPlano} />
       {plano.pendiente ? (
         <Text testID="mapa-plano-pendiente" style={estilos.pendiente}>
-          {TEXTO_PLANO_PENDIENTE}
-          {plano.local?.ultimoError
-            ? ` (se reintentará: ${plano.local.ultimoError})`
-            : ""}
+          {textoPlanoPendiente(plano.local?.ultimoError)}
         </Text>
       ) : null}
       {datosPlano?.desactualizado ? (
         <Text style={estilos.nota}>
-          Colores de la última visita guardada en el teléfono (sin conexión).
+          Colores de la última visita guardada en el teléfono.
         </Text>
       ) : null}
       {avisoImagen ? (
@@ -124,6 +124,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
         <MapaPlanoCanvas
           key={plano.id}
           llenar
+          controlesReducidos={controlesReducidos}
           modo={modo}
           imagenUri={datosPlano?.imagenUri ?? null}
           marco={marcoDelPlano(plano, datosPlano)}
@@ -167,11 +168,15 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
           <View
             testID="mapa-aviso"
             style={estilos.aviso}
+            pointerEvents="box-none"
             accessibilityLiveRegion="polite"
           >
-            <Text style={estilos.avisoTexto} numberOfLines={2}>
-              {aviso.texto}
-            </Text>
+            {/* La vista que lo envuelve deja pasar el toque: en Android el texto por sí solo se lo queda. */}
+            <View style={estilos.avisoCaja} pointerEvents="none">
+              <Text style={estilos.avisoTexto} numberOfLines={2}>
+                {aviso.texto}
+              </Text>
+            </View>
             {aviso.puedeDeshacer ? (
               <Pressable
                 testID="mapa-deshacer"
@@ -260,6 +265,7 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.ink,
     borderRadius: 28,
   },
+  avisoCaja: { flexShrink: 1, minWidth: 0 },
   avisoTexto: {
     flexShrink: 1,
     minWidth: 0,

@@ -127,7 +127,8 @@ export function historialReciente(
 }
 
 /**
- * Monitoreo: estaciones del plano en el servidor que la visita aún no tiene y se pueden dibujar (con lugar). Se
+ * Estaciones del plano en el servidor que la visita aún no tiene, también las que no tienen lugar en la imagen vigente
+ * (el servidor exige que lleguen todas; sin lugar nuevo conserva el que tenían). Se
  * comparan por plano y número: la numeración es por plano, así que el 2 de Planta y el 2 de Almacén son distintas.
  * Es idempotente: tras vincularlas dejan de figurar aquí, y una estación retirada del borrador sigue en él, así que
  * no vuelve a aparecer.
@@ -138,5 +139,5 @@ export function estacionesParaVincular(
   planoId: string,
 ): EstacionServidor[] {
   const usados = new Set(borrador.filter((e) => e.planoId === planoId).map((e) => e.numero));
-  return servidor.filter((s) => s.posicion !== null && !usados.has(s.numero));
+  return servidor.filter((s) => !usados.has(s.numero));
 }

@@ -10,6 +10,7 @@ import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import type { CampoResultado, ResultadosCalculados } from '../../../model/drt-visita';
 import { LABELS_TRAMPA, enteroOVacio, pasosDrtStyles as styles, textoNumero } from './constantes';
+import { Chip } from '../../../../../shared/ui';
 import { PasoEspeciesDrt } from './PasoEspeciesDrt';
 
 export interface PasoResultadosDrtProps {
@@ -59,7 +60,7 @@ export function textoResumenEstados(r: ResultadosCalculados): string {
   if (r.totalEstaciones === 0) return 'Todavía no hay estaciones. Registre el recorrido en el paso Estaciones.';
   const partes = [`${r.sinActividad} sin actividad`, `${r.conConsumo} con consumo (cebo)`];
   if (r.conCaptura > 0) partes.push(`${r.conCaptura} con captura (trampa)`);
-  if (r.sinAcceso > 0) partes.push(`${r.sinAcceso} sin acceso`);
+  if (r.sinAcceso > 0) partes.push(`${r.sinAcceso} sin acceso o sin revisar`);
   if (r.extraviadas > 0) partes.push(plural(r.extraviadas, 'extraviada', 'extraviadas'));
   return `${plural(r.totalEstaciones, 'estación', 'estaciones')}: ${partes.join(', ')}.`;
 }
@@ -193,19 +194,14 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
         {TipoTrampaDrtSchema.options.map((tt) => {
           const seleccionado = tipoTrampa === tt;
           return (
-            <TouchableOpacity
+            <Chip
               key={`trampa-${tt}`}
               testID={`chip-trampa-${tt}`}
-              disabled={bloqueada}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: seleccionado, disabled: bloqueada }}
-              style={[styles.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+              etiqueta={LABELS_TRAMPA[tt]}
+              seleccionado={seleccionado}
+              deshabilitado={bloqueada}
               onPress={() => onCambiarTipoTrampa(tt)}
-            >
-              <Text style={[styles.chipTexto, local.texto16, seleccionado && styles.chipTextoActivo]}>
-                {LABELS_TRAMPA[tt]}
-              </Text>
-            </TouchableOpacity>
+            />
           );
         })}
       </View>
@@ -235,7 +231,6 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
 };
 
 const local = StyleSheet.create({
-  texto16: { fontSize: 16 },
   resumen: {
     backgroundColor: TOKENS.panel,
     borderWidth: 1,

@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { TipoCeboDrt } from '@gafer/contracts';
 import { enteroOVacio, pasosDrtStyles as styles, textoNumero, useOpcionesCebo } from './constantes';
+import { Chip } from '../../../../../shared/ui';
 
 export interface PasoCebosDrtProps {
   tipoCebo: TipoCeboDrt | undefined;
@@ -40,19 +41,14 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
       {useOpcionesCebo().map(({ valor: tc, etiqueta }) => {
         const seleccionado = tipoCebo === tc;
         return (
-          <TouchableOpacity
+          <Chip
             key={`cebo-${tc}`}
             testID={`chip-cebo-${tc}`}
-            disabled={bloqueada}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: seleccionado, disabled: bloqueada }}
-            style={[styles.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+            etiqueta={etiqueta}
+            seleccionado={seleccionado}
+            deshabilitado={bloqueada}
             onPress={() => onCambiarTipoCebo(tc)}
-          >
-            <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
-              {etiqueta}
-            </Text>
-          </TouchableOpacity>
+          />
         );
       })}
     </View>

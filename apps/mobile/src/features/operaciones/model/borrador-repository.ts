@@ -22,7 +22,7 @@ import {
   fusionarActasColaborativas,
   verificarBloqueoInspeccion,
 } from './trabajo-colaborativo';
-import { construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
+import { construirPayloadEstacionSync, restaurarCamposMapa, sinCeboNoAplicado } from './estaciones-drt';
 import {
   aCerrarInspeccionPayload,
   AVISO_INSUMOS_NO_REGISTRADOS,
@@ -804,6 +804,7 @@ export class BorradorRepository {
     const ahora = new Date().toISOString();
     const actaCerrada: ActaServicioDrt = {
       ...parsed,
+      planillaEstaciones: parsed.planillaEstaciones.map(sinCeboNoAplicado),
       cerradaEnRevision: true,
       cerradoPor: parsed.cerradoPor || parsed.firmas.personalResponsableNombre,
       actualizadoEn: parsed.actualizadoEn || ahora,
@@ -907,6 +908,7 @@ export class BorradorRepository {
     const parsedActa = ActaServicioDrtSchema.parse(acta);
     const actaCerrada: ActaServicioDrt = {
       ...parsedActa,
+      planillaEstaciones: parsedActa.planillaEstaciones.map(sinCeboNoAplicado),
       cerradaEnRevision: true,
       cerradoPor: parsedActa.cerradoPor || parsedActa.firmas.personalResponsableNombre,
       actualizadoEn: parsedActa.actualizadoEn || ahora,
@@ -1033,6 +1035,7 @@ export class BorradorRepository {
         usuarioId: datos.usuarioId,
         inspeccionId: datos.inspeccionId,
         visitaId: null,
+        ...(datos.datosCampo ? { datosEnviados: aCerrarInspeccionPayload(datos.datosCampo) } : {}),
       });
 
       const fila = await tx.getFirstAsync<FilaBorradorDb>(

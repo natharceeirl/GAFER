@@ -52,7 +52,7 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
         accessibilityState={{ expanded: listaAbierta }}
       >
         <View style={styles.franjaTextos}>
-          <Text testID="progreso-pasos-texto" style={styles.franjaTexto} numberOfLines={1}>
+          <Text testID="progreso-pasos-texto" style={styles.franjaTexto} numberOfLines={2}>
             {`Paso ${pasoActual} de ${totalPasos} · ${tituloActual}`}
           </Text>
           <Text style={styles.franjaAccion}>Ver pasos</Text>

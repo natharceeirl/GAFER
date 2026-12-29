@@ -154,10 +154,10 @@ describe('vinculación automática en monitoreo', () => {
     posicion: conPosicion ? { x: 0.5, y: 0.5 } : null,
   });
 
-  it('propone las del servidor que el borrador no tiene y que tienen lugar en el plano', () => {
+  it('propone las del servidor que el borrador no tiene, también las que perdieron su lugar en el plano', () => {
     const s = [servidor(1), servidor(2), servidor(3, false)];
-    expect(estacionesParaVincular([], s, PLANO).map((x) => x.numero)).toEqual([1, 2]);
-    expect(estacionesParaVincular([{ ...pendiente(1), planoId: PLANO }], s, PLANO).map((x) => x.numero)).toEqual([2]);
+    expect(estacionesParaVincular([], s, PLANO).map((x) => x.numero)).toEqual([1, 2, 3]);
+    expect(estacionesParaVincular([{ ...pendiente(1), planoId: PLANO }], s, PLANO).map((x) => x.numero)).toEqual([2, 3]);
   });
 
   it('compara por plano y número: la 1 de otro plano o sin plano no cuenta como la de este', () => {
