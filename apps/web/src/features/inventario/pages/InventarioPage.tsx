@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import type { AlertaInventario, StockInsumo } from '@gafer/contracts';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { cantidadConUnidad, mismoProveedor, nombreUnidadMedida, type AlertaInventario, type StockInsumo } from '@gafer/contracts';
 import { AlertCircle, AlertTriangle, ChevronDown, Info, PackagePlus, X } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Combobox } from '../../../shared/ui/molecules/Combobox';
@@ -12,8 +12,11 @@ import { toast } from '../../../shared/lib/toast';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
-import { useAlertasInventario, useRegistrarEntrada, useStock } from '../api/use-inventario';
-import { aEntradaStock, formatearCantidad, loteVencido, puedeGestionarInventario, validarEntrada, type DatosEntrada } from '../model/entradas';
+import { useInsumos } from '../../mantenimiento/api/use-insumos';
+import { useProveedores } from '../../mantenimiento/api/use-proveedores';
+import { SelectorProveedor } from '../../mantenimiento/components/SelectorProveedor';
+import { useAlertasInventario, useEntradasDeInsumo, useRegistrarEntrada, useStock } from '../api/use-inventario';
+import { aEntradaStock, loteConocido, loteVencido, puedeGestionarInventario, validarEntrada, vencimientoDistinto, type DatosEntrada } from '../model/entradas';
 import { CeldaUmbral } from '../components/CeldaUmbral';
 import { TablaMovimientos } from '../components/TablaMovimientos';
 import './inventario-page.css';
@@ -69,10 +72,10 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
       alineacion: 'der',
       render: (s) => (
         <span className={s.stockInsuficiente ? 'inv-tabla__negativo' : undefined}>
-          {formatearCantidad(s.cantidadDisponible)} {s.unidadMedida}
+          {cantidadConUnidad(s.cantidadDisponible, s.unidadMedida)}
           {s.stockInsuficiente ? (
             <span className="inv-tabla__faltante">
-              Faltan {formatearCantidad(-s.cantidadDisponible)} {s.unidadMedida} por registrar entradas
+              Se usó más de lo recibido: falta registrar la entrada de {cantidadConUnidad(-s.cantidadDisponible, s.unidadMedida)}
             </span>
           ) : null}
         </span>
@@ -88,7 +91,7 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
           <ul className="inv-lotes" role="list">
             {s.lotes.map((l) => (
               <li key={l.lote}>
-                <span className="inv-lotes__codigo">{l.lote}</span> · {formatearCantidad(l.cantidadDisponible)} {s.unidadMedida}
+                <span className="inv-lotes__codigo">{l.lote}</span> · {cantidadConUnidad(l.cantidadDisponible, s.unidadMedida)}
                 {l.fechaVencimiento ? <span className="inv-lotes__vence">vence {l.fechaVencimiento}</span> : null}
               </li>
             ))}
@@ -102,7 +105,7 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
       valorOrden: (s) => s.umbralMinimo,
       render: (s) => gestiona
         ? <CeldaUmbral key={`${s.insumoId}-${s.umbralMinimo ?? ''}`} stock={s} />
-        : s.umbralMinimo === null ? 'Sin umbral' : `${formatearCantidad(s.umbralMinimo)} ${s.unidadMedida}`,
+        : s.umbralMinimo === null ? 'Sin umbral' : cantidadConUnidad(s.umbralMinimo, s.unidadMedida),
     },
     {
       id: 'estado',
@@ -155,9 +158,21 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
     ...camposServidor,
     ...Object.fromEntries(Object.entries(validarEntrada(entrada)).filter(([campo]) => intentado || tocados[campo as CampoEntrada])),
   };
-  const [confirmandoVencido, setConfirmandoVencido] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
   const vencido = loteVencido(entrada.fechaVencimiento, fechaLocal());
   const elegido = insumos.find((s) => s.insumoId === entrada.insumoId);
+  const entradasDelInsumo = useEntradasDeInsumo(entradaAbierta ? entrada.insumoId : '');
+  const conocido = elegido ? loteConocido(entrada.lote, elegido.lotes ?? [], entradasDelInsumo.data ?? []) : null;
+  const distinto = vencimientoDistinto(entrada.fechaVencimiento, conocido);
+  const vencimientoConocido = conocido?.fechaVencimiento ?? '';
+  /** Vencimiento puesto por el sistema: se puede reemplazar al cambiar de lote; el que escribió la persona, no. */
+  const vencimientoSugerido = useRef('');
+  const catalogoInsumos = useInsumos(entradaAbierta);
+  const proveedores = useProveedores(entradaAbierta);
+  const nombreHabitual = entradaAbierta ? catalogoInsumos.data?.find((i) => i.id === entrada.insumoId)?.proveedor : null;
+  /** Proveedor de la ficha del insumo, si sigue activo; vacío si no tiene. */
+  const proveedorHabitual = (nombreHabitual && proveedores.data?.find((p) => p.estado === 'ACTIVO' && mismoProveedor(p.razonSocial, nombreHabitual))?.razonSocial) || '';
+  const proveedorSugerido = useRef('');
   const gestiona = puedeGestionarInventario(rol);
   const puedeRegistrar = gestiona && insumos.length > 0;
   const registrarInsumo = gestiona ? onRegistrarInsumo : undefined;
@@ -185,6 +200,8 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
 
   function reiniciarEntrada(insumoId = '') {
     setEntrada({ ...entradaVacia(), insumoId });
+    vencimientoSugerido.current = '';
+    proveedorSugerido.current = '';
     setIntentado(false);
     setTocados({});
   }
@@ -221,7 +238,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
     if (registrar.isPending) return;
     setIntentado(true);
     if (Object.keys(validarEntrada(entrada)).length > 0 || !elegido) return;
-    if (vencido) setConfirmandoVencido(true);
+    if (vencido || distinto) setConfirmando(true);
     else registrarEntrada();
   }
 
@@ -230,13 +247,29 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
     const cuerpo = aEntradaStock(entrada);
     registrar.mutate(cuerpo, {
       onSuccess: () => {
-        const mensaje = `Entrada registrada: ${formatearCantidad(cuerpo.cantidad)} ${elegido.unidadMedida} de ${elegido.nombreComercial}, lote ${cuerpo.lote}.`;
+        const mensaje = `Entrada registrada: ${cantidadConUnidad(cuerpo.cantidad, elegido.unidadMedida)} de ${elegido.nombreComercial}, lote ${cuerpo.lote}.`;
         toast.exito(mensaje);
         reiniciarEntrada();
         cerrarEntrada();
       },
     });
   }
+
+  // Un lote ya registrado trae su vencimiento, salvo que se haya escrito otro.
+  useEffect(() => {
+    const anterior = vencimientoSugerido.current;
+    if (vencimientoConocido === anterior) return;
+    vencimientoSugerido.current = vencimientoConocido;
+    setEntrada((prev) => (prev.fechaVencimiento === anterior ? { ...prev, fechaVencimiento: vencimientoConocido } : prev));
+  }, [vencimientoConocido]);
+
+  // Al elegir el producto se propone su proveedor habitual, salvo que ya se haya elegido otro.
+  useEffect(() => {
+    const anterior = proveedorSugerido.current;
+    if (proveedorHabitual === anterior) return;
+    proveedorSugerido.current = proveedorHabitual;
+    setEntrada((prev) => (prev.proveedor === anterior ? { ...prev, proveedor: proveedorHabitual } : prev));
+  }, [proveedorHabitual]);
 
   return (
     <div className="inv-page">
@@ -283,8 +316,8 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                   <AlertCircle size={16} aria-hidden="true" />
                   <span>
                     {insuficientes.length === 1
-                      ? `Stock insuficiente en 1 insumo: ${primerInsuficiente.nombreComercial} (faltan ${formatearCantidad(primerInsuficiente.faltante)} ${primerInsuficiente.unidadMedida})`
-                      : `Stock insuficiente en ${insuficientes.length} insumos`}
+                      ? `Stock insuficiente en 1 insumo: se usó más ${primerInsuficiente.nombreComercial} del que se registró como recibido. Falta registrar la entrada de ${cantidadConUnidad(primerInsuficiente.faltante, primerInsuficiente.unidadMedida)}.`
+                      : `Stock insuficiente en ${insuficientes.length} insumos: se usó más de lo que se registró como recibido. Falta registrar sus entradas.`}
                   </span>
                   {puedeRegistrar && insuficienteRegistrable ? (
                     <button
@@ -321,7 +354,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                 <ul>
                   {sinConversion.map((a) => (
                     <li key={`${a.inspeccionId}-${a.insumoId}-${a.lote ?? ''}`}>
-                      {a.nombreComercial}: {formatearCantidad(a.cantidadRegistrada)} {a.unidadRegistrada ?? ''}
+                      {a.nombreComercial}: {cantidadConUnidad(a.cantidadRegistrada, a.unidadRegistrada)}
                       {a.lote ? ` (lote ${a.lote})` : ''} — {a.motivo}
                     </li>
                   ))}
@@ -357,7 +390,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
             columnas={columnasStock(gestiona)}
             busqueda={{
               placeholder: 'Buscar en el stock…',
-              textoBusqueda: (s) => [s.nombreComercial, s.unidadMedida, estadoStock(s), s.ultimoMovimiento?.slice(0, 10)].join(' '),
+              textoBusqueda: (s) => [s.nombreComercial, nombreUnidadMedida(s.unidadMedida), ...(s.lotes ?? []).map((l) => l.lote), estadoStock(s), s.ultimoMovimiento?.slice(0, 10)].join(' '),
             }}
             mensajeVacio={filas.length === 0
               ? 'Ningún insumo por debajo de su umbral mínimo ni con stock insuficiente.'
@@ -426,6 +459,13 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                       onBlur={() => tocar('lote')}
                       placeholder="L-0001"
                     />
+                    {conocido && elegido ? (
+                      <p className="inv-ayuda" role="status">
+                        {conocido.cantidadDisponible > 0
+                          ? `Este lote ya está en stock: quedan ${cantidadConUnidad(conocido.cantidadDisponible, elegido.unidadMedida)}. La cantidad se sumará.`
+                          : 'Este lote ya se registró antes y no tiene saldo. La cantidad se sumará al mismo lote.'}
+                      </p>
+                    ) : null}
                   </Campo>
                   <Campo id="inv-cantidad" label="Cantidad" error={errores.cantidad} obligatorio>
                     <div className="ff-sufijo">
@@ -440,7 +480,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                         onBlur={() => tocar('cantidad')}
                         placeholder="0"
                       />
-                      <span>{elegido?.unidadMedida ?? '—'}</span>
+                      <span>{elegido ? nombreUnidadMedida(elegido.unidadMedida, entrada.cantidad === '' ? undefined : Number(entrada.cantidad)) : '—'}</span>
                     </div>
                   </Campo>
                   <Campo id="inv-fecha" label="Fecha de ingreso" error={errores.fecha} obligatorio>
@@ -463,18 +503,29 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                       onBlur={() => tocar('fechaVencimiento')}
                     />
                   </Campo>
-                  <Campo id="inv-proveedor" label="Proveedor" error={errores.proveedor} obligatorio>
-                    <input
-                      {...ariaError('inv-proveedor', errores.proveedor)}
-                      type="text"
-                      required
-                      value={entrada.proveedor}
-                      onChange={(e) => set('proveedor', e.target.value)}
-                      onBlur={() => tocar('proveedor')}
-                      placeholder="Nombre del proveedor"
-                    />
+                  <Campo id="inv-proveedor" label="Proveedor" error={errores.proveedor} ancho="completo" obligatorio>
+                    <div onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) tocar('proveedor');
+                    }}>
+                      <SelectorProveedor
+                        id="inv-proveedor"
+                        valor={entrada.proveedor}
+                        error={errores.proveedor}
+                        requerido
+                        onCambiar={(proveedor) => set('proveedor', proveedor)}
+                      />
+                    </div>
                   </Campo>
                 </div>
+                {distinto && conocido?.fechaVencimiento ? (
+                  <div className="inv-vencido" role="alert">
+                    <AlertTriangle size={22} aria-hidden="true" />
+                    <div>
+                      <strong>Vencimiento distinto</strong>
+                      <span>Este lote ya está registrado con vencimiento {fechaCorta(conocido.fechaVencimiento, '')}. Un mismo lote tiene un solo vencimiento: revise el código del lote y la fecha en el envase.</span>
+                    </div>
+                  </div>
+                ) : null}
                 {vencido ? (
                   <div className="inv-vencido" role="alert">
                     <AlertTriangle size={22} aria-hidden="true" />
@@ -496,15 +547,19 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
         </dialog>
       ) : null}
       <ConfirmDialog
-        abierto={confirmandoVencido}
-        titulo={`El lote ${entrada.lote.trim()} ya está vencido`}
-        mensaje={`Venció el ${fechaCorta(entrada.fechaVencimiento, '')}. Si lo registra, sumará ${entrada.cantidad} ${elegido?.unidadMedida ?? ''} al stock disponible de ${elegido?.nombreComercial ?? ''}. ¿Desea registrarlo de todos modos?`}
+        abierto={confirmando}
+        titulo={vencido ? `El lote ${entrada.lote.trim()} ya está vencido` : `El lote ${entrada.lote.trim()} tiene otro vencimiento`}
+        mensaje={[
+          distinto ? `Ya está registrado con vencimiento ${fechaCorta(vencimientoConocido, '')} y ahora se indica ${fechaCorta(entrada.fechaVencimiento, '')}.` : null,
+          vencido ? `Venció el ${fechaCorta(entrada.fechaVencimiento, '')}.` : null,
+          `Si lo registra, sumará ${cantidadConUnidad(Number(entrada.cantidad), elegido?.unidadMedida ?? null)} al stock disponible de ${elegido?.nombreComercial ?? ''}. ¿Desea registrarlo de todos modos?`,
+        ].filter(Boolean).join(' ')}
         etiquetaConfirmar="Registrar de todos modos"
         etiquetaCancelar="Revisar la fecha"
         variante="peligro"
-        onCancelar={() => setConfirmandoVencido(false)}
+        onCancelar={() => setConfirmando(false)}
         onConfirmar={() => {
-          setConfirmandoVencido(false);
+          setConfirmando(false);
           registrarEntrada();
         }}
       />

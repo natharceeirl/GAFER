@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { Equipo, Insumo, Personal } from '@gafer/contracts';
-import { BookOpen, Building2, FlaskConical, Settings, SlidersHorizontal, Tags, Users, Wrench } from 'lucide-react';
+import type { Equipo, Insumo, Personal, Proveedor } from '@gafer/contracts';
+import { BookOpen, Building2, FlaskConical, Settings, SlidersHorizontal, Tags, Truck, Users, Wrench } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import type { Rol } from '../../auth/model/roles';
 import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
@@ -15,11 +15,14 @@ import { InsumoFormulario } from './InsumoFormulario';
 import { InsumosSeccion } from './InsumosSeccion';
 import { PersonalFormulario } from './PersonalFormulario';
 import { PersonalSeccion } from './PersonalSeccion';
+import { ProveedorFormulario } from './ProveedorFormulario';
+import { ProveedoresSeccion } from './ProveedoresSeccion';
 import './mantenimiento-page.css';
 
 const SECCIONES = {
   insumos: { etiqueta: 'Insumos', Icono: FlaskConical },
   equipos: { etiqueta: 'Equipos', Icono: Wrench },
+  proveedores: { etiqueta: 'Proveedores', Icono: Truck },
   personal: { etiqueta: 'Personal', Icono: Users },
   configuracion: { etiqueta: 'Configuración', Icono: Settings },
   empresa: { etiqueta: 'Datos de la empresa', Icono: Building2 },
@@ -36,7 +39,7 @@ type SeccionId = keyof typeof SECCIONES;
  * El orden es el de la navegación: cada rol abre en su primera sección.
  */
 const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
-  ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'empresa', 'catalogos', 'etiquetas', 'campos'],
+  ADMINISTRADOR: ['insumos', 'equipos', 'proveedores', 'personal', 'configuracion', 'empresa', 'catalogos', 'etiquetas', 'campos'],
   // §7.7 y §12: el Supervisor edita los catálogos de texto (hallazgos, acciones, observaciones, recomendaciones, giros…).
   // Las etiquetas de códigos de insumos y equipos y los campos de cada bloque (§4) son del Administrador.
   SUPERVISOR: ['catalogos', 'configuracion'],
@@ -51,7 +54,11 @@ interface MantenimientoPageProps {
 }
 
 /** Formulario abierto en lugar de la pantalla: alta (sin registro) o edición (con el registro elegido). */
-type Formulario = { tipo: 'insumo'; insumo?: Insumo } | { tipo: 'equipo'; equipo?: Equipo } | { tipo: 'persona'; persona?: Personal };
+type Formulario =
+  | { tipo: 'insumo'; insumo?: Insumo }
+  | { tipo: 'equipo'; equipo?: Equipo }
+  | { tipo: 'proveedor'; proveedor?: Proveedor }
+  | { tipo: 'persona'; persona?: Personal };
 
 export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: MantenimientoPageProps) {
   const seccionesVisibles = SECCIONES_POR_ROL[rol];
@@ -89,6 +96,9 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
   if (formulario?.tipo === 'equipo') {
     return <EquipoFormulario equipo={formulario.equipo} onTerminar={(_, id) => cerrarFormulario(id)} onCancelar={() => cerrarFormulario(null)} />;
   }
+  if (formulario?.tipo === 'proveedor') {
+    return <ProveedorFormulario proveedor={formulario.proveedor} onTerminar={cerrarFormulario} onCancelar={() => cerrarFormulario(null)} />;
+  }
   if (formulario?.tipo === 'persona') {
     return <PersonalFormulario persona={formulario.persona} onTerminar={(_, id) => cerrarFormulario(id)} onCancelar={() => cerrarFormulario(null)} />;
   }
@@ -124,6 +134,7 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
         <div className="mant-contenido">
           {seccion === 'insumos' && <InsumosSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'insumo' })} onEditar={(insumo) => setFormulario({ tipo: 'insumo', insumo })} />}
           {seccion === 'equipos' && <EquiposSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'equipo' })} onEditar={(equipo) => setFormulario({ tipo: 'equipo', equipo })} />}
+          {seccion === 'proveedores' && <ProveedoresSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'proveedor' })} onEditar={(proveedor) => setFormulario({ tipo: 'proveedor', proveedor })} />}
           {seccion === 'personal' && <PersonalSeccion resaltarId={resaltado} onNuevo={() => setFormulario({ tipo: 'persona' })} onEditar={(persona) => setFormulario({ tipo: 'persona', persona })} />}
           {seccion === 'configuracion' && <ConfiguracionSeccion soloLectura={rol !== 'ADMINISTRADOR'} />}
           {seccion === 'empresa' && rol === 'ADMINISTRADOR' && <EmpresaSeccion />}

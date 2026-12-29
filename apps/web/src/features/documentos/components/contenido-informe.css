@@ -1,6 +1,7 @@
 .documento-contenido-columna,
 .contenido-informe__grupo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -25,6 +26,7 @@
 
 .contenido-informe__bloque {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding-top: 12px;
   border-top: 1px solid var(--gf-rule-strong);
@@ -129,6 +131,39 @@
   object-fit: contain;
 }
 
+.contenido-informe__tabla {
+  overflow-x: auto;
+}
+
+.contenido-informe__tabla table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.contenido-informe__tabla :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--gf-rule-hairline);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.contenido-informe__tabla thead th {
+  border-bottom-color: var(--gf-rule-strong);
+  color: var(--gf-ink-soft);
+  font-weight: 600;
+}
+
+.contenido-informe__tabla tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.contenido-informe summary {
+  cursor: pointer;
+}
+
 /* Corrección del contenido antes de aprobar (Spec §4). */
 .contenido-informe__cabecera {
   display: flex;
@@ -203,6 +238,17 @@
 /* Anexos y fotografías del PDF (Spec §4, §6.1, §9). */
 .seleccion-pdf__controles {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
+}
+
+.seleccion-pdf__quitar {
+  margin-inline-start: auto;
+}
+
+.seleccion-pdf__orden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 4px;
 }

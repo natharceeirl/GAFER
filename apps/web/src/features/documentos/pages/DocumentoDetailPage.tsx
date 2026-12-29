@@ -26,6 +26,7 @@ import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
+import { ContenidoReporteSeccion } from '../components/ContenidoReporteSeccion';
 import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
 import { CorregirReporteSeccion } from '../components/CorregirReporteSeccion';
 import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
@@ -63,8 +64,6 @@ interface DocumentoDetailPageProps {
   accionesExtra?: ReactNode;
   /** Spec §4: abre el informe de la visita de un reporte de roedores directamente en «Editar contenido». */
   onCorregirInforme?: (informeId: string) => void;
-  /** Spec §4: abre el Mapa Murino en el cliente, la sede y la visita de un reporte de roedores. */
-  onAbrirMapaMurino?: (seleccion: { clienteId: string; proyectoId: string; visitaId: string }) => void;
   /** Spec §4: el informe se abrió para corregirlo desde su reporte de roedores: entra directo a editar el contenido. */
   editarContenidoAlAbrir?: boolean;
 }
@@ -127,7 +126,6 @@ export function DocumentoDetailPage({
   onAbrirDocumento,
   accionesExtra,
   onCorregirInforme,
-  onAbrirMapaMurino,
   editarContenidoAlAbrir = false,
 }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
@@ -196,13 +194,17 @@ export function DocumentoDetailPage({
   const gestionaPdf = !anulado && puedeGestionarPdf(rol);
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
-  const mostrarContenido = !anulado && revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
   const conVistaPrevia = gestionaPdf && admiteVistaPrevia(doc.tipo, doc.estado);
-  const conVistasInforme = esInforme && conVistaPrevia;
+  /** El reporte de roedores se abre como un informe: primero su contenido y, al lado, la vista previa del PDF. */
+  const esReporteRoedores = doc.tipo === 'REPORTE' && conVistaPrevia && correccionReporte !== undefined;
+  const mostrarContenido = esReporteRoedores || (!anulado && revisa && inspeccionId !== null && pdf.estado !== 'GENERADO');
+  const conVistasInforme = (esInforme && conVistaPrevia) || esReporteRoedores;
   const verPdf = vistaInforme?.id === id ? vistaInforme.verPdf : !mostrarContenido;
   const aprobado = puedeGenerarPdf(doc.estado);
   const pdfOcupado = solicitarPdf.isPending || descargarPdf.isPending;
-  const contenido = mostrarContenido ? (
+  const contenido = esReporteRoedores ? (
+    <ContenidoReporteSeccion key={id} id={id} hoy={hoy} momento={momento} />
+  ) : mostrarContenido ? (
     <>
       <ContenidoInformeSeccion
         key={id}
@@ -301,7 +303,7 @@ export function DocumentoDetailPage({
     try {
       await regenerarReporte.mutateAsync(id);
       setRegeneraciones((n) => n + 1);
-      toast.exito('Reporte regenerado con los datos actuales del mapa murino. La vista previa se actualizó.');
+      toast.exito('Estaciones y mapa actualizados con lo que tiene el Mapa Murino.');
       return true;
     } catch (e) {
       setError(mensajeDeError(e));
@@ -382,7 +384,7 @@ export function DocumentoDetailPage({
           : esInforme
           ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
           : doc.tipo === 'REPORTE' && correccionReporte
-            ? 'Corrija el reporte y regénerelo para devolverlo a revisión, o anúlelo y cree uno nuevo con los datos de su origen.'
+            ? 'Corrija el reporte y pulse «Actualizar estaciones y mapa» para devolverlo a revisión, o anúlelo y cree uno nuevo con los datos de su origen.'
             : 'Puede anular este documento y crear uno nuevo con los datos de su origen.'
         : null;
 
@@ -459,9 +461,9 @@ export function DocumentoDetailPage({
               ) : null}
             </section>
             {conVistasInforme ? (
-              <div className="documento-vistas-informe" role="group" aria-label="Vistas del informe">
+              <div className="documento-vistas-informe" role="group" aria-label={esInforme ? 'Vistas del informe' : 'Vistas del reporte'}>
                 <Button type="button" variant={verPdf ? 'secondary' : 'primary'} aria-pressed={!verPdf} aria-controls="informe-contenido" onClick={() => cambiarVista(false)}>
-                  Contenido y edición
+                  {esInforme ? 'Contenido y edición' : 'Contenido'}
                 </Button>
                 <Button type="button" variant={verPdf ? 'primary' : 'secondary'} aria-pressed={verPdf} aria-controls="informe-vista-previa" onClick={() => cambiarVista(true)}>
                   Vista previa PDF (borrador)
@@ -589,11 +591,6 @@ export function DocumentoDetailPage({
               regenerando={regenerarReporte.isPending}
               onCorregirInforme={onCorregirInforme}
               onAbrirInforme={onAbrirDocumento}
-              onAbrirMapa={
-                onAbrirMapaMurino
-                  ? () => onAbrirMapaMurino({ clienteId: doc.clienteId, proyectoId: correccionReporte.proyectoId, visitaId: correccionReporte.visitaId })
-                  : undefined
-              }
               onRegenerar={regenerar}
             />
           ) : null}

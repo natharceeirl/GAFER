@@ -1,9 +1,10 @@
-import { ClaveNuevaSchema, ConfiguracionSistemaActualizacionSchema, EquipoRegistroSchema, InsumoRegistroSchema, PersonalRegistroSchema, PREFIJO_RESOLUCION_SANITARIA_PDF, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
-import type { Errores } from '../../cliente-expediente/model/validaciones';
+import { ClaveNuevaSchema, ConfiguracionSistemaActualizacionSchema, EquipoRegistroSchema, InsumoRegistroSchema, PersonalRegistroSchema, ProveedorRegistroSchema, PREFIJO_RESOLUCION_SANITARIA_PDF, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
+import { MENSAJE_CORREO, type Errores } from '../../cliente-expediente/model/validaciones';
 import { actualizacionDeConfiguracion, campoDeRutaConfiguracion, type DatosConfiguracion } from './configuracion-mapper';
 import { campoDeRutaEquipo, registroDeEquipo, type DatosEquipo } from './equipo-mapper';
 import { campoDeRutaInsumo, registroDeInsumo, type DatosInsumo } from './insumo-mapper';
 import { campoDeRutaPersonal, registroDePersonal, telefonoSinCambios, type DatosPersonal } from './personal-mapper';
+import { campoDeRutaProveedor, registroDeProveedor, type DatosProveedor } from './proveedor-mapper';
 
 const OBLIGATORIO = 'Campo obligatorio.';
 
@@ -66,6 +67,20 @@ export function validarEquipo(d: DatosEquipo): Errores<keyof DatosEquipo> {
   if (d.tipo === '') e.tipo = OBLIGATORIO;
   if (vacio(d.codigoInterno)) e.codigoInterno = OBLIGATORIO;
   if (vacio(d.nombre)) e.nombre = OBLIGATORIO;
+  return e;
+}
+
+/** Valida el proveedor con el esquema de alta de `@gafer/contracts`. La unicidad de la razón social la resuelve el servidor (409). */
+export function validarProveedor(d: DatosProveedor): Errores<keyof DatosProveedor> {
+  const e: Errores<keyof DatosProveedor> = {};
+  const resultado = ProveedorRegistroSchema.safeParse(registroDeProveedor(d));
+  for (const incidencia of resultado.error?.issues ?? []) {
+    const campo = campoDeRutaProveedor(String(incidencia.path[0]));
+    if (!campo || e[campo]) continue;
+    if (incidencia.code === 'too_small') e[campo] = OBLIGATORIO;
+    else if (incidencia.code === 'invalid_string' && incidencia.validation === 'email') e[campo] = MENSAJE_CORREO;
+    else e[campo] = incidencia.message;
+  }
   return e;
 }
 

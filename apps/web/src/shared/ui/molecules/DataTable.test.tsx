@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DataTable, type ColumnaTabla } from './DataTable';
 
 interface Fila {
@@ -80,23 +80,24 @@ describe('DataTable', () => {
     const anterior = screen.getByRole('button', { name: 'Anterior' });
     const siguiente = screen.getByRole('button', { name: 'Siguiente' });
 
-    expect(screen.getByText('Mostrando 1–15 de 32')).toBeVisible();
-    expect(screen.getByText('Página 1 de 3')).toBeVisible();
-    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 15).map(clave));
+    expect(screen.getByText('Mostrando 1–10 de 32')).toBeVisible();
+    expect(screen.getByText('Página 1 de 4')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 10).map(clave));
     expect(anterior).toBeDisabled();
 
     fireEvent.click(siguiente);
-    expect(screen.getByText('Mostrando 16–30 de 32')).toBeVisible();
-    expect(screen.getByText('Página 2 de 3')).toBeVisible();
-    expect(nombresVisibles()).toEqual(filasPaginadas.slice(15, 30).map(clave));
+    expect(screen.getByText('Mostrando 11–20 de 32')).toBeVisible();
+    expect(screen.getByText('Página 2 de 4')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(10, 20).map(clave));
 
+    fireEvent.click(siguiente);
     fireEvent.click(siguiente);
     expect(screen.getByText('Mostrando 31–32 de 32')).toBeVisible();
     expect(nombresVisibles()).toEqual(filasPaginadas.slice(30).map(clave));
     expect(siguiente).toBeDisabled();
 
     fireEvent.click(anterior);
-    expect(screen.getByText('Página 2 de 3')).toBeVisible();
+    expect(screen.getByText('Página 3 de 4')).toBeVisible();
   });
 
   it('vuelve a la primera página al cambiar las filas por página', () => {
@@ -120,13 +121,13 @@ describe('DataTable', () => {
     fireEvent.click(siguiente);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'Grupo A' } });
 
-    expect(screen.getByText('Mostrando 1–15 de 20')).toBeVisible();
+    expect(screen.getByText('Mostrando 1–10 de 20')).toBeVisible();
     expect(screen.getByText('Página 1 de 2')).toBeVisible();
-    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 15).map(clave));
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 10).map(clave));
 
     fireEvent.click(siguiente);
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
-    expect(screen.getByText('Mostrando 1–15 de 32')).toBeVisible();
+    expect(screen.getByText('Mostrando 1–10 de 32')).toBeVisible();
   });
 
   it('vuelve a la primera página al ordenar o recibir menos filas', () => {
@@ -134,11 +135,11 @@ describe('DataTable', () => {
     const siguiente = screen.getByRole('button', { name: 'Siguiente' });
     fireEvent.click(siguiente);
     fireEvent.click(screen.getByRole('button', { name: 'Visitas' }));
-    expect(screen.getByText('Mostrando 1–15 de 32')).toBeVisible();
+    expect(screen.getByText('Mostrando 1–10 de 32')).toBeVisible();
 
     fireEvent.click(siguiente);
     rerender(<DataTable {...tablaPaginada} filas={filasPaginadas.slice(0, 31)} />);
-    expect(screen.getByText('Mostrando 1–15 de 31')).toBeVisible();
+    expect(screen.getByText('Mostrando 1–10 de 31')).toBeVisible();
   });
 
   it('muestra todas las filas si hay diez o menos o si la paginación está desactivada', () => {
@@ -169,7 +170,7 @@ describe('DataTable: registro nuevo, «Más recientes» y detalle (0.4)', () => 
     const fila = screen.getByRole('row', { name: /Persona 27/ });
     expect(fila).toHaveClass('dt__fila--nueva');
     expect(fila).toHaveAttribute('aria-description', 'Recién guardado');
-    expect(nombresVisibles()).toHaveLength(15);
+    expect(nombresVisibles()).toHaveLength(10);
   });
 
   it('ofrece el orden «Más recientes» por fecha de alta y lo puede dejar como inicial', () => {
@@ -198,5 +199,47 @@ describe('DataTable: registro nuevo, «Más recientes» y detalle (0.4)', () => 
     expect(boton).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Detalle de Camila')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader')).toHaveLength(3);
+  });
+});
+
+describe('DataTable: un solo desplazamiento vertical', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** jsdom no mide: el ancho de la tabla y el del marco se fijan a mano. */
+  function simularAnchos(tabla: number, marco: number) {
+    const avisos: Array<() => void> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(aviso: () => void) {
+        avisos.push(aviso);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(tabla);
+    const ancho = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(marco);
+    return (nuevo: number) => act(() => {
+      ancho.mockReturnValue(nuevo);
+      avisos.forEach((aviso) => aviso());
+    });
+  }
+
+  it('si las columnas caben, el marco no es una región con desplazamiento propio', () => {
+    simularAnchos(800, 800);
+    render(<DataTable {...tablaPaginada} />);
+    expect(screen.queryByRole('region', { name: 'Desplazamiento de Clientes' })).toBeNull();
+  });
+
+  it('si no caben, ofrece solo el desplazamiento horizontal, alcanzable con el teclado', () => {
+    const cambiarMarco = simularAnchos(800, 500);
+    render(<DataTable {...tablaPaginada} />);
+    const region = screen.getByRole('region', { name: 'Desplazamiento de Clientes' });
+    expect(region).toHaveClass('dt-scroll--horizontal');
+    expect(region).toHaveAttribute('tabindex', '0');
+
+    cambiarMarco(900);
+    expect(screen.queryByRole('region', { name: 'Desplazamiento de Clientes' })).toBeNull();
   });
 });

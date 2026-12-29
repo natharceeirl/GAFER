@@ -17,6 +17,7 @@ export interface Registro {
 export interface EstadoApi {
   insumos: Registro[];
   equipos: Registro[];
+  proveedores: Registro[];
   personal: Registro[];
   catalogos: Registro[];
   configuracion: Registro;
@@ -62,6 +63,7 @@ export const catalogoApi = (id: string, titulo: string, items: string[], soloAdm
 export const crearEstadoApi = (parcial: Partial<EstadoApi> = {}): EstadoApi => ({
   insumos: [],
   equipos: [],
+  proveedores: [],
   personal: [],
   catalogos: [],
   configuracion: configuracionApi(),
@@ -108,6 +110,17 @@ export const equipoApi = (n: number, extra: Partial<Registro> = {}): Registro =>
   fechaAdquisicion: null,
   ultimoMantenimiento: null,
   proximoMantenimiento: null,
+  ...extra,
+});
+
+export const proveedorApi = (n: number, extra: Partial<Registro> = {}): Registro => ({
+  id: `33333333-0000-4000-8000-${String(n).padStart(12, '0')}`,
+  razonSocial: `Proveedor ${n}`,
+  ruc: null,
+  contactoNombre: null,
+  contactoTelefono: null,
+  contactoCorreo: null,
+  estado: 'ACTIVO',
   ...extra,
 });
 
@@ -225,6 +238,24 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
         return json(200, catalogo);
       }
       return json(200, catalogo);
+    }
+
+    if (ruta === '/proveedores' || ruta.startsWith('/proveedores/')) {
+      if (estado.prohibido) return prohibidoParaElRol();
+      if (metodo === 'GET') return json(200, { items: estado.proveedores });
+      const id = ruta.split('/')[2];
+      const repetido = estado.proveedores.find((p) => p.id !== id && String(p.razonSocial).toLowerCase() === String(cuerpo.razonSocial ?? '').toLowerCase());
+      if (repetido) {
+        const inactivo = repetido.estado === 'INACTIVO' ? ', pero está inactivo. Actívelo en Mantenimiento › Proveedores' : '';
+        return json(409, { statusCode: 409, message: `Ya existe un proveedor con esa razón social${inactivo}.` });
+      }
+      if (metodo === 'POST') {
+        const creado: Registro = { ...proveedorApi(0), id: nuevoId(), ...cuerpo };
+        estado.proveedores = [...estado.proveedores, creado];
+        return json(201, creado);
+      }
+      estado.proveedores = estado.proveedores.map((p) => (p.id === id ? { ...p, ...cuerpo } : p));
+      return json(200, estado.proveedores.find((p) => p.id === id));
     }
 
     if (ruta.startsWith('/personal') && estado.rol !== 'ADMINISTRADOR') return prohibidoParaElRol();

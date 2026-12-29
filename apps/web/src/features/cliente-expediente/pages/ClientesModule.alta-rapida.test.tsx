@@ -32,6 +32,16 @@ function montar(estado: EstadoSimulado, { rol = 'ADMINISTRADOR', iniciarEnAltaRa
   );
 }
 
+/** Elige un distrito de la lista con buscador; vacío lo limpia. */
+function elegirDistrito(distrito: string) {
+  if (distrito === '') {
+    fireEvent.click(within(screen.getByLabelText('Distrito').closest('.cb') as HTMLElement).getByRole('button', { name: 'Limpiar selección' }));
+    return;
+  }
+  fireEvent.change(screen.getByLabelText('Distrito'), { target: { value: distrito } });
+  fireEvent.click(screen.getByRole('option', { name: distrito }));
+}
+
 function escribir(etiqueta: string, valor: string) {
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 }
@@ -78,7 +88,7 @@ async function llenarCliente() {
 function llenarSede() {
   escribir('Nombre de la sede o local', 'planta norte');
   escribir('Dirección de la sede', 'Parque Industrial Mz. B');
-  escribir('Distrito', 'Cerro Colorado');
+  elegirDistrito('Cerro Colorado');
   escribir('Nombre', 'Luis Rojas');
   escribir('Cargo', 'Jefe de Planta');
   escribir('Teléfono', '054 223344');
@@ -371,7 +381,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
   it('registra un giro nuevo en el catálogo sin salir del paso del cliente', async () => {
     montar(estadoSoloCliente(), { iniciarEnAltaRapida: true });
     await llenarCliente();
-    fireEvent.click(screen.getByRole('button', { name: '+ Nuevo giro' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo giro' }));
     escribir('Nombre del giro', 'Logística');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar giro' }));
 
@@ -403,7 +413,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
       expect(screen.queryByRole('heading', { name: 'Nueva sede' })).not.toBeInTheDocument();
       expect(screen.getByText('Av. Ejército 101')).toBeInTheDocument();
       expect(screen.getByText(/Carla Pinto/)).toBeInTheDocument();
-      escribir('Distrito', 'Cayma');
+      elegirDistrito('Cayma');
       pulsar(screen.getByRole('button', { name: 'Registrar sede PRINCIPAL' }));
 
       expect(await screen.findByRole('heading', { name: 'Nuevo servicio' })).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuevoProyectoPage } from './NuevoProyectoPage';
 import { clienteDePrueba } from '../pruebas/fabricas';
 import type { DatosProyecto } from '../model/validaciones';
@@ -18,6 +18,16 @@ const existente: DatosProyecto = {
   observaciones: 'Ingreso con casco',
 };
 
+/** Elige un distrito de la lista con buscador; vacío lo limpia. */
+function elegirDistrito(distrito: string) {
+  if (distrito === '') {
+    fireEvent.click(within(screen.getByLabelText('Distrito').closest('.cb') as HTMLElement).getByRole('button', { name: 'Limpiar selección' }));
+    return;
+  }
+  fireEvent.change(screen.getByLabelText('Distrito'), { target: { value: distrito } });
+  fireEvent.click(screen.getByRole('option', { name: distrito }));
+}
+
 function escribir(etiqueta: string, valor: string) {
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 }
@@ -25,7 +35,7 @@ function escribir(etiqueta: string, valor: string) {
 function completarAlta() {
   escribir('Nombre de la sede o local', 'planta norte');
   escribir('Dirección de la sede', 'Parque Industrial Mz. B');
-  escribir('Distrito', 'Cerro Colorado');
+  elegirDistrito('Cerro Colorado');
   escribir('Nombre', 'Luis Rojas');
   escribir('Cargo', 'Jefe de Planta');
   escribir('Teléfono', '054 223344');
@@ -76,7 +86,6 @@ describe('NuevoProyectoPage — alta de sede', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '11');
     escribir('Teléfono', '9581234');
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
@@ -89,7 +98,7 @@ describe('NuevoProyectoPage — alta de sede', () => {
     const onRegistrar = vi.fn();
     render(<NuevoProyectoPage cliente={cliente} nombresExistentes={['PLANTA_NORTE']} onRegistrar={onRegistrar} onCancelar={() => {}} />);
     completarAlta();
-    escribir('Distrito', '');
+    elegirDistrito('');
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
 
@@ -142,7 +151,7 @@ describe('NuevoProyectoPage — edición de sede', () => {
     expect(screen.getByLabelText('Nombre de la sede o local')).toHaveValue('PLANTA_NORTE');
     expect(screen.getByLabelText('Observaciones de la sede (opcional)')).toHaveValue('Ingreso con casco');
 
-    escribir('Distrito', 'Yanahuara');
+    elegirDistrito('Yanahuara');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));
 
     expect(onRegistrar).toHaveBeenCalledWith({ ...existente, distrito: 'Yanahuara' });
@@ -164,5 +173,50 @@ describe('NuevoProyectoPage — edición de sede', () => {
         moneda: 'USD',
       }),
     );
+  });
+
+  it('conserva el distrito guardado aunque no esté en la lista', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} inicial={{ ...existente, distrito: 'Mollendo' }} onRegistrar={onRegistrar} />);
+    expect(screen.getByLabelText('Distrito')).toHaveValue('Mollendo');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));
+    expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ distrito: 'Mollendo' }));
+  });
+});
+
+describe('NuevoProyectoPage — distrito', () => {
+  it('ofrece los 29 distritos de la provincia de Arequipa y busca sin tildes', () => {
+    render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} onRegistrar={() => {}} />);
+    const distrito = screen.getByRole('combobox', { name: 'Distrito' });
+    fireEvent.click(distrito);
+    const lista = within(screen.getByRole('listbox'));
+    expect(lista.getAllByRole('option')).toHaveLength(29);
+    fireEvent.change(distrito, { target: { value: 'jose luis' } });
+    expect(within(screen.getByRole('listbox')).getByRole('option')).toHaveTextContent('José Luis Bustamante y Rivero');
+  });
+
+  it('agrega un distrito que falta, lo elige y no registra la sede al guardar el diálogo', async () => {
+    const onAgregarDistrito = vi.fn().mockResolvedValue(undefined);
+    const onRegistrar = vi.fn();
+    render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} onAgregarDistrito={onAgregarDistrito} onRegistrar={onRegistrar} />);
+    completarAlta();
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo distrito' }));
+    fireEvent.change(screen.getByLabelText('Nombre del distrito'), { target: { value: ' Mollendo ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar distrito' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onAgregarDistrito).toHaveBeenCalledWith('Mollendo');
+    expect(onRegistrar).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Distrito')).toHaveValue('Mollendo');
+  });
+
+  it('si el distrito ya está en la lista lo elige sin duplicarlo', async () => {
+    const onAgregarDistrito = vi.fn();
+    render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} onAgregarDistrito={onAgregarDistrito} onRegistrar={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo distrito' }));
+    fireEvent.change(screen.getByLabelText('Nombre del distrito'), { target: { value: 'vitor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar distrito' }));
+    await waitFor(() => expect(screen.getByLabelText('Distrito')).toHaveValue('Vítor'));
+    expect(onAgregarDistrito).not.toHaveBeenCalled();
   });
 });

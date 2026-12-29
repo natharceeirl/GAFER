@@ -1,0 +1,15 @@
+.dialogo-texto {
+  display: grid;
+  gap: 16px;
+}
+.dialogo-texto__encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dialogo-texto__encabezado .btn {
+  flex-shrink: 0;
+  width: 44px;
+  padding: 0;
+}

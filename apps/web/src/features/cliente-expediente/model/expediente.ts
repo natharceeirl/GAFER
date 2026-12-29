@@ -1,7 +1,6 @@
 import type { Alerta, DocumentoCarpeta, TipoDocumento } from '@gafer/contracts';
 import { diasEntre } from '../../estadisticas/model/estadisticas';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
-import { periodoDelResumen } from './cliente-mapper';
 
 /** Documento con número: aprobado o enviado (el número se asigna al aprobar, §2). */
 type DocumentoNumerado = DocumentoFila & { codigo: string };
@@ -43,9 +42,6 @@ export function correlativos(documentos: readonly DocumentoFila[]): Record<TipoD
     documentos.filter(numerado).filter((d) => d.tipo === tipo).sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))[0]?.codigo ?? null;
   return { INFORME: ultimo('INFORME'), REPORTE: ultimo('REPORTE') };
 }
-
-/** Las visitas del último año alimentan la vista del técnico (C10); el historial del expediente es acumulativo. */
-export const periodoDelHistorial = periodoDelResumen;
 
 /** Página del historial acumulativo: rango mostrado y desplazamiento de la página anterior y la siguiente. */
 export function paginaDelHistorial({ total, limit, offset }: { total: number; limit: number; offset: number }) {

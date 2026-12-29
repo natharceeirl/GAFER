@@ -18,7 +18,7 @@ export function listarVisitasDelDia(fecha: string): Promise<VisitaProgramacion[]
 }
 
 /** Visitas que cumplen el filtro, recorriendo todas las páginas. */
-export async function listarVisitas(filtro: { desde: string; hasta: string; clienteId?: string }): Promise<VisitaProgramacion[]> {
+export async function listarVisitas(filtro: { desde: string; hasta: string; clienteId?: string; servicioId?: string }): Promise<VisitaProgramacion[]> {
   const items: VisitaProgramacion[] = [];
   let total = 0;
   do {

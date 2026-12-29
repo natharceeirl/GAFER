@@ -51,12 +51,13 @@ describe('NuevoPersonalPage', () => {
     expect(onRegistrar).toHaveBeenCalledWith({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ponce Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' });
   });
 
-  it('limita el DNI y el teléfono a su cantidad de dígitos', () => {
+  it('limita el DNI a 8 dígitos y el teléfono a números y signos de teléfono', () => {
     montar();
     expect(screen.getByLabelText('DNI', { normalizer: sinMarcaObligatoria })).toHaveAttribute('maxlength', '8');
     const telefono = screen.getByLabelText('Teléfono', { normalizer: sinMarcaObligatoria });
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '11');
+    fireEvent.change(telefono, { target: { value: 'cel +51 959 123 456' } });
+    expect(telefono).toHaveValue(' +51 959 123 456');
   });
 
   it('el cargo se elige con etiquetas de pantalla', () => {

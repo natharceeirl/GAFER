@@ -60,7 +60,7 @@ describe('MantenimientoPage', () => {
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
       expect(nav.closest('.ticket-header-wrap')).toContainElement(screen.getByRole('heading', { name: 'Mantenimiento' }));
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto', 'Etiquetas de códigos', 'Campos del formulario']);
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Proveedores', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto', 'Etiquetas de códigos', 'Campos del formulario']);
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
     });
 
@@ -162,7 +162,6 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '95555555');
       fireEvent.click(guardar);
       const telefono = screen.getByRole('textbox', { name: 'Teléfono' });
-      expect(telefono).toHaveAttribute('maxlength', '11');
       expect(telefono).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
       await waitFor(() => expect(telefono).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);

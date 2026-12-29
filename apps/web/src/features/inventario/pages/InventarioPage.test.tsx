@@ -7,7 +7,7 @@ import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
-import { cuerpoDe, INSUMO_ID, json, llamadasApi, OTRO_INSUMO_ID, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
+import { cuerpoDe, INSUMO_ID, json, llamadasApi, OTRO_INSUMO_ID, proveedorApi, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
 
 const fetchMock = vi.fn();
 
@@ -30,6 +30,12 @@ function elegirProducto(nombre: string) {
   const producto = screen.getByRole('combobox', { name: 'Producto' });
   fireEvent.change(producto, { target: { value: nombre } });
   fireEvent.keyDown(producto, { key: 'Enter' });
+}
+
+async function elegirProveedor(nombre = 'Distribuidora Demo') {
+  const proveedor = screen.getByLabelText('Proveedor');
+  fireEvent.change(proveedor, { target: { value: nombre } });
+  fireEvent.click(await screen.findByRole('option', { name: nombre }));
 }
 
 function abrirEntrada() {
@@ -157,10 +163,10 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     montar('SUPERVISOR');
 
     const fila = await filaDe('Gel Demo');
-    expect(within(fila).getByText('-180 G')).toBeInTheDocument();
-    expect(within(fila).getByText('Faltan 180 G por registrar entradas')).toBeInTheDocument();
+    expect(within(fila).getByText('-180 g')).toBeInTheDocument();
+    expect(within(fila).getByText('Se usó más de lo recibido: falta registrar la entrada de 180 g')).toBeInTheDocument();
     expect(within(fila).getByText('Stock insuficiente')).toBeInTheDocument();
-    expect(await screen.findByText(/Stock insuficiente en 1 insumo: Gel Demo \(faltan 180 G\)/)).toBeInTheDocument();
+    expect(await screen.findByText('Stock insuficiente en 1 insumo: se usó más Gel Demo del que se registró como recibido. Falta registrar la entrada de 180 g.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Registrar entrada' })).not.toBeInTheDocument();
   });
 
@@ -176,10 +182,10 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-9' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-06-30' } });
-    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Proveedor Demo' } });
+    await elegirProveedor();
     enviarEntrada();
 
-    expect(await within(await filaDe('Gel Demo')).findByText('320 G')).toBeInTheDocument();
+    expect(await within(await filaDe('Gel Demo')).findByText('320 g')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(/Stock insuficiente en/)).not.toBeInTheDocument());
   });
 
@@ -231,7 +237,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Fecha de ingreso'), { target: { value: '2026-12-03' } });
     fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-06-30' } });
-    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
+    await elegirProveedor();
     enviarEntrada();
 
     await waitFor(() => expect(dialogo).not.toHaveAttribute('open'));
@@ -258,7 +264,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Fecha de ingreso'), { target: { value: '2026-12-03' } });
     fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-02-28' } });
-    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
+    await elegirProveedor();
     enviarEntrada();
 
     await waitFor(() => expect(dialogo).not.toHaveAttribute('open'));
@@ -294,7 +300,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-1' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-06-30' } });
-    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
+    await elegirProveedor();
     enviarEntrada();
 
     expect(await within(dialogo).findByRole('alert')).toHaveTextContent('No tiene permiso para realizar esta acción.');
@@ -310,8 +316,8 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     expect(guardar).toHaveAttribute('title', 'Guardar umbral');
     expect(guardar).toHaveTextContent(/^$/);
     expect(guardar).toHaveClass('btn--secondary');
-    expect(within(fila).getByRole('cell', { name: '20 KG' })).toBeInTheDocument();
-    expect(within(fila).queryByText('KG', { exact: true })).not.toBeInTheDocument();
+    expect(within(fila).getByRole('cell', { name: '20 kg' })).toBeInTheDocument();
+    expect(within(fila).queryByText('kg', { exact: true })).not.toBeInTheDocument();
 
     fireEvent.change(within(fila).getByLabelText('Umbral de Producto Demo B'), { target: { value: '25' } });
     expect(guardar).toHaveClass('btn--primary');
@@ -367,7 +373,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
       fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-VIEJO' } });
       fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '5' } });
       fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: vencimiento } });
-      fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Proveedor Demo' } });
+      await elegirProveedor();
       return dialogo;
     }
     const enviados = () => llamadasApi(fetchMock, 'POST', '/inventario/entradas').length;
@@ -398,6 +404,142 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
       expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
       enviarEntrada();
       await waitFor(() => expect(enviados()).toBe(1));
+    });
+  });
+
+  it('escribe las unidades en singular o plural en el stock, los lotes, los movimientos y el aviso de la entrada', async () => {
+    simularApiInventario(fetchMock, {
+      stock: [
+        stockApi({ nombreComercial: 'Sobre Demo', unidadMedida: 'SOBRE', cantidadDisponible: 29, lotes: [
+          { lote: 'S-1', cantidadDisponible: 1, fechaVencimiento: '2099-01-01' }, { lote: 'S-2', cantidadDisponible: 28, fechaVencimiento: '2099-01-01' },
+        ] }),
+      ],
+    });
+    montar();
+    const fila = await filaDe('Sobre Demo');
+    expect(within(fila).getByText('29 sobres')).toBeInTheDocument();
+    const [uno, varios] = within(fila).getAllByRole('listitem');
+    expect(uno).toHaveTextContent('S-1 · 1 sobre');
+    expect(varios).toHaveTextContent('S-2 · 28 sobres');
+
+    abrirEntrada();
+    elegirProducto('Sobre Demo');
+    fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'S-3' } });
+    fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-06-30' } });
+    await elegirProveedor();
+    enviarEntrada();
+    await waitFor(() => expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ mensaje: 'Entrada registrada: 1 sobre de Sobre Demo, lote S-3.' })));
+    fireEvent.click(screen.getByRole('tab', { name: 'Movimientos recientes' }));
+    expect(await screen.findByRole('cell', { name: '1 sobre' })).toBeInTheDocument();
+  });
+
+  describe('lote que ya existe', () => {
+    const lotes = [{ lote: 'L-1', cantidadDisponible: 4, fechaVencimiento: '2099-02-28' }];
+    const enviados = () => llamadasApi(fetchMock, 'POST', '/inventario/entradas').length;
+    async function abrirConLote(lote: string, movimientos: MovimientoInventario[] = []) {
+      simularApiInventario(fetchMock, { stock: [stockApi({ lotes })], movimientos });
+      montar();
+      await filaDe('Producto Demo A');
+      const dialogo = abrirEntrada();
+      elegirProducto('Producto Demo A');
+      fireEvent.change(screen.getByLabelText('Lote'), { target: { value: lote } });
+      fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '5' } });
+      return dialogo;
+    }
+
+    it('avisa cuánto queda, trae su vencimiento y se registra sin pedir confirmación', async () => {
+      const dialogo = await abrirConLote('l-1');
+      expect(within(dialogo).getByText('Este lote ya está en stock: quedan 4 L. La cantidad se sumará.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Vencimiento del lote')).toHaveValue('2099-02-28');
+      await elegirProveedor();
+      enviarEntrada();
+      await waitFor(() => expect(enviados()).toBe(1));
+      expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/inventario/entradas')[0])).toMatchObject({ lote: 'L-1', fechaVencimiento: '2099-02-28' });
+    });
+
+    it('al pasar a un lote nuevo retira el vencimiento que había traído, pero no el que escribió la persona', async () => {
+      await abrirConLote('L-1');
+      fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-15' } });
+      expect(screen.getByLabelText('Vencimiento del lote')).toHaveValue('');
+      fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-12-31' } });
+      fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-1' } });
+      expect(screen.getByLabelText('Vencimiento del lote')).toHaveValue('2099-12-31');
+    });
+
+    it('con otro vencimiento advierte en rojo y pide confirmar, sin bloquear', async () => {
+      const dialogo = await abrirConLote('L-1');
+      fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2099-03-31' } });
+      expect(within(dialogo).getByRole('alert')).toHaveTextContent(/Vencimiento distinto.*28 feb 2099/);
+      await elegirProveedor();
+      enviarEntrada();
+      const confirmacion = await screen.findByRole('dialog', { name: 'El lote L-1 tiene otro vencimiento' });
+      expect(enviados()).toBe(0);
+      fireEvent.click(within(confirmacion).getByRole('button', { name: 'Registrar de todos modos' }));
+      await waitFor(() => expect(enviados()).toBe(1));
+    });
+
+    it('reconoce un lote agotado por sus entradas anteriores', async () => {
+      const dialogo = await abrirConLote('L-0', [{
+        id: 'entrada-0', insumoId: INSUMO_ID, tipo: 'ENTRADA', cantidad: 4, unidad: 'L', lote: 'L-0', proveedor: 'Distribuidora Norte', fecha: '2026-11-01',
+        fechaVencimiento: '2099-05-05', createdAt: '2026-11-01T12:00:00.000Z', cantidadRegistrada: null, unidadRegistrada: null, inspeccionId: null, actorUsuario: null,
+      }]);
+      expect(await within(dialogo).findByText(/ya se registró antes y no tiene saldo/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Vencimiento del lote')).toHaveValue('2099-05-05');
+    });
+  });
+
+  describe('proveedor de la entrada', () => {
+    async function abrirCon(inicial: Parameters<typeof simularApiInventario>[1]) {
+      simularApiInventario(fetchMock, inicial);
+      montar();
+      await filaDe('Producto Demo A');
+      return abrirEntrada();
+    }
+
+    it('ofrece solo los proveedores activos y no acepta un texto que no se eligió', async () => {
+      await abrirCon({ proveedores: [proveedorApi('Agro Demo'), proveedorApi('Agro Antiguo', 'INACTIVO')] });
+      fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'agro' } });
+      expect(await screen.findByRole('option', { name: 'Agro Demo' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Agro Antiguo' })).not.toBeInTheDocument();
+      enviarEntrada();
+      expect(document.getElementById('inv-proveedor-error')).toHaveTextContent('Campo obligatorio.');
+    });
+
+    it('propone el proveedor habitual del producto y lo retira al cambiar a uno que no tiene', async () => {
+      await abrirCon({ proveedores: [proveedorApi('Agro Demo'), proveedorApi('Otro Demo')], proveedorHabitual: 'AGRO DEMO' });
+      elegirProducto('demo a');
+      await waitFor(() => expect(screen.getByLabelText('Proveedor')).toHaveValue('Agro Demo'));
+      elegirProducto('demo b');
+      await waitFor(() => expect(screen.getByLabelText('Proveedor')).toHaveValue(''));
+    });
+
+    it('no reemplaza el proveedor ya elegido ni propone uno inactivo', async () => {
+      await abrirCon({ proveedores: [proveedorApi('Agro Demo'), proveedorApi('Otro Demo')], proveedorHabitual: 'Agro Demo' });
+      await elegirProveedor('Otro Demo');
+      elegirProducto('demo a');
+      expect(screen.getByLabelText('Proveedor')).toHaveValue('Otro Demo');
+      cleanup();
+
+      await abrirCon({ proveedores: [proveedorApi('Agro Demo', 'INACTIVO')], proveedorHabitual: 'Agro Demo' });
+      elegirProducto('demo a');
+      await waitFor(() => expect(llamadasApi(fetchMock, 'GET', '/mantenimiento/insumos').length).toBeGreaterThan(1));
+      expect(screen.getByLabelText('Proveedor')).toHaveValue('');
+    });
+
+    it('«Nuevo proveedor» lo guarda y lo deja elegido sin perder lo escrito', async () => {
+      const dialogo = await abrirCon({});
+      fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-55' } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Nuevo proveedor' }));
+      const nuevo = screen.getByRole('dialog', { name: 'Nuevo proveedor' });
+      fireEvent.change(within(nuevo).getByLabelText('Razón social'), { target: { value: 'Química Demo' } });
+      fireEvent.click(within(nuevo).getByRole('button', { name: 'Guardar proveedor' }));
+
+      await waitFor(() => expect(screen.getByLabelText('Proveedor')).toHaveValue('Química Demo'));
+      expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/mantenimiento/proveedores')[0])).toEqual({ razonSocial: 'Química Demo' });
+      expect(dialogo).toHaveAttribute('open');
+      expect(screen.getByLabelText('Lote')).toHaveValue('L-55');
+      expect(llamadasApi(fetchMock, 'POST', '/inventario/entradas')).toHaveLength(0);
     });
   });
 

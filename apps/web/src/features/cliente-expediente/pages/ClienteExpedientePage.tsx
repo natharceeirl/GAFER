@@ -25,8 +25,6 @@ import { alertaVencimiento, carpetaPorRuta, correlativos, type EstacionRoja } fr
 import { HistorialServicios } from '../components/HistorialServicios';
 import { RecomendacionesCumplimiento } from '../components/RecomendacionesCumplimiento';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
-import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
-import { VistaTecnicoApp } from '../components/VistaTecnicoApp';
 import './cliente-expediente-page.css';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
 
@@ -46,8 +44,6 @@ interface Props {
   descargandoPdf?: string | null;
   /** Error de la última descarga. */
   errorDescarga?: string | null;
-  /** Maqueta de lo que ve el técnico en la app Android (C10). */
-  vistaApp: { sedes: SedeTecnico[]; tecnico: string; estadoVisitasHoy: EstadoVisitasHoy };
   /** Las sedes y sus servicios se están leyendo del API. */
   cargandoProyectos?: boolean;
   /** Motivo por el que no se pudieron leer las sedes. */
@@ -149,7 +145,6 @@ export function ClienteExpedientePage({
   onDescargarPdf,
   descargandoPdf = null,
   errorDescarga = null,
-  vistaApp,
   cargandoProyectos = false,
   errorProyectos = null,
   onReintentarProyectos = () => {},
@@ -182,7 +177,6 @@ export function ClienteExpedientePage({
   const recomendaciones = useRecomendacionesCliente(cliente.id);
   const itemsRecomendaciones = recomendaciones.data?.items ?? [];
   const pendientes = itemsRecomendaciones.filter((item) => !item.cumplida).length;
-  const [verApp, setVerApp] = useState(false);
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null);
   const [bajaPendiente, setBajaPendiente] = useState<{
     titulo: string;
@@ -240,19 +234,9 @@ export function ClienteExpedientePage({
         title={cliente.razonSocial}
         meta={`${cliente.giro} · expediente digital`}
         action={
-          <div className="expediente-page__acciones-cabecera">
-            <button type="button" className="expediente-page__volver" onClick={onVolver}>
-              ← Volver a la cartera
-            </button>
-            <span className="expediente-page__vista-app">
-              <Button type="button" variant="secondary" aria-describedby="expediente-vista-app-ayuda" onClick={() => setVerApp(true)}>
-                Previsualizar la app del técnico
-              </Button>
-              <small id="expediente-vista-app-ayuda" className="expediente-page__vista-app-ayuda">
-                Muestra cómo verá el técnico esta cartera en su teléfono; sirve para revisar antes de salir a campo y no cambia datos.
-              </small>
-            </span>
-          </div>
+          <button type="button" className="expediente-page__volver" onClick={onVolver}>
+            ← Volver a la cartera
+          </button>
         }
         subnav={
           <div className="expediente-pestanas" role="tablist" aria-label="Expediente del cliente" onKeyDown={navegarPestanas}>
@@ -722,13 +706,6 @@ export function ClienteExpedientePage({
           }}
         />
       ) : null}
-
-      {verApp ? <VistaTecnicoApp
-          cliente={cliente}
-          sedes={vistaApp.sedes}
-          tecnico={vistaApp.tecnico}
-          estadoVisitasHoy={vistaApp.estadoVisitasHoy}
-          onCerrar={() => setVerApp(false)} /> : null}
     </div>
   );
 }

@@ -129,11 +129,11 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
     montar();
 
     const paginacion = within(await screen.findByRole('navigation', { name: 'Paginación de Resumen de clientes' }));
-    expect(paginacion.getByRole('status')).toHaveTextContent('Mostrando 1–15 de 16');
+    expect(paginacion.getByRole('status')).toHaveTextContent('Mostrando 1–10 de 16');
     expect(screen.queryByText('CLIENTE-16')).not.toBeInTheDocument();
 
     fireEvent.click(paginacion.getByRole('button', { name: 'Siguiente' }));
-    expect(paginacion.getByRole('status')).toHaveTextContent('Mostrando 16–16 de 16');
+    expect(paginacion.getByRole('status')).toHaveTextContent('Mostrando 11–16 de 16');
     expect(screen.getByText('CLIENTE-16')).toBeInTheDocument();
   });
 

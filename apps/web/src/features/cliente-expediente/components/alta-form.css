@@ -52,6 +52,31 @@
   }
 }
 
+/* En escritorio los bloques se reparten en dos columnas; el orden de lectura es el mismo que en una sola. */
+.alta-form:has(.alta-columnas) {
+  max-width: 1360px;
+}
+.alta-columnas {
+  display: grid;
+  gap: 18px;
+}
+.alta-columna {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .alta-columnas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1099px) {
+  .alta-form:has(.alta-columnas) {
+    max-width: 780px;
+  }
+}
+
 /* Spec §7.1: filas de campos adicionales del cliente (nombre, valor, quitar). */
 .alta-campo-extra__fila {
   display: grid;
@@ -59,15 +84,25 @@
   gap: 8px;
   align-items: center;
 }
-.alta-enlace {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--gf-ink);
-  text-decoration: underline;
-  cursor: pointer;
+.alta-form__agregar {
+  align-self: flex-start;
+}
+
+/* Teléfonos y correos adicionales: una fila por contacto, con su botón de quitar al lado. */
+.alta-adicionales {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.alta-adicionales > .ff-campo {
+  width: 100%;
+}
+.alta-adicionales__fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .alta-form__giro {
@@ -76,29 +111,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.alta-form__giro select {
+.alta-form__giro :is(select, .cb) {
   flex: 1 1 10rem;
   min-width: 0;
-}
-.alta-form__giro .btn {
-  min-height: 38px;
-  padding: 6px 12px;
-  font-size: 13px;
-}
-.alta-form__giro-dialogo {
-  display: grid;
-  gap: 16px;
-}
-.alta-form__giro-encabezado {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.alta-form__giro-encabezado .btn {
-  flex-shrink: 0;
-  width: 44px;
-  padding: 0;
 }
 
 .ff-chip.alta-servicio__tipo {
@@ -140,6 +155,9 @@
 
 @media (max-width: 480px) {
   .alta-campo-extra__fila {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .alta-campo-extra__fila input:nth-of-type(2) {
+    grid-row: 2;
   }
 }

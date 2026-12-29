@@ -42,3 +42,11 @@
 .btn--secondary:hover {
   border-color: var(--gf-ink);
 }
+
+.btn--chico {
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-width: 1.5px;
+  font-size: 13px;
+}

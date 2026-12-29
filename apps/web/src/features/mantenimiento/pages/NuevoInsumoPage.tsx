@@ -5,6 +5,7 @@ import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useCatalogosPersonalizados } from '../api/use-formulario-configurable';
 import { CampoPdf } from '../components/CampoPdf';
+import { SelectorProveedor } from '../components/SelectorProveedor';
 import { opcionesCatalogoMantenimiento, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
 import { FICHA_TECNICA_VACIA, type DatosInsumo, type IngredienteFormulario } from '../model/insumo-mapper';
 import { validarInsumo } from '../model/validaciones';
@@ -203,14 +204,8 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             placeholder="1 bloque por estación"
           />
         </Campo>
-        <Campo id="ins-proveedor" label="Proveedor (opcional)" error={visibles.proveedor} ancho="completo">
-          <input
-            {...ariaError('ins-proveedor', visibles.proveedor)}
-            type="text"
-            value={datos.proveedor}
-            onChange={(e) => set('proveedor', e.target.value)}
-            placeholder="Ej.: Proveedor Demo S.A.C."
-          />
+        <Campo id="ins-proveedor" label="Proveedor (opcional)" error={visibles.proveedor} ancho="completo" ayuda="Es el proveedor que se propone al registrar una entrada de este insumo.">
+          <SelectorProveedor id="ins-proveedor" valor={datos.proveedor} error={visibles.proveedor} onCambiar={(proveedor) => set('proveedor', proveedor)} />
         </Campo>
       </Bloque>
 

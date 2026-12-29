@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import type { AlertaInventario, MovimientoInventario, StockInsumo } from '@gafer/contracts';
+import type { AlertaInventario, MovimientoInventario, Proveedor, StockInsumo } from '@gafer/contracts';
 
 export const INSUMO_ID = '44444444-4444-4444-8444-444444444444';
 export const OTRO_INSUMO_ID = '55555555-5555-4555-8555-555555555555';
@@ -22,6 +22,10 @@ export function stockApi(cambios: Partial<StockInsumo> = {}): StockInsumo {
   };
 }
 
+export function proveedorApi(razonSocial: string, estado: Proveedor['estado'] = 'ACTIVO'): Proveedor {
+  return { id: `proveedor-${razonSocial}`, razonSocial, ruc: null, contactoNombre: null, contactoTelefono: null, contactoCorreo: null, estado };
+}
+
 export interface RespuestasInventario {
   stock?: Response;
   entrada?: Response;
@@ -34,11 +38,12 @@ export interface RespuestasInventario {
  */
 export function simularApiInventario(
   fetchMock: Mock,
-  inicial: { stock?: StockInsumo[]; movimientos?: MovimientoInventario[]; pendientes?: AlertaInventario[]; respuestas?: RespuestasInventario } = {},
+  inicial: { stock?: StockInsumo[]; movimientos?: MovimientoInventario[]; pendientes?: AlertaInventario[]; proveedores?: Proveedor[]; proveedorHabitual?: string; respuestas?: RespuestasInventario } = {},
 ) {
   const estado = {
     stock: inicial.stock ?? [stockApi(), stockApi({ insumoId: OTRO_INSUMO_ID, nombreComercial: 'Producto Demo B', unidadMedida: 'KG', cantidadDisponible: 20, umbralMinimo: null, bajoUmbral: false })],
     movimientos: inicial.movimientos ?? [],
+    proveedores: inicial.proveedores ?? [proveedorApi('Distribuidora Demo')],
   };
   const r = inicial.respuestas ?? {};
   const recalcular = (s: StockInsumo): StockInsumo => ({
@@ -90,6 +95,16 @@ export function simularApiInventario(
       const id = ruta.split('/')[3];
       estado.stock = estado.stock.map((s) => (s.insumoId === id ? recalcular({ ...s, umbralMinimo: cuerpo.umbralMinimo }) : s));
       return json(200, estado.stock.find((s) => s.insumoId === id));
+    }
+    if (ruta === '/mantenimiento/proveedores') {
+      if (metodo === 'GET') return json(200, { items: estado.proveedores });
+      const creado = proveedorApi(cuerpo.razonSocial);
+      estado.proveedores = [...estado.proveedores, creado];
+      return json(201, creado);
+    }
+    if (metodo === 'GET' && ruta === '/mantenimiento/insumos') {
+      const items = estado.stock.map((s) => ({ id: s.insumoId, nombreComercial: s.nombreComercial, proveedor: s.insumoId === INSUMO_ID ? (inicial.proveedorHabitual ?? null) : null }));
+      return json(200, { total: items.length, limit: 100, offset: 0, items });
     }
     return json(404, { message: 'No se encontró el registro solicitado.' });
   });

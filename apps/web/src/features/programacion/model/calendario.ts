@@ -1,17 +1,24 @@
 import type { FrecuenciaServicio } from '@gafer/contracts';
 
-const DIAS_POR_FRECUENCIA: Record<FrecuenciaServicio, number | null> = {
-  DIARIA: 1,
-  SEMANAL: 7,
-  DECADAL: 10,
-  QUINCENAL: 15,
-  MENSUAL: null,
-  BIMESTRAL: null,
-  TRIMESTRAL: null,
-  SEMESTRAL: null,
-  ANUAL: null,
+/** Cada cuánto se repite: en días corridos o en meses calendario. PUNTUAL no se repite. */
+type Intervalo = { dias: number } | { meses: number };
+
+const INTERVALOS: Record<FrecuenciaServicio, Intervalo | null> = {
+  DIARIA: { dias: 1 },
+  SEMANAL: { dias: 7 },
+  DECADAL: { dias: 10 },
+  QUINCENAL: { dias: 15 },
+  MENSUAL: { meses: 1 },
+  BIMESTRAL: { meses: 2 },
+  TRIMESTRAL: { meses: 3 },
+  SEMESTRAL: { meses: 6 },
+  ANUAL: { meses: 12 },
   PUNTUAL: null,
 };
+
+/** Máximo de fechas por envío: cubre un año semanal (53) sin lanzar cientos de altas de una frecuencia diaria. */
+export const MAXIMO_FECHAS = 60;
+const MESES_MAXIMOS = 12;
 
 const mesVisible = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const diaVisible = new Intl.DateTimeFormat('es-PE', { dateStyle: 'full', timeZone: 'UTC' });
@@ -56,20 +63,70 @@ export function semanasDelMes(mes: string): Array<Array<string | null>> {
   }));
 }
 
-/** Incluye el día de inicio y solo las repeticiones dentro de su mes. */
-export function fechasPorFrecuencia(inicio: string, frecuencia: FrecuenciaServicio): string[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio)) return [];
-  const dia = fechaUtc(inicio);
-  if (Number.isNaN(dia.getTime()) || fechaIso(dia) !== inicio) return [];
+export function esFechaValida(fecha: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
+  const dia = fechaUtc(fecha);
+  return !Number.isNaN(dia.getTime()) && fechaIso(dia) === fecha;
+}
 
-  const intervalo = DIAS_POR_FRECUENCIA[frecuencia];
-  if (intervalo == null) return [inicio];
+/** Mismo día `meses` después; si ese mes es más corto, su último día (31 ene → 28 feb). */
+function sumarMeses(fecha: string, meses: number): string {
+  const ultimo = ultimoDiaDelMes(primerDiaDelMes(fecha, meses));
+  return `${ultimo.slice(0, 8)}${String(Math.min(Number(fecha.slice(8)), Number(ultimo.slice(8)))).padStart(2, '0')}`;
+}
+
+/** Repetición número `n` contada siempre desde el inicio, para que un mes corto no corra las fechas siguientes. */
+function repeticion(inicio: string, intervalo: Intervalo, n: number): string {
+  if ('meses' in intervalo) return sumarMeses(inicio, intervalo.meses * n);
+  const dia = fechaUtc(inicio);
+  dia.setUTCDate(dia.getUTCDate() + intervalo.dias * n);
+  return fechaIso(dia);
+}
+
+/** Última fecha que se puede elegir en «Programar hasta»: doce meses desde el inicio. */
+export function limiteProgramacion(inicio: string): string {
+  return sumarMeses(inicio, MESES_MAXIMOS);
+}
+
+/** Fin propuesto: el último día del mes de inicio o, si en ese mes no cabe otra visita, la segunda fecha. */
+export function hastaPredeterminado(inicio: string, frecuencia: FrecuenciaServicio): string {
+  const intervalo = INTERVALOS[frecuencia];
+  if (!intervalo) return inicio;
+  const segunda = repeticion(inicio, intervalo, 1);
+  const finDeMes = ultimoDiaDelMes(inicio);
+  return segunda > finDeMes ? segunda : finDeMes;
+}
+
+export interface FechasPrevistas {
+  fechas: string[];
+  /** Primera fecha que ya no entra (por «Programar hasta» o por el máximo); null si el servicio no se repite. */
+  siguiente: string | null;
+  /** true si dentro del rango había más fechas que el máximo por envío. */
+  recortada: boolean;
+}
+
+/** Todas las repeticiones desde el inicio hasta `hasta`, ambos inclusive, con un máximo por envío. */
+export function fechasPorFrecuencia(inicio: string, frecuencia: FrecuenciaServicio, hasta: string): FechasPrevistas {
+  if (!esFechaValida(inicio) || !esFechaValida(hasta) || hasta < inicio) return { fechas: [], siguiente: null, recortada: false };
+  const intervalo = INTERVALOS[frecuencia];
+  if (!intervalo) return { fechas: [inicio], siguiente: null, recortada: false };
 
   const fechas: string[] = [];
-  const mes = dia.getUTCMonth();
-  while (dia.getUTCMonth() === mes) {
-    fechas.push(fechaIso(dia));
-    dia.setUTCDate(dia.getUTCDate() + intervalo);
+  let siguiente = inicio;
+  while (siguiente <= hasta && fechas.length < MAXIMO_FECHAS) {
+    fechas.push(siguiente);
+    siguiente = repeticion(inicio, intervalo, fechas.length);
   }
-  return fechas;
+  return { fechas, siguiente, recortada: siguiente <= hasta };
+}
+
+/** Cómo se calculan las fechas, en una frase para quien programa. */
+export function explicacionFrecuencia(frecuencia: FrecuenciaServicio): string {
+  const intervalo = INTERVALOS[frecuencia];
+  if (!intervalo) return 'El servicio es puntual: se atiende una sola vez, por eso solo se programa la fecha elegida.';
+  if ('dias' in intervalo) {
+    return `Se programa una visita ${intervalo.dias === 1 ? 'cada día' : `cada ${intervalo.dias} días`}, contando desde la fecha de inicio.`;
+  }
+  const cada = intervalo.meses === 1 ? 'cada mes' : intervalo.meses === 12 ? 'cada año' : `cada ${intervalo.meses} meses`;
+  return `Se programa una visita ${cada}, el mismo día del mes que la fecha de inicio (o el último día, si el mes es más corto).`;
 }

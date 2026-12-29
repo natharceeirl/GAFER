@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import './ticket-header.css';
 
 interface TicketHeaderProps {
@@ -16,8 +16,27 @@ interface TicketHeaderProps {
  * de vista, como el talón de un ticket real.
  */
 export function TicketHeader({ code, title, meta, action, subnav }: TicketHeaderProps) {
+  const franja = useRef<HTMLDivElement>(null);
+  // El alto de la franja fija se publica en la pantalla que la contiene: el encabezado de las tablas se fija debajo de ella.
+  useLayoutEffect(() => {
+    const el = franja.current;
+    const pantalla = el?.parentElement;
+    if (!el || !pantalla || typeof ResizeObserver === 'undefined') return undefined;
+    const medir = () => {
+      const alto = getComputedStyle(el).position === 'sticky' ? el.offsetHeight : 0;
+      pantalla.style.setProperty('--gf-alto-cabecera', `${alto}px`);
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(el);
+    return () => {
+      observador.disconnect();
+      pantalla.style.removeProperty('--gf-alto-cabecera');
+    };
+  }, []);
+
   return (
-    <div className="ticket-header-wrap">
+    <div ref={franja} className="ticket-header-wrap">
       <header className="ticket-header">
         <div className="ticket-header__stub">
           <span className="ticket-header__code">{code}</span>

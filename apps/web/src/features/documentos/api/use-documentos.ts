@@ -13,6 +13,7 @@ import {
   emitirCertificado,
   listarDocumentos,
   obtenerContenidoInforme,
+  obtenerContenidoReporte,
   obtenerEdicionContenido,
   obtenerSeleccionPdf,
   guardarSeleccionPdf,
@@ -60,6 +61,15 @@ export function useContenidoInforme(id: string) {
   return useQuery({
     queryKey: documentosKeys.contenido(id),
     queryFn: () => obtenerContenidoInforme(id),
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+export function useContenidoReporte(id: string) {
+  return useQuery({
+    queryKey: documentosKeys.contenido(id),
+    queryFn: () => obtenerContenidoReporte(id),
     retry: false,
     gcTime: 0,
   });

@@ -130,7 +130,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     montar();
     fireEvent.change(screen.getByLabelText('Ver agenda del'), { target: { value: fechas[0] } });
     fireEvent.click(screen.getByRole('button', { name: 'Calendario mensual' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programar por frecuencia' }));
     await elegirServicioPorFrecuencia();
     expect(screen.getByRole('combobox', { name: 'Servicio' })).not.toHaveAttribute('multiple');
     expect(screen.queryByRole('group', { name: 'Servicios a programar' })).toBeNull();
@@ -166,26 +166,37 @@ describe('ProgramacionPage (GAF-72)', () => {
     expect(confirmar).toBeDisabled();
   });
 
-  it('explica el fin de mes cuando al iniciar una quincena tarde solo cabe la primera visita', async () => {
+  it('propone la segunda fecha si en el mes no cabe otra, explica por qué falta una y limita el rango a 12 meses', async () => {
     simularApiProgramacion(fetchMock, { servicios: [servicioEjemplo({ frecuencia: 'QUINCENAL' })] });
     montar();
-    fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programar por frecuencia' }));
     await elegirServicioPorFrecuencia();
     const inicio = screen.getByLabelText('Fecha de inicio');
     fireEvent.change(inicio, { target: { value: `${FEBRERO}-26` } });
     const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
 
-    expect(previstas.getByText(new RegExp(`hasta el último día de febrero de ${ANIO_SIGUIENTE}`)))
-      .toHaveTextContent('Las repeticiones que caen en meses siguientes quedan fuera.');
+    // En febrero no cabe otra: se propone hasta la segunda fecha, ya en marzo.
+    const hasta = screen.getByLabelText('Programar hasta');
+    const segunda = new Date(Date.UTC(ANIO_SIGUIENTE, 1, 26 + 15)).toISOString().slice(0, 10);
+    expect(hasta).toHaveValue(segunda);
+    expect(previstas.getByText(/una visita cada 15 días, contando desde la fecha de inicio/)).toBeInTheDocument();
+    expect(previstas.getAllByRole('checkbox').map((c) => (c as HTMLInputElement).value)).toEqual([`${FEBRERO}-26`, segunda]);
+
+    fireEvent.change(hasta, { target: { value: `${FEBRERO}-28` } });
     const [fecha] = previstas.getAllByRole('checkbox');
     expect(previstas.getAllByRole('checkbox')).toHaveLength(1);
-    expect(fecha).toHaveAttribute('value', `${FEBRERO}-26`);
+    expect(previstas.getByText(/solo cabe la visita de inicio: la siguiente sería el .*marzo/)).toBeInTheDocument();
     fireEvent.click(fecha);
-    expect(previstas.getByRole('status')).toHaveTextContent('0 de 1 fechas por confirmar. Marca al menos una fecha para continuar.');
+    expect(previstas.getByRole('status')).toHaveTextContent('0 de 1 fechas por confirmar. Marque al menos una fecha para continuar.');
     expect(screen.getByRole('button', { name: 'Confirmar visitas' })).toBeDisabled();
 
+    fireEvent.change(hasta, { target: { value: `${ANIO_SIGUIENTE + 1}-02-27` } });
+    expect(hasta).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/máximo 12 meses/)).toBeInTheDocument();
+    expect(previstas.queryByRole('checkbox')).toBeNull();
+
     fireEvent.change(inicio, { target: { value: '' } });
-    expect(previstas.getByText(/Elige un servicio y una fecha de inicio a partir de hoy/)).toBeInTheDocument();
+    expect(previstas.getByText(/Elija un servicio y una fecha de inicio a partir de hoy/)).toBeInTheDocument();
     expect(previstas.queryByRole('checkbox')).toBeNull();
   });
 
@@ -201,20 +212,20 @@ describe('ProgramacionPage (GAF-72)', () => {
       ],
     });
     montar();
-    fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programar por frecuencia' }));
     await elegirServicioPorFrecuencia();
     fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: fechas[0] } });
     const hora = screen.getByLabelText(/^Hora/);
     fireEvent.change(hora, { target: { value: '10:00' } });
     const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
-    const repetida = await previstas.findByRole('checkbox', { name: /7 de febrero.*Ya programada/ });
+    const repetida = await previstas.findByRole('checkbox', { name: /7 de febrero.*ya tiene una visita ese día a las 10:00/ });
     expect(repetida).toBeDisabled();
     expect(repetida).not.toBeChecked();
     expect(previstas.getByRole('status')).toHaveTextContent('3 de 4 fechas por confirmar. Se omitirá 1 fecha ya programada.');
 
     const confirmar = screen.getByRole('button', { name: 'Confirmar visitas' });
     fireEvent.click(confirmar);
-    await waitFor(() => expect(previstas.getAllByText('Ya programada')).toHaveLength(4));
+    await waitFor(() => expect(previstas.getAllByText(/^No disponible/)).toHaveLength(4));
     await waitFor(() => expect(hora).toBeEnabled());
     expect(previstas.getByRole('status')).toHaveTextContent('0 de 4 fechas por confirmar. Se omitirán 4 fechas ya programadas.');
     expect(confirmar).toBeDisabled();
@@ -226,6 +237,49 @@ describe('ProgramacionPage (GAF-72)', () => {
     fireEvent.change(hora, { target: { value: '11:00' } });
     expect(repetida).toBeEnabled();
     expect(repetida).toBeChecked();
+  });
+
+  it('un servicio mensual se programa varios meses y revisa lo ya programado en todo el rango', async () => {
+    simularApiProgramacion(fetchMock, {
+      servicios: [servicioEjemplo({ frecuencia: 'MENSUAL' })],
+      visitas: [visitaApi({ fecha: `${ANIO_SIGUIENTE}-04-30`, hora: '10:00' })],
+    });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Programar por frecuencia' }));
+    await elegirServicioPorFrecuencia();
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: `${ANIO_SIGUIENTE}-03-31` } });
+    fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
+    fireEvent.change(screen.getByLabelText('Programar hasta'), { target: { value: `${ANIO_SIGUIENTE}-06-30` } });
+
+    const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
+    expect(previstas.getAllByRole('checkbox').map((c) => (c as HTMLInputElement).value))
+      .toEqual(['03-31', '04-30', '05-31', '06-30'].map((dia) => `${ANIO_SIGUIENTE}-${dia}`));
+    expect(await previstas.findByRole('checkbox', { name: /30 de abril.*No disponible/ })).toBeDisabled();
+    const consulta = new URL(String(llamadasApi(fetchMock, 'GET', '/operaciones/visitas').at(-1)?.[0])).searchParams;
+    expect(Object.fromEntries(consulta)).toMatchObject({ servicioId: SERVICIO_ID, desde: `${ANIO_SIGUIENTE}-03-31`, hasta: `${ANIO_SIGUIENTE}-06-30` });
+  });
+
+  it('un servicio puntual ofrece una sola fecha, sin «Programar hasta», y dice por qué', async () => {
+    simularApiProgramacion(fetchMock, { servicios: [servicioEjemplo({ frecuencia: 'PUNTUAL' })] });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Programar por frecuencia' }));
+    await elegirServicioPorFrecuencia();
+    const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
+    expect(previstas.getAllByRole('checkbox')).toHaveLength(1);
+    expect(previstas.getByText(/El servicio es puntual/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Programar hasta')).toBeNull();
+  });
+
+  it('avisa cuando una frecuencia diaria supera el máximo de fechas por envío', async () => {
+    simularApiProgramacion(fetchMock, { servicios: [servicioEjemplo({ frecuencia: 'DIARIA' })] });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Programar por frecuencia' }));
+    await elegirServicioPorFrecuencia();
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: `${ANIO_SIGUIENTE}-01-01` } });
+    fireEvent.change(screen.getByLabelText('Programar hasta'), { target: { value: `${ANIO_SIGUIENTE}-12-31` } });
+    const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
+    expect(previstas.getAllByRole('checkbox')).toHaveLength(60);
+    expect(previstas.getByText(/primeras 60 fechas, el máximo por envío/)).toBeInTheDocument();
   });
 
   describe('agenda', () => {
@@ -614,6 +668,27 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Visita actualizada.' }));
     });
 
+    it('edita en un modal con cliente, sede y servicio, sin tocar la fila, y Escape devuelve el foco sin guardar', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      const fila = await filaDe('08:30');
+      const contenido = fila.textContent;
+      const editar = within(fila).getByRole('button', { name: 'Editar' });
+      fireEvent.click(editar);
+
+      const modal = screen.getByRole('dialog', { name: 'Editar visita' });
+      expect(modal).toHaveAttribute('aria-modal', 'true');
+      expect(modal).toHaveAccessibleDescription(/Kappa Energía S\.A\..*PLANTA_NORTE.*DRT/);
+      expect(within(modal).getByLabelText(/^Nueva fecha/)).toHaveFocus();
+      expect(fila.textContent).toBe(contenido);
+
+      fireEvent.change(within(modal).getByLabelText(/^Nueva hora/), { target: { value: '12:00' } });
+      fireEvent(modal, new Event('cancel', { cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(editar).toHaveFocus();
+      expect(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(0);
+    });
+
     it('quita el titular', async () => {
       simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
       montar();
@@ -645,8 +720,10 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText(/^Nueva hora/), { target: { value: '10:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
-      expect(await screen.findByText(/ya tiene una inspección iniciada/)).toBeInTheDocument();
-      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: expect.stringContaining('ya tiene una inspección iniciada') }));
+      // Un solo aviso: el error queda en el modal, que sigue abierto.
+      expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(/ya tiene una inspección iniciada/);
+      expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+      expect(useToasts.getState().toasts.filter((t) => t.tipo === 'error')).toEqual([]);
     });
 
     it('abre la confirmación fuera de la fila y permite volver o cerrar con Escape sin cancelar la visita', async () => {

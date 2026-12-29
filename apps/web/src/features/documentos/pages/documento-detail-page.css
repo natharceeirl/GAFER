@@ -58,6 +58,7 @@
 
 .documento-seccion {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px 16px 16px;
   border: 1.5px solid var(--gf-rule-strong);
