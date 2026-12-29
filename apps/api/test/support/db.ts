@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
 import { assertTestDatabase, TEST_DATABASE_URL } from './config';
+import { CARGOS, IDS_TOKEN_PRUEBA } from './auth';
 
 /** Semilla idempotente de los catálogos del formulario de campo y sus etiquetas (migración 034). */
 const SEMILLA_CATALOGOS_FORMULARIO = readFileSync(
@@ -49,6 +50,16 @@ export async function resetDb(db: Pool): Promise<void> {
   );
   await db.query(SEMILLA_CATALOGOS_FORMULARIO);
   await db.query(SEMILLA_DISTRITOS);
+  // SEC-01: AuthGuard verifica el usuario en `personal`. Reinsertamos los 3 usuarios sintéticos tras TRUNCATE.
+  for (let i = 0; i < CARGOS.length; i++) {
+    const cargo = CARGOS[i];
+    await db.query(
+      `INSERT INTO personal (id, dni, nombres, apellidos, cargo, telefono, usuario, estado)
+       VALUES ($1, $2, 'Prueba', $3, $4, '999999999', $5, 'ACTIVO')
+       ON CONFLICT (id) DO NOTHING`,
+      [IDS_TOKEN_PRUEBA[cargo], `8888000${i}`, cargo, cargo, `${cargo}.PRUEBA`],
+    );
+  }
 }
 
 export interface CambiosInsumo {
