@@ -67,3 +67,21 @@ export function BloqueInforme({ titulo, hijos, numero }: NonNullable<ReturnType<
     </div>
   );
 }
+
+/** Tabla compacta del contenido; la primera columna identifica la fila y queda a la vista al desplazarla de lado. */
+export function TablaContenido({ nombre, columnas, filas }: { nombre: string; columnas: string[]; filas: ReactNode[][] }) {
+  return (
+    <div className="contenido-informe__tabla" role="region" aria-label={nombre} tabIndex={0}>
+      <table>
+        <thead>
+          <tr>{columnas.map((c) => <th key={c} scope="col">{c}</th>)}</tr>
+        </thead>
+        <tbody>
+          {filas.map((fila, i) => (
+            <tr key={i}>{fila.map((celda, j) => (j === 0 ? <th key={j} scope="row">{celda}</th> : <td key={j}>{celda}</td>))}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

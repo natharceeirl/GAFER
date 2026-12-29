@@ -73,6 +73,8 @@ La opción **Auditoría** no aparece para el Supervisor: es exclusiva del Admini
 
 Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a verlo, pulsar **Mostrar menú** ( »). El sistema recuerda esta preferencia para cada usuario.
 
+En pantallas angostas (celular), el menú es una barra con el nombre de la sección. El botón **Abrir menú** muestra las opciones, la cuenta, el tema y **Cerrar sesión**; se cierra al elegir, con Escape o al tocar fuera.
+
 ---
 
 ## 4. Documentos: revisión y aprobación
@@ -204,7 +206,7 @@ El vencimiento debe ser posterior a la emisión, y la emisión no puede ser ante
 
 ### 4.11 Contenido y vista previa del reporte de roedores
 
-El reporte se abre en **Contenido**, con los mismos bloques que un informe: datos de la visita, estaciones y estadísticas por plano, insumos, observaciones, personal y fotos. El mapa y los gráficos se ven en **Vista previa PDF (borrador)**.
+El reporte se abre en **Contenido**, con los mismos bloques que un informe: datos de la visita, estaciones y estadísticas por plano, insumos, observaciones, personal y fotos. El mapa y los gráficos se ven en la pestaña **Vista previa PDF (borrador)**, sobre el contenido.
 
 Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** todavía no tiene PDF final. Para revisar el mapa, la tabla de calor y los gráficos antes de aprobarlo:
 

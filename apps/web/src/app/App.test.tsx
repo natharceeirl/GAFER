@@ -313,3 +313,66 @@ describe('App: Mi cuenta', () => {
     expect(confirmacion).toHaveValue('');
   });
 });
+
+describe('App: menú en pantallas angostas', () => {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((consulta: string) => ({ ...original(consulta), matches: consulta === '(max-width: 720px)' })) as typeof window.matchMedia;
+    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
+    render(<App />);
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+  const boton = () => screen.getByRole('button', { name: 'Abrir menú' });
+  function abrir() {
+    fireEvent.click(boton());
+    return screen.getByRole('dialog', { name: 'Menú' });
+  }
+
+  it('una barra con la sección reemplaza al menú; el panel se cierra al elegir y muestra la nueva sección', () => {
+    const barra = boton().closest('header') as HTMLElement;
+    expect(within(barra).getByText('Panel de control')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Menú principal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ocultar menú' })).toBeNull();
+
+    const menu = within(abrir());
+    expect(menu.getByRole('button', { name: 'Panel de control', current: 'page' })).toHaveFocus();
+    for (const nombre of ['Mi cuenta', 'Cerrar sesión', /Cambiar a modo/]) expect(menu.getByRole('button', { name: nombre })).toBeInTheDocument();
+    fireEvent.click(menu.getByRole('button', { name: 'Programación' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Programación de visitas' })).toBeInTheDocument();
+    expect(within(barra).getByText('Programación')).toBeInTheDocument();
+    expect(boton()).toHaveFocus();
+  });
+
+  it('se cierra con Escape y al tocar fuera, y devuelve el foco al botón', () => {
+    fireEvent.keyDown(abrir(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(boton()).toHaveFocus();
+    const panel = abrir();
+    fireEvent.click(within(panel).getByRole('navigation'));
+    expect(panel).toBeInTheDocument();
+    fireEvent.click(panel);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('el foco no sale del panel al tabular', () => {
+    const menu = within(abrir());
+    const primero = menu.getByRole('button', { name: 'Cerrar menú' });
+    const ultimo = menu.getByRole('button', { name: 'Cerrar sesión' });
+    ultimo.focus();
+    fireEvent.keyDown(ultimo, { key: 'Tab' });
+    expect(primero).toHaveFocus();
+    fireEvent.keyDown(primero, { key: 'Tab', shiftKey: true });
+    expect(ultimo).toHaveFocus();
+  });
+
+  it('«Mi cuenta» reemplaza al panel y, al cerrarse, el foco vuelve al botón del menú', () => {
+    fireEvent.click(within(abrir()).getByRole('button', { name: 'Mi cuenta' }));
+    expect(screen.queryByRole('dialog', { name: 'Menú' })).toBeNull();
+    const cuenta = screen.getByRole('dialog', { name: 'Mi cuenta' });
+    fireEvent.click(within(cuenta).getByRole('button', { name: 'Cerrar Mi cuenta' }));
+    expect(boton()).toHaveFocus();
+  });
+});

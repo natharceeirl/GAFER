@@ -95,14 +95,14 @@ describe('Corrección del contenido del informe', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
     const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
     const areas = within(formulario).getByLabelText('Áreas atendidas');
-    expect(screen.getByRole('button', { name: 'Contenido y edición', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Contenido y edición', selected: true })).toBeInTheDocument();
     fireEvent.change(areas, { target: { value: 'Cocina' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Vista previa PDF (borrador)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Vista previa PDF (borrador)' }));
     expect(formulario).not.toBeVisible();
     expect(screen.getByRole('button', { name: 'Ver vista previa (borrador)' })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Contenido y edición' }));
     expect(formulario).toBeVisible();
     expect(areas).toHaveValue('Cocina');
     expect(llamadasPut()).toHaveLength(0);
@@ -112,11 +112,11 @@ describe('Corrección del contenido del informe', () => {
     simular(edicion(), () => json(200, edicion({ version: 4 })));
     montar('ADMINISTRADOR');
     const pedidas = () => fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/vista-previa') && (init as RequestInit | undefined)?.method === 'POST');
-    fireEvent.click(await screen.findByRole('button', { name: 'Vista previa PDF (borrador)' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Vista previa PDF (borrador)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ver vista previa (borrador)' }));
     await waitFor(() => expect(pedidas()).toHaveLength(1));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Contenido y edición' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
     const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
     fireEvent.change(within(formulario).getByLabelText('Lote'), { target: { value: 'L-2' } });

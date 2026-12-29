@@ -104,7 +104,7 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
       etiqueta: 'Umbral mínimo',
       valorOrden: (s) => s.umbralMinimo,
       render: (s) => gestiona
-        ? <CeldaUmbral key={`${s.insumoId}-${s.umbralMinimo ?? ''}`} stock={s} />
+        ? <CeldaUmbral stock={s} />
         : s.umbralMinimo === null ? 'Sin umbral' : cantidadConUnidad(s.umbralMinimo, s.unidadMedida),
     },
     {

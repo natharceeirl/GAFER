@@ -195,7 +195,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
 
     await filaDe('Producto Demo A');
     expect(screen.queryByRole('button', { name: '+ Registrar entrada' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Umbral de Producto Demo A')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Editar umbral/ })).not.toBeInTheDocument();
   });
 
   it('abre el formulario bajo demanda y permite cerrarlo con Escape, el fondo y el botón', async () => {
@@ -312,21 +312,51 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     simularApiInventario(fetchMock);
     montar();
     const fila = await filaDe('Producto Demo B');
-    const guardar = within(fila).getByRole('button', { name: 'Guardar umbral' });
-    expect(guardar).toHaveAttribute('title', 'Guardar umbral');
-    expect(guardar).toHaveTextContent(/^$/);
-    expect(guardar).toHaveClass('btn--secondary');
+    // Se lee como texto; el campo aparece al editar, con el foco puesto.
+    expect(within(fila).getByText('Sin umbral')).toBeInTheDocument();
+    expect(within(fila).queryByRole('spinbutton')).toBeNull();
+    fireEvent.click(within(fila).getByRole('button', { name: 'Editar umbral de Producto Demo B' }));
+    expect(within(fila).getByLabelText('Umbral de Producto Demo B')).toHaveFocus();
     expect(within(fila).getByRole('cell', { name: '20 kg' })).toBeInTheDocument();
     expect(within(fila).queryByText('kg', { exact: true })).not.toBeInTheDocument();
 
     fireEvent.change(within(fila).getByLabelText('Umbral de Producto Demo B'), { target: { value: '25' } });
-    expect(guardar).toHaveClass('btn--primary');
-    fireEvent.click(guardar);
+    fireEvent.click(within(fila).getByRole('button', { name: 'Guardar umbral' }));
 
     await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/inventario/insumos/${'55555555-5555-4555-8555-555555555555'}/umbral`)).toHaveLength(1));
     expect(cuerpoDe(llamadasApi(fetchMock, 'PUT', '/umbral')[0])).toEqual({ umbralMinimo: 25 });
     expect(await screen.findByText(/2 insumos están en o por debajo del umbral mínimo/)).toBeInTheDocument();
     await waitFor(() => expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Umbral de Producto Demo B guardado.' })));
+    await waitFor(() => expect(within(fila).getByRole('button', { name: 'Editar umbral de Producto Demo B' })).toHaveFocus());
+    expect(within(fila).getByText('25 kg')).toBeInTheDocument();
+  });
+
+  it('al editar el umbral, Escape cancela sin guardar, un valor inválido se explica y vacío lo quita', async () => {
+    simularApiInventario(fetchMock);
+    montar();
+    const fila = within(await filaDe('Producto Demo A'));
+    const editar = () => fireEvent.click(fila.getByRole('button', { name: 'Editar umbral de Producto Demo A' }));
+    const campo = () => fila.getByLabelText('Umbral de Producto Demo A');
+
+    editar();
+    const original = (campo() as HTMLInputElement).value;
+    expect(original).not.toBe('');
+    fireEvent.change(campo(), { target: { value: '99' } });
+    fireEvent.keyDown(campo(), { key: 'Escape' });
+    expect(fila.queryByRole('spinbutton')).toBeNull();
+    expect(fila.getByRole('button', { name: 'Editar umbral de Producto Demo A' })).toHaveFocus();
+
+    editar();
+    expect(campo()).toHaveValue(Number(original));
+    fireEvent.change(campo(), { target: { value: '-1' } });
+    fireEvent.submit(campo().closest('form') as HTMLFormElement);
+    expect(fila.getByRole('alert')).toHaveTextContent('Ingrese un número mayor o igual a 0.');
+    expect(llamadasApi(fetchMock, 'PUT', '/umbral')).toHaveLength(0);
+
+    fireEvent.change(campo(), { target: { value: '' } });
+    fireEvent.submit(campo().closest('form') as HTMLFormElement);
+    await waitFor(() => expect(cuerpoDe(llamadasApi(fetchMock, 'PUT', '/umbral')[0])).toEqual({ umbralMinimo: null }));
+    expect(await fila.findByText('Sin umbral')).toBeInTheDocument();
   });
 
   it('lista los consumos que no se pudieron descontar por la unidad', async () => {

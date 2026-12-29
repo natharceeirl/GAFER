@@ -9,6 +9,7 @@ import { LoginPage } from '../features/auth/pages/LoginPage';
 import { LogoGafer } from '../shared/ui/atoms/LogoGafer';
 import { BotonTema } from '../shared/ui/atoms/BotonTema';
 import { ToastContainer } from '../shared/ui/molecules/ToastContainer';
+import { useCoincideMedia } from '../shared/lib/use-coincide-media';
 import { useBarraLateral } from '../shared/lib/barra-lateral';
 import { NOMBRE_ROL, type Rol } from '../features/auth/model/roles';
 import { DashboardPage } from '../features/estadisticas/pages/DashboardPage';
@@ -21,6 +22,7 @@ import { InventarioPage } from '../features/inventario/pages/InventarioPage';
 import { ProgramacionPage } from '../features/programacion/pages/ProgramacionPage';
 import type { PreseleccionVisita } from '../features/programacion/model/programacion';
 import { AuditoriaPage } from '../features/auditoria/pages/AuditoriaPage';
+import { MenuAngosto } from './MenuAngosto';
 import { MiCuentaModal } from './MiCuentaModal';
 import './app-shell.css';
 
@@ -68,6 +70,11 @@ const GRUPOS_MENU: Array<{
   },
 ];
 
+const NOMBRE_PANTALLA = Object.fromEntries(GRUPOS_MENU.flatMap((g) => g.opciones.map((o) => [o.id, o.etiqueta]))) as Record<Pantalla, string>;
+
+/** El mismo ancho con que `app-shell.css` pasa al desplazamiento de la página. */
+const PANTALLA_ANGOSTA = '(max-width: 720px)';
+
 export function AppShell() {
   const usuarioSesion = useSesion((s) => s.usuario);
 
@@ -111,6 +118,7 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
   /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
   const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
   const barra = useBarraLateral(usuario);
+  const angosto = useCoincideMedia(PANTALLA_ANGOSTA);
   const etiquetaPlegar = barra.oculta ? 'Mostrar menú' : 'Ocultar menú';
   const IconoPlegar = barra.oculta ? PanelLeftOpen : PanelLeftClose;
   const stageRef = useRef<HTMLElement>(null);
@@ -153,86 +161,105 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
     setEditarContenido(editar);
   }
 
-  return (
-    <div className={barra.oculta ? 'app-shell app-shell--barra-oculta' : 'app-shell'}>
-      <nav id="menu-principal" className="app-shell__rail" aria-label="Menú principal">
-        <div className="app-shell__cabecera">
-          {!barra.oculta ? <LogoGafer ancho={124} /> : null}
+  /** Navegación, cuenta, tema y cierre de sesión: la misma lista en la barra lateral y en el panel de pantallas angostas. */
+  const opcionesDelMenu = (plegado: boolean, alElegir?: () => void, origenCuenta?: HTMLButtonElement | null) => (
+      <div id="menu-principal-opciones" className="app-shell__opciones">
+        <div className="app-shell__grupos">
+          {gruposVisibles.map(({ titulo, opciones }) => (
+            <div className="app-shell__grupo" key={titulo}>
+              <p className="app-shell__grupo-titulo" hidden={plegado}>{titulo}</p>
+              <ul className="app-shell__nav" role="list" aria-label={titulo}>
+                {opciones.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={
+                        pantalla === item.id ? 'app-shell__nav-btn app-shell__nav-btn--activo' : 'app-shell__nav-btn'
+                      }
+                      aria-current={pantalla === item.id ? 'page' : undefined}
+                      aria-label={item.etiqueta}
+                      title={plegado ? item.etiqueta : undefined}
+                      onClick={() => {
+                        alElegir?.();
+                        navegar(item.id);
+                      }}
+                    >
+                      <item.Icono size={18} aria-hidden="true" />
+                      <span hidden={plegado}>{item.etiqueta}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="app-shell__sesion">
           <button
             type="button"
-            className="app-shell__plegar"
-            aria-label={etiquetaPlegar}
-            aria-expanded={!barra.oculta}
-            aria-controls="menu-principal-opciones"
-            title={etiquetaPlegar}
-            onClick={barra.alternar}
+            className="app-shell__cuenta-btn"
+            aria-label="Mi cuenta"
+            aria-haspopup="dialog"
+            title="Mi cuenta"
+            onClick={(evento) => {
+              alElegir?.();
+              setDisparadorCuenta(origenCuenta ?? evento.currentTarget);
+            }}
           >
-            <IconoPlegar size={18} aria-hidden="true" />
+            <span className="app-shell__avatar" aria-hidden="true">{iniciales}</span>
+            {!plegado ? (
+              <>
+                <span className="app-shell__sesion-usuario">
+                  <span className="app-shell__sesion-nombre">{usuario}</span>
+                  <span className="app-shell__sesion-rol">{NOMBRE_ROL[rol]}</span>
+                </span>
+                <UserCog size={16} aria-hidden="true" />
+              </>
+            ) : null}
+          </button>
+          <BotonTema soloIcono={plegado} />
+          <button
+            type="button"
+            className="app-shell__salir"
+            aria-label="Cerrar sesión"
+            title={plegado ? 'Cerrar sesión' : undefined}
+            onClick={cerrarSesion}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            <span hidden={plegado}>Cerrar sesión</span>
           </button>
         </div>
+      </div>
+  );
 
-        <div id="menu-principal-opciones" className="app-shell__opciones">
-          <div className="app-shell__grupos">
-            {gruposVisibles.map(({ titulo, opciones }) => (
-              <div className="app-shell__grupo" key={titulo}>
-                <p className="app-shell__grupo-titulo" hidden={barra.oculta}>{titulo}</p>
-                <ul className="app-shell__nav" role="list" aria-label={titulo}>
-                  {opciones.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={
-                          pantalla === item.id ? 'app-shell__nav-btn app-shell__nav-btn--activo' : 'app-shell__nav-btn'
-                        }
-                        aria-current={pantalla === item.id ? 'page' : undefined}
-                        aria-label={item.etiqueta}
-                        title={barra.oculta ? item.etiqueta : undefined}
-                        onClick={() => navegar(item.id)}
-                      >
-                        <item.Icono size={18} aria-hidden="true" />
-                        <span hidden={barra.oculta}>{item.etiqueta}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-
-          <div className="app-shell__sesion">
+  return (
+    <div className={barra.oculta && !angosto ? 'app-shell app-shell--barra-oculta' : 'app-shell'}>
+      {angosto ? (
+        <MenuAngosto seccion={NOMBRE_PANTALLA[pantalla]}>
+          {(cerrar, botonMenu) => (
+            <nav aria-label="Menú principal" className="app-panel__nav">{opcionesDelMenu(false, cerrar, botonMenu)}</nav>
+          )}
+        </MenuAngosto>
+      ) : (
+        <nav id="menu-principal" className="app-shell__rail" aria-label="Menú principal">
+          <div className="app-shell__cabecera">
+            {!barra.oculta ? <LogoGafer ancho={124} /> : null}
             <button
               type="button"
-              className="app-shell__cuenta-btn"
-              aria-label="Mi cuenta"
-              aria-haspopup="dialog"
-              title="Mi cuenta"
-              onClick={(evento) => setDisparadorCuenta(evento.currentTarget)}
+              className="app-shell__plegar"
+              aria-label={etiquetaPlegar}
+              aria-expanded={!barra.oculta}
+              aria-controls="menu-principal-opciones"
+              title={etiquetaPlegar}
+              onClick={barra.alternar}
             >
-              <span className="app-shell__avatar" aria-hidden="true">{iniciales}</span>
-              {!barra.oculta ? (
-                <>
-                  <span className="app-shell__sesion-usuario">
-                    <span className="app-shell__sesion-nombre">{usuario}</span>
-                    <span className="app-shell__sesion-rol">{NOMBRE_ROL[rol]}</span>
-                  </span>
-                  <UserCog size={16} aria-hidden="true" />
-                </>
-              ) : null}
-            </button>
-            <BotonTema soloIcono={barra.oculta} />
-            <button
-              type="button"
-              className="app-shell__salir"
-              aria-label="Cerrar sesión"
-              title={barra.oculta ? 'Cerrar sesión' : undefined}
-              onClick={cerrarSesion}
-            >
-              <LogOut size={16} aria-hidden="true" />
-              <span hidden={barra.oculta}>Cerrar sesión</span>
+              <IconoPlegar size={18} aria-hidden="true" />
             </button>
           </div>
-        </div>
-      </nav>
+
+          {opcionesDelMenu(barra.oculta)}
+        </nav>
+      )}
 
       <main className="app-shell__stage" ref={stageRef} tabIndex={-1} key={`${pantalla}:${documentoAbierto ?? ''}`}>
         {pantalla === 'DASHBOARD' ? (

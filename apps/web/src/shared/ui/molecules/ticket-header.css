@@ -52,6 +52,12 @@
   flex: 0 0 auto;
 }
 
+@media (max-width: 720px) {
+  .ticket-header-wrap {
+    position: static;
+  }
+}
+
 @media (max-width: 480px) {
   .ticket-header {
     flex-direction: column;

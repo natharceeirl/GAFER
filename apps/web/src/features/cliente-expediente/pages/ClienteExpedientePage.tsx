@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Pencil, Power, PowerOff } from 'lucide-react';
+import { Ban, Check, CheckCheck, Pencil, Power, PowerOff, RotateCcw, type LucideIcon } from 'lucide-react';
 import type { DocumentoCarpeta, EstadoTrabajo } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
@@ -27,6 +27,7 @@ import { HistorialServicios } from '../components/HistorialServicios';
 import { RecomendacionesCumplimiento } from '../components/RecomendacionesCumplimiento';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import './cliente-expediente-page.css';
+import { MenuAcciones } from '../../../shared/ui/molecules/MenuAcciones';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
 
 interface Props {
@@ -106,6 +107,8 @@ const PESTANAS = [
   { id: 'historial', etiqueta: 'Historial y documentos' },
   { id: 'recomendaciones', etiqueta: 'Recomendaciones' },
 ] as const;
+
+const ICONO_ACCION: Record<AccionEstadoTrabajo['id'], LucideIcon> = { ejecutar: Check, concluir: CheckCheck, cancelar: Ban, reabrir: RotateCcw };
 
 type Pestana = (typeof PESTANAS)[number]['id'];
 
@@ -374,195 +377,181 @@ export function ClienteExpedientePage({
           </div>
         </section>
 
-        {puedeDarDeAlta ? (
-          <div className="expediente-acciones">
-            <Button variant="secondary" onClick={onNuevoProyecto}>
-              Nueva sede
-            </Button>
-          </div>
-        ) : null}
-
         {errorEstado || errorTrabajoGeneral ? (
           <p className="expediente-alerta expediente-alerta--vencido" role="alert">
             {errorEstado ?? errorTrabajoGeneral}
           </p>
         ) : null}
 
-        {cargandoProyectos ? (
-          <EstadoCargando mensaje="Cargando las sedes…" />
-        ) : errorProyectos ? (
-          <EstadoError mensaje={errorProyectos} onReintentar={onReintentarProyectos} />
-        ) : (
-          <>
-            <FoldPanel label={`Proyectos activos (${proyectosActivos.length})`} defaultOpen>
-              {proyectosActivos.length === 0 ? (
-                <p className="expediente-vacio">
-                  {puedeDarDeAlta
-                    ? 'Este cliente todavía no tiene sedes. Registre la primera con «Nueva sede».'
-                    : 'Este cliente todavía no tiene sedes activas.'}
-                </p>
-              ) : (
-                <ul className="expediente-proyectos">
-                  {proyectosActivos.map((p) => (
-                    <li key={p.id} className="expediente-proyecto">
-                      <div className="expediente-proyecto__cabecera">
-                        <span className="expediente-proyecto__nombre">{p.nombre}</span>
-                        <span className="expediente-proyecto__direccion">
-                          {p.dniPersona ? `DNI ${p.dniPersona} · ` : ''}
-                          {p.direccion}
-                          {p.distrito ? `, ${p.distrito}` : ''}
-                          {p.montoPresupuestado != null ? ` · ${p.moneda ? `${p.moneda} ` : ''}${p.montoPresupuestado.toFixed(2)}` : ''}
+        <FoldPanel
+          label={cargandoProyectos || errorProyectos ? 'Proyectos activos' : `Proyectos activos (${proyectosActivos.length})`}
+          defaultOpen
+          accion={puedeDarDeAlta ? <Button variant="secondary" tamano="chico" onClick={onNuevoProyecto}>Nueva sede</Button> : null}
+        >
+          {cargandoProyectos ? (
+            <EstadoCargando mensaje="Cargando las sedes…" />
+          ) : errorProyectos ? (
+            <EstadoError mensaje={errorProyectos} onReintentar={onReintentarProyectos} />
+          ) : proyectosActivos.length === 0 ? (
+              <p className="expediente-vacio">
+                {puedeDarDeAlta
+                  ? 'Este cliente todavía no tiene sedes. Registre la primera con «Nueva sede».'
+                  : 'Este cliente todavía no tiene sedes activas.'}
+              </p>
+            ) : (
+              <ul className="expediente-proyectos">
+                {proyectosActivos.map((p) => (
+                  <li key={p.id} className="expediente-proyecto">
+                    <div className="expediente-proyecto__cabecera">
+                      <span className="expediente-proyecto__nombre">{p.nombre}</span>
+                      <span className="expediente-proyecto__direccion">
+                        {p.dniPersona ? `DNI ${p.dniPersona} · ` : ''}
+                        {p.direccion}
+                        {p.distrito ? `, ${p.distrito}` : ''}
+                        {p.montoPresupuestado != null ? ` · ${p.moneda ? `${p.moneda} ` : ''}${p.montoPresupuestado.toFixed(2)}` : ''}
+                      </span>
+                      <EstadoSede sedeId={p.id} servicios={p.servicios} />
+                      {puedeDarDeAlta ? (
+                        <span className="expediente-proyecto__acciones">
+                          <button
+                            type="button"
+                            className="expediente-proyecto__agregar expediente-proyecto__icono"
+                            aria-label={`Editar sede ${p.nombre}`}
+                            title="Editar sede"
+                            onClick={() => onEditarProyecto(p.id)}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="expediente-proyecto__agregar expediente-proyecto__icono"
+                            aria-label={`Desactivar sede ${p.nombre}`}
+                            title="Desactivar sede"
+                            disabled={cambiandoEstado}
+                            onClick={() => setBajaPendiente({
+                              titulo: 'Desactivar sede',
+                              mensaje: `¿Desactivar la sede «${p.nombre}»? Podrá reactivarla cuando lo necesite.`,
+                              desactivar: () => onCambiarEstadoProyecto(p.id, false),
+                            })}
+                          >
+                            <PowerOff size={16} aria-hidden="true" />
+                          </button>
+                          <button type="button" className="expediente-proyecto__agregar" aria-label={`+ Servicio en ${p.nombre}`} onClick={() => onNuevoServicio(p.id)}>
+                            + Servicio
+                          </button>
                         </span>
-                        <EstadoSede sedeId={p.id} servicios={p.servicios} />
-                        {puedeDarDeAlta ? (
-                          <span className="expediente-proyecto__acciones">
-                            <button
-                              type="button"
-                              className="expediente-proyecto__agregar expediente-proyecto__icono"
-                              aria-label={`Editar sede ${p.nombre}`}
-                              title="Editar sede"
-                              onClick={() => onEditarProyecto(p.id)}
-                            >
-                              <Pencil size={16} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="expediente-proyecto__agregar expediente-proyecto__icono"
-                              aria-label={`Desactivar sede ${p.nombre}`}
-                              title="Desactivar sede"
-                              disabled={cambiandoEstado}
-                              onClick={() => setBajaPendiente({
-                                titulo: 'Desactivar sede',
-                                mensaje: `¿Desactivar la sede «${p.nombre}»? Podrá reactivarla cuando lo necesite.`,
-                                desactivar: () => onCambiarEstadoProyecto(p.id, false),
-                              })}
-                            >
-                              <PowerOff size={16} aria-hidden="true" />
-                            </button>
-                            <button type="button" className="expediente-proyecto__agregar" aria-label={`+ Servicio en ${p.nombre}`} onClick={() => onNuevoServicio(p.id)}>
-                              + Servicio
-                            </button>
-                          </span>
-                        ) : null}
-                      </div>
-                      {p.servicios.length === 0 ? (
-                        <p className="expediente-proyecto__sin-servicios">Sin servicios contratados todavía.</p>
-                      ) : (
-                        <ul className="expediente-proyecto__servicios">
-                          {p.servicios.map((s) => (
-                            <li key={s.id} className={s.estado === 'INACTIVO' ? 'expediente-servicio expediente-servicio--inactivo' : 'expediente-servicio'}>
-                              <Badge color={colorEstadoTrabajo(s.estadoVisible)}>{etiquetaEstadoTrabajo(s.estadoVisible)}</Badge>
-                              <span>
-                                {etiquetaTipoServicio(s.tipoServicio)}{' '}
-                                <span className="expediente-proyecto__frecuencia">
-                                  · {etiquetaFrecuencia(s.frecuencia)} · {etiquetaMedidas(s.areaTotalM2, s.areaTratarM2)}
-                                  {s.requiereCertificado && s.vigenciaDias !== null ? ` · certificado de ${s.vigenciaDias} días` : ' · sin certificado'}
-                                  {` · ${s.insumosAutorizados.length} ${s.insumosAutorizados.length === 1 ? 'insumo' : 'insumos'} · ${s.equiposAutorizados.length} ${s.equiposAutorizados.length === 1 ? 'equipo' : 'equipos'}`}
-                                  {s.monto != null ? ` · ${s.moneda ? `${s.moneda} ` : ''}${s.monto.toFixed(2)}` : ''}
-                                  {s.estado === 'INACTIVO' ? ` · ${ETIQUETA_ESTADO.INACTIVO.toLowerCase()}` : ''}
-                                </span>
+                      ) : null}
+                    </div>
+                    {p.servicios.length === 0 ? (
+                      <p className="expediente-proyecto__sin-servicios">Sin servicios contratados todavía.</p>
+                    ) : (
+                      <ul className="expediente-proyecto__servicios">
+                        {p.servicios.map((s) => (
+                          <li key={s.id} className={s.estado === 'INACTIVO' ? 'expediente-servicio expediente-servicio--inactivo' : 'expediente-servicio'}>
+                            <Badge color={colorEstadoTrabajo(s.estadoVisible)}>{etiquetaEstadoTrabajo(s.estadoVisible)}</Badge>
+                            <span>
+                              {etiquetaTipoServicio(s.tipoServicio)}{' '}
+                              <span className="expediente-proyecto__frecuencia">
+                                · {etiquetaFrecuencia(s.frecuencia)} · {etiquetaMedidas(s.areaTotalM2, s.areaTratarM2)}
+                                {s.requiereCertificado && s.vigenciaDias !== null ? ` · certificado de ${s.vigenciaDias} días` : ' · sin certificado'}
+                                {` · ${s.insumosAutorizados.length} ${s.insumosAutorizados.length === 1 ? 'insumo' : 'insumos'} · ${s.equiposAutorizados.length} ${s.equiposAutorizados.length === 1 ? 'equipo' : 'equipos'}`}
+                                {s.monto != null ? ` · ${s.moneda ? `${s.moneda} ` : ''}${s.monto.toFixed(2)}` : ''}
+                                {s.estado === 'INACTIVO' ? ` · ${ETIQUETA_ESTADO.INACTIVO.toLowerCase()}` : ''}
                               </span>
-                              {puedeDarDeAlta ? (
-                                <span className="expediente-proyecto__acciones">
-                                  {s.estado === 'ACTIVO'
-                                    ? accionesDeEstadoTrabajo(s.estadoTrabajo).map((accion) => {
-                                        const titulo = `${accion.etiqueta} servicio ${s.tipoServicio} en ${p.nombre}`;
-                                        return (
-                                          <button
-                                            key={accion.id}
-                                            type="button"
-                                            className="expediente-proyecto__agregar"
-                                            aria-label={titulo}
-                                            disabled={cambiandoEstado}
-                                            onClick={() => void aplicarAccion(s.id, accion, titulo)}
-                                          >
-                                            {accion.etiqueta}
-                                          </button>
-                                        );
-                                      })
-                                    : null}
-                                  <button
-                                    type="button"
-                                    className="expediente-proyecto__agregar expediente-proyecto__icono"
-                                    aria-label={`Editar servicio ${s.tipoServicio} en ${p.nombre}`}
-                                    title="Editar servicio"
-                                    onClick={() => onEditarServicio(p.id, s.id)}
-                                  >
-                                    <Pencil size={16} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="expediente-proyecto__agregar expediente-proyecto__icono"
-                                    aria-label={`${s.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'} servicio ${s.tipoServicio} en ${p.nombre}`}
-                                    title={s.estado === 'ACTIVO' ? 'Desactivar servicio' : 'Activar servicio'}
-                                    disabled={cambiandoEstado}
-                                    onClick={() => {
-                                      if (s.estado === 'INACTIVO') {
-                                        onCambiarEstadoServicio(s.id, true);
-                                        return;
-                                      }
-                                      setBajaPendiente({
-                                        titulo: 'Desactivar servicio',
-                                        mensaje: `¿Desactivar el servicio ${s.tipoServicio} en «${p.nombre}»? Podrá reactivarlo cuando lo necesite.`,
-                                        desactivar: () => onCambiarEstadoServicio(s.id, false),
-                                      });
-                                    }}
-                                  >
-                                    {s.estado === 'ACTIVO' ? <PowerOff size={16} aria-hidden="true" /> : <Power size={16} aria-hidden="true" />}
-                                  </button>
-                                </span>
-                              ) : null}
-                              {puedeDarDeAlta && confirmando?.servicioId === s.id ? (
-                                <DialogoEstadoTrabajo
-                                  key={`${s.id}-${confirmando.accion.id}`}
-                                  titulo={confirmando.titulo}
-                                  confirmar={TEXTO_CONFIRMAR[confirmando.accion.id]}
-                                  enviando={cambiandoEstado}
-                                  errorMotivo={errorEstadoTrabajo?.motivo}
-                                  errorGeneral={errorEstadoTrabajo?.general ?? null}
-                                  onConfirmar={(motivo) => void confirmar(motivo)}
-                                  onVolver={() => setConfirmando(null)}
+                            </span>
+                            {puedeDarDeAlta ? (
+                              <span className="expediente-proyecto__acciones">
+                                <button
+                                  type="button"
+                                  className="expediente-proyecto__agregar expediente-proyecto__icono"
+                                  aria-label={`Editar servicio ${s.tipoServicio} en ${p.nombre}`}
+                                  title="Editar servicio"
+                                  onClick={() => onEditarServicio(p.id, s.id)}
+                                >
+                                  <Pencil size={16} aria-hidden="true" />
+                                </button>
+                                <MenuAcciones
+                                  etiqueta={`Más acciones del servicio ${s.tipoServicio} en ${p.nombre}`}
+                                  acciones={[
+                                    ...(s.estado === 'ACTIVO' ? accionesDeEstadoTrabajo(s.estadoTrabajo) : []).map((accion) => ({
+                                      id: accion.id,
+                                      etiqueta: accion.pideMotivo ? `${accion.etiqueta} servicio` : accion.etiqueta,
+                                      icono: ICONO_ACCION[accion.id],
+                                      disabled: cambiandoEstado,
+                                      onElegir: () => void aplicarAccion(s.id, accion, `${accion.etiqueta} servicio ${s.tipoServicio} en ${p.nombre}`),
+                                    })),
+                                    s.estado === 'ACTIVO'
+                                      ? {
+                                          id: 'desactivar',
+                                          etiqueta: 'Desactivar servicio',
+                                          icono: PowerOff,
+                                          disabled: cambiandoEstado,
+                                          onElegir: () => setBajaPendiente({
+                                            titulo: 'Desactivar servicio',
+                                            mensaje: `¿Desactivar el servicio ${s.tipoServicio} en «${p.nombre}»? Podrá reactivarlo cuando lo necesite.`,
+                                            desactivar: () => onCambiarEstadoServicio(s.id, false),
+                                          }),
+                                        }
+                                      : {
+                                          id: 'activar',
+                                          etiqueta: 'Activar servicio',
+                                          icono: Power,
+                                          disabled: cambiandoEstado,
+                                          onElegir: () => onCambiarEstadoServicio(s.id, true),
+                                        },
+                                  ]}
                                 />
-                              ) : null}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </FoldPanel>
-
-            {proyectosInactivos.length > 0 && (
-              <FoldPanel label={`Proyectos inactivos (${proyectosInactivos.length})`}>
-                <ul className="expediente-proyectos">
-                  {proyectosInactivos.map((p) => (
-                    <li key={p.id} className="expediente-proyecto expediente-proyecto--inactivo">
-                      <div className="expediente-proyecto__cabecera">
-                        <span className="expediente-proyecto__nombre">{p.nombre}</span>
-                        <span className="expediente-proyecto__direccion">{p.direccion}</span>
-                        {puedeDarDeAlta ? (
-                          <span className="expediente-proyecto__acciones">
-                            <button
-                              type="button"
-                              className="expediente-proyecto__agregar expediente-proyecto__icono"
-                              aria-label={`Activar sede ${p.nombre}`}
-                              title="Activar sede"
-                              disabled={cambiandoEstado}
-                              onClick={() => onCambiarEstadoProyecto(p.id, true)}
-                            >
-                              <Power size={16} aria-hidden="true" />
-                            </button>
-                          </span>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </FoldPanel>
+                              </span>
+                            ) : null}
+                            {puedeDarDeAlta && confirmando?.servicioId === s.id ? (
+                              <DialogoEstadoTrabajo
+                                key={`${s.id}-${confirmando.accion.id}`}
+                                titulo={confirmando.titulo}
+                                confirmar={TEXTO_CONFIRMAR[confirmando.accion.id]}
+                                enviando={cambiandoEstado}
+                                errorMotivo={errorEstadoTrabajo?.motivo}
+                                errorGeneral={errorEstadoTrabajo?.general ?? null}
+                                onConfirmar={(motivo) => void confirmar(motivo)}
+                                onVolver={() => setConfirmando(null)}
+                              />
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
-          </>
+        </FoldPanel>
+
+        {!cargandoProyectos && !errorProyectos && proyectosInactivos.length > 0 && (
+          <FoldPanel label={`Proyectos inactivos (${proyectosInactivos.length})`}>
+            <ul className="expediente-proyectos">
+              {proyectosInactivos.map((p) => (
+                <li key={p.id} className="expediente-proyecto expediente-proyecto--inactivo">
+                  <div className="expediente-proyecto__cabecera">
+                    <span className="expediente-proyecto__nombre">{p.nombre}</span>
+                    <span className="expediente-proyecto__direccion">{p.direccion}</span>
+                    {puedeDarDeAlta ? (
+                      <span className="expediente-proyecto__acciones">
+                        <button
+                          type="button"
+                          className="expediente-proyecto__agregar expediente-proyecto__icono"
+                          aria-label={`Activar sede ${p.nombre}`}
+                          title="Activar sede"
+                          disabled={cambiandoEstado}
+                          onClick={() => onCambiarEstadoProyecto(p.id, true)}
+                        >
+                          <Power size={16} aria-hidden="true" />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </FoldPanel>
         )}
 
         {programaRoedores ? (

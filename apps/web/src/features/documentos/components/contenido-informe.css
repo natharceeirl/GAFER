@@ -32,12 +32,12 @@
   border-top: 1px solid var(--gf-rule-strong);
 }
 
-.contenido-informe :is(h3, h4, h5) {
+.contenido-informe :is(h3, h4, h5, h6) {
   margin: 0;
   font: 700 0.9rem/1.4 var(--gf-font-ui);
 }
 
-.contenido-informe :is(h4, h5) {
+.contenido-informe :is(h4, h5, h6) {
   margin-bottom: 4px;
 }
 
@@ -155,9 +155,30 @@
   font-weight: 600;
 }
 
+.contenido-informe__tabla :is(th, td):last-child:not(:first-child) {
+  min-width: 9rem;
+}
+
+.contenido-informe__tabla tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--gf-panel);
+}
+
 .contenido-informe__tabla tbody th {
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* En el teléfono la tabla se desplaza de lado, con la estación a la vista, en lugar de partir cada dato en tres líneas. */
+@media (max-width: 720px) {
+  .contenido-informe__tabla td:not(:last-child) {
+    white-space: nowrap;
+  }
+}
+
+.contenido-informe h6 {
+  color: var(--gf-ink-soft);
 }
 
 .contenido-informe summary {

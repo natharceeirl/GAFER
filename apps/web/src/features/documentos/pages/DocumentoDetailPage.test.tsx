@@ -72,7 +72,8 @@ describe('DocumentoDetailPage', () => {
     );
     const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
     const cabecera = barra.closest('.ticket-header-wrap');
-    expect(cabecera).toContainElement(screen.getByRole('group', { name: 'Vistas del informe' }));
+    // Las pestañas van con el panel que controlan, no entre las acciones.
+    expect(cabecera).not.toContainElement(screen.getByRole('tablist', { name: 'Vistas del informe' }));
     expect(within(barra).getByRole('button', { name: 'Acción extra' })).toBeInTheDocument();
     expect(within(barra).getByText('En revisión')).toBeInTheDocument();
     expect(within(barra).getByRole('button', { name: 'Aprobar documento' })).toBeEnabled();
@@ -270,7 +271,7 @@ describe('DocumentoDetailPage', () => {
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Se genera cuando el documento está aprobado.')).toBeInTheDocument();
       expect(within(pdf).queryByRole('button')).toBeNull();
-      expect(screen.queryByRole('group', { name: 'Vistas del informe' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tablist', { name: 'Vistas del informe' })).not.toBeInTheDocument();
     });
 
     // Spec §8.3: el Supervisor revisa el reporte de roedores (mapa, tabla de calor, gráficos) en su vista previa.
@@ -284,7 +285,7 @@ describe('DocumentoDetailPage', () => {
         montar();
         const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
         expect(within(pdf).queryByText('Se genera cuando el documento está aprobado.')).toBeNull();
-        expect(screen.queryByRole('group', { name: 'Vistas del informe' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('tablist', { name: 'Vistas del informe' })).not.toBeInTheDocument();
         fireEvent.click(within(pdf).getByRole('button', { name: 'Ver vista previa (borrador)' }));
         expect(await within(pdf).findByTitle('Vista previa (borrador) de Sin número (se asigna al aprobar)')).toBeInTheDocument();
         expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(1);
@@ -302,8 +303,13 @@ describe('DocumentoDetailPage', () => {
       simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado }) });
       montar(rol);
 
-      const vistaPdf = await screen.findByRole('button', { name: 'Vista previa PDF (borrador)', pressed: true });
-      fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+      const vistaPdf = await screen.findByRole('tab', { name: 'Vista previa PDF (borrador)', selected: true });
+      // Una sola pestaña recibe el tabulador; las flechas pasan a la otra y muestran su panel.
+      fireEvent.keyDown(vistaPdf, { key: 'ArrowLeft' });
+      const contenido = screen.getByRole('tab', { name: 'Contenido y edición', selected: true });
+      expect(contenido).toHaveFocus();
+      expect(vistaPdf).toHaveAttribute('tabindex', '-1');
+      expect(screen.getByRole('tabpanel', { name: 'Contenido y edición' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Ver vista previa (borrador)' })).not.toBeInTheDocument();
       fireEvent.click(vistaPdf);
       expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(0);

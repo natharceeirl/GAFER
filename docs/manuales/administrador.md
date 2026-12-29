@@ -60,6 +60,7 @@ El menú lateral muestra, de arriba hacia abajo:
 Al pie del menú aparecen el nombre de usuario y el rol (**Administrador**).
 
 - Para ganar espacio, hacer clic en **Ocultar menú**. Para volver a verlo, hacer clic en **Mostrar menú**. El sistema recuerda esta preferencia por usuario.
+- En pantallas angostas (celular), el menú es una barra con el nombre de la sección. El botón **Abrir menú** muestra las opciones, la cuenta, el tema y **Cerrar sesión**; se cierra al elegir, con Escape o al tocar fuera.
 
 ---
 
@@ -113,7 +114,7 @@ Reglas:
 
 ### 4.4 Registrar o editar una sede
 
-1. En el expediente, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
+1. En el expediente, en la línea de **Proyectos activos**, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
 2. Completar:
    - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
    - **DNI de la persona natural**: solo en las sedes del cliente **VARIOS** (8 dígitos, no se repite dentro de VARIOS).
@@ -141,7 +142,7 @@ Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas apa
    - **Observaciones del servicio (opcional)**: indicaciones para el técnico; las ve en la app, en la tarjeta de la visita.
 3. Hacer clic en **Registrar servicio** (o **Guardar servicio**).
 
-Para dar de baja un servicio, hacer clic en **Desactivar**; para reactivarlo, en **Activar**.
+Para dar de baja un servicio, abrir el menú **⋯** (**Más acciones**) de su fila y elegir **Desactivar servicio**; para reactivarlo, **Activar servicio**.
 
 ### 4.6 Cambiar el estado de trabajo de un servicio
 
@@ -155,6 +156,7 @@ Los botones disponibles dependen del estado actual:
 | Ejecutado | **Marcar concluido**, **Cancelar** |
 | Concluido o Cancelado | **Reabrir** |
 
+- Las acciones están en el menú **⋯** (**Más acciones**) de la fila del servicio.
 - **Marcar ejecutado** y **Marcar concluido** se aplican de inmediato.
 - **Cancelar** y **Reabrir** piden un **Motivo** de al menos 5 caracteres, que queda en la bitácora de auditoría. Escribirlo y hacer clic en **Confirmar cancelación** o **Confirmar reapertura**; para desistir, **Volver**.
 
@@ -571,7 +573,7 @@ Un mismo lote se puede registrar más de una vez (por ejemplo, si el proveedor l
 
 ### 10.2 Fijar el umbral mínimo
 
-1. En la tabla, en la columna **Umbral mínimo** del producto, escribir la cantidad (0 o más, hasta 3 decimales). Dejar el campo vacío quita el umbral.
+1. En la tabla, en la columna **Umbral mínimo** del producto, hacer clic en el lápiz y escribir la cantidad (0 o más, hasta 3 decimales). Dejar el campo vacío quita el umbral. Escape o la **×** cancelan.
 2. Hacer clic en **Guardar** en esa misma fila.
 
 ### 10.3 Revisar alertas

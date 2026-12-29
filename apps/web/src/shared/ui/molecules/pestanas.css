@@ -1,0 +1,26 @@
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-block-end: 1px solid var(--gf-rule-strong);
+}
+.pestanas button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--gf-ink-soft);
+  font: 700 14px var(--gf-font-ui);
+  cursor: pointer;
+}
+.pestanas button:hover {
+  background: var(--gf-panel);
+}
+.pestanas button[aria-selected='true'] {
+  border-block-end-color: var(--gf-marca);
+  color: var(--gf-ink);
+}
+.pestanas button:focus-visible {
+  outline-offset: -3px;
+}

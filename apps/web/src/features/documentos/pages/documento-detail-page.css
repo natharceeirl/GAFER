@@ -95,8 +95,7 @@
 /* Controles dentro de la cabecera fija compartida. */
 .documento-cabecera__controles,
 .documento-acciones,
-.documento-acciones__botones,
-.documento-vistas-informe {
+.documento-acciones__botones {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

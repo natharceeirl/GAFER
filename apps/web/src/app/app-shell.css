@@ -310,46 +310,91 @@
   line-height: 1.5;
 }
 
-/* En pantallas angostas la barra pasa arriba y se vuelve al scroll normal de la página. */
+/* En pantallas angostas el menú es una barra compacta y el desplazamiento vuelve a ser el de la página. */
 @media (max-width: 720px) {
   .app-shell {
-    flex-direction: column;
+    /* Lo que se fija arriba de la página (encabezados de tabla) queda debajo de la barra. */
+    --gf-alto-barra: 56px;
+    display: block;
     height: auto;
+    min-height: 100dvh;
     overflow: visible;
   }
   .app-shell__stage {
     overflow-y: visible;
   }
-  .app-shell__rail {
-    flex: 0 0 auto;
-    overflow-y: visible;
-    border-right: none;
-    border-bottom: 2px solid var(--gf-ink);
-  }
-  .app-shell__nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .app-shell__sesion {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .app-shell__cuenta-btn {
-    flex-basis: 100%;
-  }
-  .app-shell--barra-oculta .app-shell__rail {
-    flex-basis: auto;
-    gap: 8px;
-    padding: 10px 14px;
-  }
-  .app-shell--barra-oculta .app-shell__opciones {
-    gap: 8px;
-  }
-  .app-shell--barra-oculta :is(.app-shell__nav, .app-shell__sesion) {
-    justify-content: center;
-  }
-  .app-shell--barra-oculta :is(.app-shell__nav-btn, .app-shell__sesion button) {
-    min-width: 44px;
-    min-height: 44px;
-  }
+}
+
+.app-barra {
+  --gf-logo-placa-padding: 3px 6px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--gf-alto-barra);
+  padding: 0 12px 0 16px;
+  border-bottom: 2px solid var(--gf-ink);
+  background: var(--gf-panel-raised);
+}
+.app-barra .logo-gafer {
+  flex: none;
+  align-self: center;
+}
+.app-barra__seccion {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 800;
+}
+.app-barra__menu.boton-icono,
+.app-panel__cerrar.boton-icono {
+  width: 44px;
+  height: 44px;
+  color: var(--gf-ink);
+}
+
+.app-panel {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(320px, calc(100vw - 48px));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-inline-start: 2px solid var(--gf-ink);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+}
+.app-panel::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.app-panel__contenido {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 8px 14px 18px;
+}
+.app-panel__cerrar {
+  align-self: flex-end;
+}
+.app-panel__nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.app-panel__nav .app-shell__nav-btn,
+.app-panel__nav .app-shell__sesion button {
+  min-height: 44px;
 }

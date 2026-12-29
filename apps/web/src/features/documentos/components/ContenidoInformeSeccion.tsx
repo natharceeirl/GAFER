@@ -7,7 +7,7 @@ import { useContenidoInforme, useEdicionContenido } from '../api/use-documentos'
 import { EdicionContenidoFormulario } from './EdicionContenidoFormulario';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocumentos';
 import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
-import { bloque, BloqueInforme, campos, CARGOS, conUnidad, etiquetaDrt, lista, vientoConUnidad } from './bloques-contenido';
+import { bloque, BloqueInforme, campos, CARGOS, conUnidad, etiquetaDrt, lista, TablaContenido, vientoConUnidad } from './bloques-contenido';
 import './contenido-informe.css';
 
 function nombreServicio(tipo: string | null): string | null {
@@ -51,6 +51,31 @@ function DetalleServicio({ detalle }: { detalle: NonNullable<ContenidoInforme['d
   );
 }
 
+type EstacionPlanilla = NonNullable<ContenidoInforme['drt']>['estaciones'][number];
+
+/** Columnas de la planilla, además del número; una que nadie llenó no se muestra. */
+const COLUMNAS_PLANILLA: Array<[string, (e: EstacionPlanilla) => string | null]> = [
+  ['Zona', (e) => e.zona],
+  ['Tipo', (e) => etiquetaDrt(e.tipo)],
+  ['Estado', (e) => etiquetaDrt(e.estado)],
+  ['Consumo', (e) => conUnidad(e.consumoGramos, 'g')],
+  ['Repuesto', (e) => conUnidad(e.repuestoGramos, 'g')],
+  ['Observación', (e) => e.observacion],
+];
+
+/** Una tabla por plano, en el orden registrado: el mismo número de estación se repite en planos distintos. */
+function estacionesPorPlano(estaciones: EstacionPlanilla[]) {
+  const visibles = COLUMNAS_PLANILLA.filter(([, valor]) => estaciones.some((e) => valor(e)));
+  const conDatos = estaciones.filter((e) => e.numero !== null || e.plano || COLUMNAS_PLANILLA.some(([, valor]) => valor(e)));
+  return [...new Set(conDatos.map((e) => e.plano))].map((plano) => ({
+    plano,
+    columnas: ['Estación', ...visibles.map(([titulo]) => titulo)],
+    filas: conDatos
+      .filter((e) => e.plano === plano)
+      .map((e) => [e.numero === null ? '—' : `E-${e.numero}`, ...visibles.map(([, valor]) => valor(e) ?? '—')]),
+  }));
+}
+
 function controlRoedores(drt: ContenidoInforme['drt'], fecha: (valor: string | null) => string | null) {
   if (!drt) return null;
   const datos = campos([
@@ -62,21 +87,21 @@ function controlRoedores(drt: ContenidoInforme['drt'], fecha: (valor: string | n
     ['Cebos instalados', drt.cebosInstalados], ['Cebos consumidos', drt.cebosConsumidos], ['Cebos repuestos', drt.cebosRepuestos],
     ['Tipo de trampa', etiquetaDrt(drt.tipoTrampa)], ['Trampas instaladas', drt.trampasInstaladas], ['Trampas activadas', drt.trampasActivadas],
   ]);
-  const estaciones = drt.estaciones.map((e) => campos([
-    ['Estación', e.numero], ['Plano', e.plano], ['Zona', e.zona], ['Tipo', etiquetaDrt(e.tipo)], ['Estado', etiquetaDrt(e.estado)],
-    ['Consumo', conUnidad(e.consumoGramos, 'g')], ['Repuesto', conUnidad(e.repuestoGramos, 'g')], ['Observación', e.observacion],
-  ])).filter(Boolean);
-  if (!datos && estaciones.length === 0) return null;
+  const planos = estacionesPorPlano(drt.estaciones);
+  if (!datos && planos.length === 0) return null;
   return (
     <div className="contenido-informe__grupo">
       <h4>Control de roedores (acta de servicio DRT)</h4>
       {datos}
-      {estaciones.length > 0 ? (
+      {planos.length > 0 ? (
         <>
           <h5>Planilla de estaciones de control</h5>
-          <ul className="contenido-informe__fichas">
-            {estaciones.map((estacion, i) => <li key={i}>{estacion}</li>)}
-          </ul>
+          {planos.map(({ plano, columnas, filas }) => (
+            <div key={plano ?? ''}>
+              {plano ? <h6>{plano}</h6> : planos.length > 1 ? <h6>Sin plano registrado</h6> : null}
+              <TablaContenido nombre={plano ? `Estaciones de ${plano}` : 'Estaciones de control'} columnas={columnas} filas={filas} />
+            </div>
+          ))}
         </>
       ) : null}
     </div>

@@ -393,7 +393,16 @@
     min-width: 0;
     max-width: none;
   }
-  .dash-actividades__filtros .dash-limpiar {
+  .dash-actividades__filtros .dash-limpiar,
+  .dash-actividades__filtros .cf-rango,
+  .dash-actividades__filtros .graf-filtro:nth-child(odd):has(+ .cf-rango) {
+    grid-column: 1 / -1;
+  }
+  .dash-actividades__filtros .cf-rango {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-actividades__filtros .cf-rango__atajos {
     grid-column: 1 / -1;
   }
   .graf-tarjeta .graf-filtros {
@@ -800,7 +809,11 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  padding: 10px 14px;
+  /* Sin relleno arriba: el encabezado se fija tras él y las filas asomarían por encima. */
+  padding: 0 14px 10px;
+}
+.alertas__drawer .dt > :first-child {
+  margin-top: 10px;
 }
 .alertas__drawer .dt__tabla td:first-child {
   padding: 0;

@@ -35,6 +35,18 @@ async function abrirExpediente(estado: EstadoSimulado, rol: Rol = 'ADMINISTRADOR
 
 const servicioDe = (sede: HTMLElement) => within(sede).getByText(/DRT — Desratización/).closest('li') as HTMLElement;
 
+/** Abre el menú «⋯» del servicio (si no lo está) y devuelve la opción; null si no la ofrece. */
+function buscarAccion(nombre: string, servicio = 'DRT'): HTMLElement | null {
+  const boton = screen.getByRole('button', { name: `Más acciones del servicio ${servicio} en PLANTA_NORTE` });
+  if (boton.getAttribute('aria-expanded') !== 'true') fireEvent.click(boton);
+  return screen.queryByRole('menuitem', { name: nombre });
+}
+function accion(nombre: string, servicio = 'DRT'): HTMLElement {
+  const opcion = buscarAccion(nombre, servicio);
+  expect(opcion, nombre).not.toBeNull();
+  return opcion as HTMLElement;
+}
+
 describe('expediente: estado de trabajo de cada servicio y estado derivado de la sede (GAF-99)', () => {
   beforeEach(() => {
     fetchMock.mockReset();
@@ -61,8 +73,8 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
 
     expect(within(servicioDe(sede)).getByText('Pendiente')).toBeInTheDocument();
     expect(within(sede).getByLabelText('Estado de la sede')).toHaveTextContent('Pendiente');
-    expect(within(sede).getByRole('button', { name: 'Marcar ejecutado servicio DRT en PLANTA_NORTE' })).toBeInTheDocument();
-    expect(within(sede).queryByRole('button', { name: /pendiente/i })).not.toBeInTheDocument();
+    expect(accion('Marcar ejecutado', 'DRT')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /pendiente/i })).not.toBeInTheDocument();
   });
 
   it('un servicio programado con fecha futura sigue Programado', async () => {
@@ -77,28 +89,27 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
     const sede = await abrirExpediente(estado);
     expect(within(sede).getByLabelText('Estado de la sede')).toHaveTextContent('Programado');
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Marcar ejecutado servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Marcar ejecutado'));
 
     await waitFor(() => expect(within(screen.getByText('PLANTA_NORTE').closest('li') as HTMLElement).getByLabelText('Estado de la sede')).toHaveTextContent('Ejecutado'));
     expect(cuerpoDe(llamadasA(fetchMock, 'PATCH', RUTA_ESTADO)[0])).toEqual({ estado: 'EJECUTADO' });
-    const actual = servicioDe(screen.getByText('PLANTA_NORTE').closest('li') as HTMLElement);
-    expect(within(actual).getByRole('button', { name: 'Marcar concluido servicio DRT en PLANTA_NORTE' })).toBeInTheDocument();
+    expect(accion('Marcar concluido', 'DRT')).toBeInTheDocument();
   });
 
   it('marca concluido un servicio ejecutado', async () => {
-    const sede = await abrirExpediente(estadoConServicios([servicioEjemplo({ estadoTrabajo: 'EJECUTADO' })]));
+    await abrirExpediente(estadoConServicios([servicioEjemplo({ estadoTrabajo: 'EJECUTADO' })]));
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Marcar concluido servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Marcar concluido'));
 
     await waitFor(() => expect(llamadasA(fetchMock, 'PATCH', RUTA_ESTADO)).toHaveLength(1));
     expect(cuerpoDe(llamadasA(fetchMock, 'PATCH', RUTA_ESTADO)[0])).toEqual({ estado: 'CONCLUIDO' });
-    expect(await screen.findByRole('button', { name: 'Reabrir servicio DRT en PLANTA_NORTE' })).toBeInTheDocument();
+    await waitFor(() => expect(buscarAccion('Reabrir servicio')).not.toBeNull());
   });
 
   it('cancelar pide confirmación con motivo obligatorio; sin motivo no envía nada', async () => {
-    const sede = await abrirExpediente(estadoConServicios());
+    await abrirExpediente(estadoConServicios());
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Cancelar servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Cancelar servicio'));
     const dialogo = screen.getByRole('dialog', { name: 'Cancelar servicio DRT en PLANTA_NORTE' });
     fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: ' abc ' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar cancelación' }));
@@ -114,13 +125,13 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
     expect(cuerpoDe(llamadasA(fetchMock, 'PATCH', RUTA_ESTADO)[0])).toEqual({ estado: 'CANCELADO', motivo: 'El cliente suspendió el contrato' });
     const actual = screen.getByText('PLANTA_NORTE').closest('li') as HTMLElement;
     expect(within(actual).getByLabelText('Estado de la sede')).toHaveTextContent('Cancelado');
-    expect(within(actual).getByRole('button', { name: 'Reabrir servicio DRT en PLANTA_NORTE' })).toBeInTheDocument();
+    expect(accion('Reabrir servicio', 'DRT')).toBeInTheDocument();
   });
 
   it('volver cierra el diálogo sin cambiar nada', async () => {
-    const sede = await abrirExpediente(estadoConServicios());
+    await abrirExpediente(estadoConServicios());
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Cancelar servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Cancelar servicio'));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Volver' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -131,7 +142,7 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
     const sede = await abrirExpediente(estadoConServicios([servicioEjemplo({ estadoTrabajo: 'CONCLUIDO' })]));
     expect(within(sede).getByLabelText('Estado de la sede')).toHaveTextContent('Concluido');
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Reabrir servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Reabrir servicio'));
     const dialogo = screen.getByRole('dialog', { name: 'Reabrir servicio DRT en PLANTA_NORTE' });
     fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'Faltó tratar el almacén' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
@@ -144,9 +155,9 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
   it('un error del servidor en el motivo se marca en el campo y el diálogo queda abierto', async () => {
     const estado = estadoConServicios();
     estado.errorMotivo = 'El motivo no puede ser solo números';
-    const sede = await abrirExpediente(estado);
+    await abrirExpediente(estado);
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Cancelar servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Cancelar servicio'));
     const dialogo = screen.getByRole('dialog');
     fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: '123456' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar cancelación' }));
@@ -158,10 +169,10 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
 
   it('un error general del servidor (transición rechazada) se muestra sobre las sedes', async () => {
     const estado = estadoConServicios();
-    const sede = await abrirExpediente(estado);
+    await abrirExpediente(estado);
     estado.servicios[0].estadoTrabajo = 'EJECUTADO';
 
-    fireEvent.click(within(sede).getByRole('button', { name: 'Marcar ejecutado servicio DRT en PLANTA_NORTE' }));
+    fireEvent.click(accion('Marcar ejecutado'));
 
     expect(await screen.findByText(/No se puede pasar el servicio de EJECUTADO a EJECUTADO/)).toBeInTheDocument();
   });
@@ -171,9 +182,7 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
 
     expect(within(sede).getByLabelText('Estado de la sede')).toHaveTextContent('Ejecutado');
     expect(within(servicioDe(sede)).getByText('Ejecutado')).toBeInTheDocument();
-    for (const accion of ['Marcar ejecutado', 'Marcar concluido', 'Cancelar', 'Reabrir']) {
-      expect(screen.queryByRole('button', { name: `${accion} servicio DRT en PLANTA_NORTE` })).not.toBeInTheDocument();
-    }
+    expect(screen.queryByRole('button', { name: /Más acciones/ })).not.toBeInTheDocument();
   });
 
   it('un servicio dado de baja muestra su estado pero no ofrece cambiarlo, ni cuenta para el estado de la sede', async () => {
@@ -185,7 +194,9 @@ describe('expediente: estado de trabajo de cada servicio y estado derivado de la
     );
 
     expect(within(sede).getByLabelText('Estado de la sede')).toHaveTextContent('Programado');
-    expect(within(sede).queryByRole('button', { name: 'Marcar concluido servicio DRT en PLANTA_NORTE' })).not.toBeInTheDocument();
-    expect(within(sede).getByRole('button', { name: 'Marcar ejecutado servicio DSF en PLANTA_NORTE' })).toBeInTheDocument();
+    expect(buscarAccion('Marcar concluido')).toBeNull();
+    expect(accion('Activar servicio')).toBeInTheDocument();
+    fireEvent.keyDown(accion('Activar servicio'), { key: 'Escape' });
+    expect(accion('Marcar ejecutado', 'DSF')).toBeInTheDocument();
   });
 });

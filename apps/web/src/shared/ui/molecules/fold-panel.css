@@ -4,6 +4,19 @@
   background: var(--gf-panel);
 }
 
+.fold-panel__linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.fold-panel__linea .fold-panel__pull {
+  flex: 1 1 12rem;
+  width: auto;
+}
+.fold-panel__accion {
+  padding: 4px 16px 4px 0;
+}
+
 .fold-panel__pull {
   display: flex;
   align-items: center;
@@ -43,6 +56,7 @@
    0fr cuando está cerrado, técnica que anima sin medir el alto en JS */
 .fold-panel__stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   perspective: 900px;
   transition: grid-template-rows 220ms ease-out;
@@ -51,8 +65,12 @@
   grid-template-rows: 1fr;
 }
 
+/* `clip` y no `hidden`: `hidden` crea un contenedor de desplazamiento y el encabezado fijo de una tabla se mediría desde
+   la hoja, no desde la página, y caería sobre las primeras filas. */
 .fold-panel__leaf {
-  overflow: hidden;
+  overflow: clip;
+  /* Con `clip` el ancho mínimo ya no es cero: sin esto una tabla ancha ensancharía el panel. */
+  min-width: 0;
   min-height: 0;
 }
 
