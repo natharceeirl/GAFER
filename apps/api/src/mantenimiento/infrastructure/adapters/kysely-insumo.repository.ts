@@ -69,6 +69,11 @@ export class KyselyInsumoRepository implements InsumoRepository {
     return row ? this.mapToDomain(row) : null;
   }
 
+  async tieneMovimientos(id: string): Promise<boolean> {
+    const fila = await this.db.selectFrom('inventario_movimientos').select('id').where('insumo_id', '=', id).limit(1).executeTakeFirst();
+    return fila !== undefined;
+  }
+
   async listarActivos(): Promise<Insumo[]> {
     const rows = await this.db
       .selectFrom('insumos')

@@ -52,6 +52,13 @@ export class ActualizarInsumoUseCase {
       }
     }
 
+    // El stock es la suma de los movimientos leída en la unidad actual: cambiarla reinterpretaría lo ya registrado.
+    if (command.unidadMedida !== undefined && command.unidadMedida !== insumo.unidadMedida && (await this.insumoRepository.tieneMovimientos(insumo.id))) {
+      throw new ConflictException(
+        'No se puede cambiar la unidad de medida: el insumo ya tiene movimientos de inventario. Registre un insumo nuevo con la unidad correcta y desactive este.',
+      );
+    }
+
     insumo.actualizar({ ...command, ...(await this.proveedorDe(command.proveedor, insumo.proveedor)) });
     await this.insumoRepository.guardar(insumo);
     return insumo;

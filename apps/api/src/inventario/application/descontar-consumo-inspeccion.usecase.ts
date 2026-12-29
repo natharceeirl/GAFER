@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { INVENTARIO_REPOSITORY, InventarioRepository } from '../domain/ports/inventario.repository';
 import { planificarDescuento } from '../domain/consumo-inspeccion';
+import { fechaHoyLima } from '../../shared/fecha-hoy';
 import type { ConsumoCerrado, DescuentoInventarioPort } from '../../operaciones/domain/ports/descuento-inventario.port';
 import type { ActorCierre } from '../../operaciones/domain/ports/informe-inspeccion.port';
 
@@ -28,8 +29,10 @@ export class DescontarConsumoInspeccionUseCase implements DescuentoInventarioPor
     const plan = planificarDescuento(consumos, unidades, yaDescontado);
 
     if (plan.movimientos.length > 0) {
+      // Con el servidor en UTC, la fecha por defecto de la base ya es la del día siguiente desde las 19:00 de Lima.
+      const fecha = fechaHoyLima();
       await this.repo.agregarMovimientos(
-        plan.movimientos.map((m) => ({ ...m, inspeccionId, actor })),
+        plan.movimientos.map((m) => ({ ...m, fecha, inspeccionId, actor })),
         contexto,
       );
     }
