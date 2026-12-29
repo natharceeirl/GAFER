@@ -28,4 +28,18 @@ describe('colores de texto de los estados', () => {
     const usadas = new Set([...todo.matchAll(/var\((--gf-[a-z-]+)/g)].map((m) => m[1]));
     expect([...usadas].filter((v) => !definidas.has(v))).toEqual([]);
   });
+
+  it('cada identificador (#id) de las hojas de estilo existe en alguna pantalla: al renombrarlo, la regla quedaría sin efecto', () => {
+    const pantallas = readdirSync(RAIZ, { recursive: true, encoding: 'utf8' })
+      .filter((ruta) => ruta.endsWith('.tsx') && !ruta.endsWith('.test.tsx'))
+      .map((ruta) => readFileSync(join(RAIZ, ruta), 'utf8'))
+      .join('\n');
+    const huerfanos = hojas.flatMap((ruta) =>
+      [...leer(ruta).matchAll(/([^{}]+)\{/g)]
+        .flatMap(([, selector]) => [...selector.matchAll(/#([a-zA-Z][\w-]*)/g)].map((m) => m[1]))
+        .filter((id) => !pantallas.includes(`"${id}"`) && !pantallas.includes(`'${id}'`))
+        .map((id) => `${ruta}: #${id}`),
+    );
+    expect(huerfanos).toEqual([]);
+  });
 });
