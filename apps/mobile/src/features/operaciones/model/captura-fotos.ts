@@ -3,6 +3,7 @@
  * Encapsula `expo-image-picker` tras un puerto hexagonal para permitir pruebas unitarias
  * sin módulos nativos y cumplir §13.1.1 (recuperación de captura pendiente en Android).
  */
+import { obtenerCapturasInterrumpidas, type CapturasInterrumpidas, type ContextoCaptura } from './capturas-interrumpidas';
 
 export interface FotoCapturada {
   uri: string;
@@ -15,6 +16,14 @@ export interface FotoCapturada {
   exifFechaOriginal?: string;
   /** Origen de la foto, para la marca de agua. */
   origen?: 'CAMARA' | 'GALERIA';
+  /** Instante de la captura (ISO) si no es el actual: una foto rescatada se tomó antes. */
+  capturadaEn?: string;
+}
+
+/** Foto que la cámara tomó mientras Android cerraba la app. `confirmar` la da por agregada al servicio. */
+export interface CapturaRecuperada {
+  foto: FotoCapturada;
+  confirmar(): Promise<void>;
 }
 
 /** Máximo de fotos de evidencia por servicio (spec §6.1; el informe PDF lleva hasta 20). */
@@ -26,11 +35,13 @@ export function cupoDeFotos(fotosActuales: number): number {
 }
 
 export interface CapturadorFotosPort {
-  capturarDesdeCamara(): Promise<FotoCapturada | null>;
+  /** El contexto dice para quién es la foto, por si Android cierra la app con la cámara abierta. */
+  capturarDesdeCamara(contexto?: ContextoCaptura): Promise<FotoCapturada | null>;
   seleccionarDeGaleria(): Promise<FotoCapturada | null>;
   /** Selección múltiple en la galería, como máximo `limite` fotos. Lista vacía si el técnico cancela. */
   seleccionarVariasDeGaleria?(limite: number): Promise<FotoCapturada[]>;
-  recuperarCapturaPendiente?(): Promise<FotoCapturada | null>;
+  /** Fotos interrumpidas de esa sección, servicio y técnico; nunca las de otro. */
+  recuperarCapturasPendientes?(contexto: ContextoCaptura): Promise<CapturaRecuperada[]>;
 }
 
 export interface ExpoImagePickerAssetLike {
@@ -52,7 +63,6 @@ export interface ExpoImagePickerModuleLike {
   requestMediaLibraryPermissionsAsync(): Promise<{ granted: boolean }>;
   launchCameraAsync(options?: Record<string, unknown>): Promise<ExpoImagePickerResultLike>;
   launchImageLibraryAsync(options?: Record<string, unknown>): Promise<ExpoImagePickerResultLike>;
-  getPendingResultAsync(): Promise<ExpoImagePickerResultLike | { code: string; message: string } | null>;
 }
 
 function cargarModuloExpoImagePicker(): ExpoImagePickerModuleLike {
@@ -93,28 +103,36 @@ export async function abrirSelectorNativo<T>(origen: 'CAMARA' | 'GALERIA', abrir
  */
 export class ExpoImagePickerCapturador implements CapturadorFotosPort {
   private readonly pickerMod?: ExpoImagePickerModuleLike;
+  private readonly interrumpidas: CapturasInterrumpidas;
 
-  constructor(pickerMod?: ExpoImagePickerModuleLike) {
+  constructor(pickerMod?: ExpoImagePickerModuleLike, interrumpidas = obtenerCapturasInterrumpidas()) {
     this.pickerMod = pickerMod;
+    this.interrumpidas = interrumpidas;
   }
 
   private obtenerPicker(): ExpoImagePickerModuleLike {
     return this.pickerMod ?? cargarModuloExpoImagePicker();
   }
 
-  async capturarDesdeCamara(): Promise<FotoCapturada | null> {
+  async capturarDesdeCamara(contexto?: ContextoCaptura): Promise<FotoCapturada | null> {
     const picker = this.obtenerPicker();
     const permiso = await picker.requestCameraPermissionsAsync();
     if (!permiso.granted) {
       throw new Error('Se requiere permiso de cámara para capturar fotografías de evidencia.');
     }
 
-    const resultado = await abrirSelectorNativo('CAMARA', () => picker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.85,
-      allowsEditing: false,
-      exif: false,
-    }));
+    await this.interrumpidas.iniciar(contexto);
+    let resultado: ExpoImagePickerResultLike;
+    try {
+      resultado = await abrirSelectorNativo('CAMARA', () => picker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.85,
+        allowsEditing: false,
+        exif: false,
+      }));
+    } finally {
+      await this.interrumpidas.terminar();
+    }
 
     if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) {
       return null;
@@ -130,6 +148,7 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       throw new Error('Se requiere permiso de galería para seleccionar fotografías de evidencia.');
     }
 
+    await this.interrumpidas.iniciar();
     const resultado = await abrirSelectorNativo('GALERIA', () => picker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
@@ -152,6 +171,7 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       throw new Error('Se requiere permiso de galería para seleccionar fotografías de evidencia.');
     }
 
+    await this.interrumpidas.iniciar();
     const resultado = await abrirSelectorNativo('GALERIA', () => picker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
@@ -167,16 +187,19 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
     return resultado.assets.slice(0, limite).map((asset) => mapearAssetAFoto(asset, 'GALERIA'));
   }
 
-  async recuperarCapturaPendiente(): Promise<FotoCapturada | null> {
-    const picker = this.obtenerPicker();
-    if (typeof picker.getPendingResultAsync !== 'function') {
-      return null;
-    }
-    const pendiente = await picker.getPendingResultAsync();
-    if (!pendiente || !('canceled' in pendiente) || pendiente.canceled || !pendiente.assets?.length) {
-      return null;
-    }
-    return mapearAssetAFoto(pendiente.assets[0], 'CAMARA');
+  async recuperarCapturasPendientes(contexto: ContextoCaptura): Promise<CapturaRecuperada[]> {
+    return (await this.interrumpidas.pendientes(contexto)).map(({ captura, bytes, uri }) => ({
+      foto: {
+        uri,
+        nombre: `${captura.id}.jpg`,
+        mimeType: 'image/jpeg',
+        tamanoBytes: bytes.byteLength,
+        buffer: bytes,
+        origen: 'CAMARA',
+        capturadaEn: captura.capturadaEn,
+      },
+      confirmar: () => this.interrumpidas.olvidar(captura.id),
+    }));
   }
 }
 

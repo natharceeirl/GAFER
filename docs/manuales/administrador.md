@@ -241,6 +241,7 @@ La sección **Fotos y firmas** indica, por cada evidencia, si está **Recibida**
 Reglas:
 
 - **La aprobación está bloqueada si faltan fotos o firmas.** Mientras haya evidencias pendientes, el botón está desactivado y aparece «Se podrá aprobar cuando lleguen todas las fotos y firmas.».
+- **La aprobación se rechaza si faltan los datos oficiales de GAFER.** En el servidor real, **Empresa y firma** (sección 8.4) debe tener la razón social, un RUC válido, el nombre y el CIP del Director Técnico y la resolución sanitaria, sin valores de demostración. El mensaje dice qué completar. Lo mismo vale para emitir certificados.
 - Al aprobar, el sistema genera el PDF automáticamente, con la firma y el CIP del Director Técnico vigentes en ese momento.
 - **El PDF aprobado no se modifica.** Para cambiarlo, se debe reabrir el documento (ver 6.7).
 
@@ -453,6 +454,8 @@ Si un equipo **Operativo** tiene su **Próximo mantenimiento** dentro de los pr�
 ### 8.4 Empresa y firma
 
 Esta sección reúne lo que identifica a GAFER en los PDF. Cada bloque se guarda con su propio botón y no guarda los demás.
+
+**Completarla antes de la primera aprobación:** en el servidor real no se puede aprobar informes ni emitir certificados mientras falte la razón social, el RUC, el Director Técnico (nombre y CIP) o la resolución sanitaria, o alguno tenga un valor de demostración.
 
 **Datos de la empresa:** completar **Razón social**, **RUC**, **Dirección** y **Teléfono**, y hacer clic en **Guardar datos de la empresa**.
 

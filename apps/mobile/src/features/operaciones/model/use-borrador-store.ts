@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { ActaServicioDrt, ActaServicioDrtBorrador } from '@gafer/contracts';
 import { BorradorRepository } from './borrador-repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
+import { obtenerCapturasInterrumpidas } from './capturas-interrumpidas';
 import { ArchivosLocalRepository } from './archivos-local.repository';
 import { ConfigServicioBorrador, FormularioCampo } from './formulario-campo';
 
@@ -679,6 +680,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     } catch {
       // Sin consecuencias para el servidor: una foto DRAFT nunca se registra ni se sube.
     }
+    if (actual.usuarioId) await obtenerCapturasInterrumpidas().descartarDeServicio(actual.servicioId, actual.usuarioId);
     revisionEstado += 1;
     set((state) => {
       const restantes = quitarBorradorDeLista(state.borradores, actual.servicioId, actual.usuarioId);

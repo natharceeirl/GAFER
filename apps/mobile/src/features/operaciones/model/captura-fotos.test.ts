@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { CapturasInterrumpidas } from './capturas-interrumpidas';
 import {
   ExpoImagePickerCapturador,
   MAX_FOTOS_POR_SERVICIO,
@@ -16,11 +17,37 @@ function pickerFake(assets: { uri: string; fileName?: string }[] | null): ExpoIm
     launchImageLibraryAsync: vi.fn(async () =>
       assets ? { canceled: false, assets } : { canceled: true, assets: null },
     ),
-    getPendingResultAsync: vi.fn(async () => null),
   };
 }
 
 describe('captura de fotos', () => {
+  it('anota para quién es la foto antes de abrir la cámara y cierra la anotación al volver, también si falla', async () => {
+    const orden: string[] = [];
+    const interrumpidas = {
+      iniciar: vi.fn(async () => void orden.push('iniciar')),
+      terminar: vi.fn(async () => void orden.push('terminar')),
+    } as unknown as CapturasInterrumpidas;
+    const picker = pickerFake(null);
+    picker.launchCameraAsync = vi.fn(async () => {
+      orden.push('camara');
+      return { canceled: false, assets: [{ uri: 'file:///c/a.jpg' }] };
+    });
+    const capturador = new ExpoImagePickerCapturador(picker, interrumpidas);
+    const contexto = { usuarioId: 'u1', servicioId: 's1', seccion: 'CAMPO' as const };
+
+    await capturador.capturarDesdeCamara(contexto);
+    expect(orden).toEqual(['iniciar', 'camara', 'terminar']);
+    expect(interrumpidas.iniciar).toHaveBeenCalledWith(contexto);
+
+    picker.launchCameraAsync = vi.fn().mockRejectedValue(new Error('x'));
+    await expect(capturador.capturarDesdeCamara(contexto)).rejects.toThrow();
+    expect(interrumpidas.terminar).toHaveBeenCalledTimes(2);
+
+    // La galería no es una captura propia, pero cierra la anterior para que sus archivos no se confundan.
+    await capturador.seleccionarVariasDeGaleria(2);
+    expect(interrumpidas.iniciar).toHaveBeenLastCalledWith();
+  });
+
   it('el tope por servicio es 20 fotos', () => {
     expect(MAX_FOTOS_POR_SERVICIO).toBe(20);
   });

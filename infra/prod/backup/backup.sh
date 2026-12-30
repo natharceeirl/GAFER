@@ -8,10 +8,11 @@
 # Variables (todas opcionales):
 #   BACKUP_DIR       directorio del host donde se guardan las copias   (por defecto /var/backups/gafer)
 #   RETENTION_DAYS   días de retención                                  (por defecto 35, mínimo recomendado 30)
-#   PG_CONTAINER     contenedor de PostgreSQL                           (por defecto gafer-postgres)
-#   MINIO_CONTAINER  contenedor de MinIO                                (por defecto gafer-minio)
-#   COMPOSE_PROJECT  proyecto de Compose (p. ej. el appName de Dokploy): ubica los contenedores por etiqueta
-#                    cuando PG_CONTAINER / MINIO_CONTAINER no están definidos (ver contenedores.sh)
+#   OMITIR_RETENCION 1 = no borra copias antiguas (lo usa restore.sh en su copia previa)
+#   COMPOSE_PROJECT  proyecto de Compose (en Dokploy, el App Name). Sin definir, se detecta si hay uno solo de GAFER
+#                    en el servidor; si no, termina con error (ver contenedores.sh)
+#   PG_CONTAINER     contenedor de PostgreSQL                           (por defecto, el del proyecto)
+#   MINIO_CONTAINER  contenedor de MinIO                                (por defecto, el del proyecto)
 #   MINIO_BUCKET     bucket a respaldar                                 (por defecto gafer-docs)
 set -Eeuo pipefail
 umask 077
@@ -24,7 +25,7 @@ log() { printf '[backup %s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
 # shellcheck source=contenedores.sh
 source "$(dirname "${BASH_SOURCE[0]}")/contenedores.sh"
-resolver_contenedores || exit 2
+resolver_contenedores || { log "FALLÓ: no se hizo ninguna copia"; exit 2; }
 log "contenedores: PostgreSQL=$PG_CONTAINER MinIO=$MINIO_CONTAINER"
 
 case "$RETENTION_DAYS" in
@@ -98,6 +99,11 @@ log "3/3 manifiesto y sumas de verificación"
 mv "$WORK" "$FINAL"
 trap - ERR
 log "OK: $FINAL ($(du -sh "$FINAL" | cut -f1))"
+
+if [ "${OMITIR_RETENCION:-0}" = 1 ]; then
+  log "terminado (sin aplicar la retención)"
+  exit 0
+fi
 
 # Retención: solo tras una copia exitosa, para que una racha de fallos no vacíe el histórico.
 find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20??????T??????Z' -mtime +"$RETENTION_DAYS" \

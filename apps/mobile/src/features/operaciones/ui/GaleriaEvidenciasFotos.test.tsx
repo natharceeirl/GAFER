@@ -143,7 +143,6 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
         ],
       })),
       launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: null })),
-      getPendingResultAsync: vi.fn(async () => null),
     };
 
     const capturador = new ExpoImagePickerCapturador(pickerFake);
@@ -237,7 +236,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
         buffer: jpegReal,
       })),
       seleccionarDeGaleria: vi.fn(async () => null),
-      recuperarCapturaPendiente: vi.fn(async () => null),
+      recuperarCapturasPendientes: vi.fn(async () => []),
     };
     const onFotosChange = vi.fn();
 
@@ -265,7 +264,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
 
     expect(capturador.capturarDesdeCamara).not.toHaveBeenCalled();
     expect(capturador.seleccionarDeGaleria).not.toHaveBeenCalled();
-    expect(capturador.recuperarCapturaPendiente).not.toHaveBeenCalled();
+    expect(capturador.recuperarCapturasPendientes).not.toHaveBeenCalled();
     expect(onFotosChange).not.toHaveBeenCalled();
     expect(await fs.existe(fotoExistente.rutaLocalRelativa)).toBe(true);
   });
@@ -559,33 +558,58 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
       expect(capturador.capturarDesdeCamara).toHaveBeenCalledTimes(2);
     });
 
-    it('recupera una captura pendiente una sola vez aunque el padre se vuelva a dibujar', async () => {
-      const recuperar = vi.fn(async () => ({ ...capturada(7), origen: 'CAMARA' as const }));
-      const capturador: CapturadorFotosPort = {
-        capturarDesdeCamara: vi.fn(async () => null),
-        seleccionarDeGaleria: vi.fn(async () => null),
-        recuperarCapturaPendiente: recuperar,
+    describe('foto interrumpida porque Android cerró la app', () => {
+      const montarPadre = (recuperar: CapturadorFotosPort['recuperarCapturasPendientes'], iniciales: FotoEvidenciaDrt[] = []) => {
+        const estado = { fotos: iniciales };
+        const marcar = vi.fn(async (foto: never) => foto);
+        const capturador: CapturadorFotosPort = {
+          capturarDesdeCamara: vi.fn(async () => null),
+          seleccionarDeGaleria: vi.fn(async () => null),
+          recuperarCapturasPendientes: recuperar,
+        };
+        const Padre = () => {
+          const [fotos, setFotos] = React.useState<FotoEvidenciaDrt[]>(iniciales);
+          estado.fotos = fotos;
+          return React.createElement(GaleriaEvidenciasFotos, {
+            inspectionId: SERVICIO_UUID,
+            actorId: TECNICO_UUID,
+            fotos,
+            // Función nueva en cada render, como en la pantalla real.
+            onFotosChange: (nuevas: FotoEvidenciaDrt[]) => setFotos(nuevas),
+            archivosRepo,
+            capturador,
+            marcador: { marcar },
+          });
+        };
+        testRuntime.render(Padre);
+        return { estado, marcar, capturador };
       };
-      let fotosFinales: FotoEvidenciaDrt[] = [];
-      const Padre = () => {
-        const [fotos, setFotos] = React.useState<FotoEvidenciaDrt[]>([]);
-        fotosFinales = fotos;
-        return React.createElement(GaleriaEvidenciasFotos, {
-          inspectionId: SERVICIO_UUID,
-          fotos,
-          // Función nueva en cada render, como en la pantalla real.
-          onFotosChange: (nuevas: FotoEvidenciaDrt[]) => setFotos(nuevas),
-          archivosRepo,
-          capturador,
-          marcador: { marcar: async (foto: never) => foto },
-        });
-      };
-      testRuntime.render(Padre);
-      await vi.waitFor(() => expect(fotosFinales).toHaveLength(1));
-      await flushMicrotasks(20);
+      const interrumpida = () => ({ ...capturada(7), origen: 'CAMARA' as const, capturadaEn: '2026-12-29T14:46:00.000Z' });
 
-      expect(recuperar).toHaveBeenCalledTimes(1);
-      expect(fotosFinales).toHaveLength(1);
+      it('la agrega una sola vez, con la marca y la hora en que se tomó, y la da por entregada', async () => {
+        const confirmar = vi.fn(async () => undefined);
+        const recuperar = vi.fn(async () => [{ foto: interrumpida(), confirmar }]);
+        const { estado, marcar } = montarPadre(recuperar);
+
+        await vi.waitFor(() => expect(confirmar).toHaveBeenCalledTimes(1));
+        await flushMicrotasks(20);
+
+        expect(recuperar).toHaveBeenCalledTimes(1);
+        expect(recuperar).toHaveBeenCalledWith({ usuarioId: TECNICO_UUID, servicioId: SERVICIO_UUID, seccion: 'CAMPO' });
+        expect(estado.fotos).toHaveLength(1);
+        expect(estado.fotos[0].capturadaEn).toBe('2026-12-29T14:46:00.000Z');
+        expect((marcar.mock.calls[0] as unknown[])[2]).toMatchObject({ ahora: new Date('2026-12-29T14:46:00.000Z') });
+        expect(aviso()?.mensaje).toBe('Se agregó la foto que estaba tomando cuando se cerró la app. Revísela.');
+      });
+
+      it('si el servicio ya tiene 20 fotos no la agrega ni la pierde', async () => {
+        const confirmar = vi.fn(async () => undefined);
+        const llenas = Array.from({ length: 20 }, (_, i) => fotoDe(i));
+        const { estado } = montarPadre(async () => [{ foto: interrumpida(), confirmar }], llenas);
+        await vi.waitFor(() => expect(aviso()?.mensaje).toContain('Hay una foto recuperada sin agregar.'));
+        expect(estado.fotos).toHaveLength(20);
+        expect(confirmar).not.toHaveBeenCalled();
+      });
     });
 
     it('al eliminar una foto que el servidor ya tenía registrada la quita del servicio y avisa', async () => {

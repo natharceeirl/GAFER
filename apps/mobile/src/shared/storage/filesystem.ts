@@ -71,7 +71,7 @@ function datosABytes(datos: string | Uint8Array): Uint8Array {
   return textoAUtf8Bytes(datos);
 }
 
-function esEntornoNativo(): boolean {
+export function esEntornoNativo(): boolean {
   if (typeof process !== 'undefined' && process.versions?.node) {
     return false;
   }

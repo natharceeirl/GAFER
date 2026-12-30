@@ -102,6 +102,10 @@ describe('DetalleServicioCerradoModal (GAF-104: F3, F5, F6, F7)', () => {
     expect(texto).toContain('12 bloques');
     expect(texto).toContain('Consumo: 15 g');
     expect(texto).toContain('Repuesto: 20 g');
+    expect(texto).toContain('03/11/2026');
+    // 15:15 UTC son las 10:15 en Lima.
+    expect(texto).toContain('Cierre registrado: 03/11/2026 10:15');
+    expect(texto).not.toMatch(/\d{4}-\d{2}-\d{2}T|NEBULIZACION|BLOQUE\b/);
   });
 
   it('oculta el flujo de solicitud de corrección y refleja el estado real cuando puedeSolicitarCorreccion es false (F3)', () => {

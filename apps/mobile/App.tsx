@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from './src/features/auth/model/use-auth-store';
 import { useBorradorStore } from './src/features/operaciones/model/use-borrador-store';
 import { useSincronizacionStore } from './src/features/operaciones/model/use-sincronizacion-store';
+import { obtenerCapturasInterrumpidas } from './src/features/operaciones/model/capturas-interrumpidas';
 import { inicializarBaseDeDatos } from './src/shared/db/sqlite';
 import { setDefaultStorage } from './src/shared/storage/storage-adapter';
 import { SecureStoreStorageAdapter } from './src/shared/storage/secure-store-adapter';
@@ -16,7 +17,7 @@ import { FUENTES_APP } from './src/shared/theme/fuentes-assets';
 import { fuente } from './src/shared/theme/tipografia';
 import { log } from './src/shared/log';
 import { ErrorBoundary } from './src/shared/ui/ErrorBoundary';
-import { AvisoBreveHost } from './src/shared/ui/AvisoBreve';
+import { AvisoBreveHost, avisar } from './src/shared/ui/AvisoBreve';
 import { DialogoHost } from './src/shared/ui/DialogoConfirmacion';
 import { sincronizarAlReconectar } from './src/features/operaciones/model/sincronizar-al-reconectar';
 import { verificarConfiguracionApi } from './src/shared/api/api-client';
@@ -92,6 +93,25 @@ function AppContent() {
       vigente = false;
     };
   }, [usuarioId, iniciando, errorAlmacenamiento]);
+
+  // Foto que quedó a medias porque Android cerró la app con la cámara abierta: se pone a salvo al abrir y se le dice al
+  // técnico dónde está. La agrega el paso de fotos de ese mismo servicio.
+  useEffect(() => {
+    if (iniciando || errorAlmacenamiento || !usuarioId || usuarioBorradorListo !== usuarioId) return;
+    let vigente = true;
+    void obtenerCapturasInterrumpidas()
+      .rescatar(usuarioId)
+      .then((capturas) => {
+        const { borradores } = useBorradorStore.getState();
+        const servicio = borradores.find((b) => capturas.some((c) => c.servicioId === b.servicioId));
+        if (!vigente || !servicio) return;
+        const donde = servicio.sedeNombre ? ` de «${servicio.sedeNombre}»` : '';
+        avisar(`Se recuperó la foto que estaba tomando. Continúe el servicio${donde} y abra el paso de fotos para agregarla.`);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [iniciando, errorAlmacenamiento, usuarioId, usuarioBorradorListo]);
 
   // 3. Sincronización: con sesión iniciada se envía lo pendiente al abrir, al volver a primer plano, cada minuto, al recuperar la red
   //    y apenas el técnico encola algo. Sin señal falla en silencio y queda en el teléfono para el siguiente intento.

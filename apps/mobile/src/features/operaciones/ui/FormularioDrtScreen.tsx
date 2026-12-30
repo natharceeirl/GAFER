@@ -795,6 +795,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
             {/* Evidencias fotográficas (§13, C15) */}
             <GaleriaEvidenciasFotos
               inspectionId={acta.servicioId}
+              seccion="DRT"
               fotos={acta.fotos || []}
               actorId={usuario?.id}
               archivosRepo={repoArchivos}

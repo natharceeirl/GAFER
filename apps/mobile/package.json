@@ -10,7 +10,8 @@
     "test": "vitest run",
     "build:contracts": "pnpm --filter @gafer/contracts build",
     "eas-build-post-install": "pnpm --filter @gafer/contracts build",
-    "build:apk": "eas build -p android --profile preview"
+    "build:apk": "eas build -p android --profile preview",
+    "build:entrega": "eas build -p android --profile entrega"
   },
   "dependencies": {
     "@expo-google-fonts/atkinson-hyperlegible": "^0.4.1",

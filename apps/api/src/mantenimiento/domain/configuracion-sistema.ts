@@ -1,3 +1,5 @@
+import { RucSchema } from '@gafer/contracts';
+
 export class ConfiguracionSistema {
   constructor(
     public readonly id: string = 'global',
@@ -52,27 +54,71 @@ export class ConfiguracionSistema {
   }
 }
 
-export function esModoOperacionProduccion(env = process.env): boolean {
-  return env.GAFER_MODO_OPERACION?.trim().toLowerCase() === 'produccion';
+type EntornoOperacion = Record<string, string | undefined>;
+
+const MODOS_OPERACION = ['demo', 'produccion'] as const;
+
+function modoOperacion(env: EntornoOperacion): string {
+  return env.GAFER_MODO_OPERACION?.trim().toLowerCase() ?? '';
 }
 
+export function esModoOperacionProduccion(env: EntornoOperacion = process.env): boolean {
+  return modoOperacion(env) === 'produccion';
+}
+
+/**
+ * En un servidor (NODE_ENV=production) el modo se elige a propósito: sin valor o con uno desconocido la API no arranca,
+ * porque se podrían aprobar informes oficiales con los datos de demostración. En desarrollo y pruebas es opcional.
+ */
+export function exigirModoOperacion(env: EntornoOperacion = process.env): void {
+  if (env.NODE_ENV?.trim().toLowerCase() !== 'production') return;
+  const modo = modoOperacion(env);
+  if ((MODOS_OPERACION as readonly string[]).includes(modo)) return;
+  throw new Error(
+    (modo
+      ? `GAFER_MODO_OPERACION tiene un valor no válido ("${modo}"). `
+      : 'Falta la variable de entorno GAFER_MODO_OPERACION: la API no arranca en producción sin ella. ') +
+      'Use "produccion" en el servidor real o "demo" en uno de demostración (permite aprobar informes con datos ficticios).',
+  );
+}
+
+/**
+ * Datos ficticios que dejan las migraciones y las cargas de ejemplo. Un informe oficial no puede salir con ninguno.
+ * Migración 001: Carlos Medina, CIP 84512 y la resolución. Migración 020: Director Demo. `seed-demo`: Ricardo Salazar.
+ */
+const DATOS_DEMOSTRACION = {
+  directorNombre: ['Ing. Carlos Medina Ruiz', 'Ing. Director Demo', 'Ing. Ricardo Salazar Paredes'],
+  directorCip: ['84512', '98214'],
+  resolucionSanitaria: ['0023-2024-DESA/MINSA'],
+};
+
+function normalizar(valor: unknown): string {
+  return typeof valor === 'string' ? valor.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+/** Problemas que impiden emitir documentos oficiales, con el lugar donde se corrigen al final; vacío si no hay ninguno. */
 export function validarConfiguracionParaEmisionOficial(
-  config?: Partial<Pick<ConfiguracionSistema, 'directorNombre' | 'directorCip' | 'resolucionSanitaria'>> | null,
+  config?: Partial<Pick<ConfiguracionSistema, 'directorNombre' | 'directorCip' | 'resolucionSanitaria' | 'parametros'>> | null,
 ): string[] {
-  // Valores de arranque de la migración 001.
+  const empresa = (config?.parametros?.empresa ?? {}) as Record<string, unknown>;
   const campos = [
-    { valor: config?.directorNombre, nombre: 'el nombre del Director Técnico', semilla: 'Ing. Carlos Medina Ruiz' },
-    { valor: config?.directorCip, nombre: 'el CIP del Director Técnico', semilla: '84512' },
-    { valor: config?.resolucionSanitaria, nombre: 'la resolución sanitaria', semilla: '0023-2024-DESA/MINSA' },
+    { valor: empresa.razonSocial, nombre: 'la razón social de la empresa', demostracion: [] },
+    { valor: empresa.ruc, nombre: 'el RUC de la empresa', demostracion: [] },
+    { valor: config?.directorNombre, nombre: 'el nombre del Director Técnico', demostracion: DATOS_DEMOSTRACION.directorNombre },
+    { valor: config?.directorCip, nombre: 'el CIP del Director Técnico', demostracion: DATOS_DEMOSTRACION.directorCip },
+    { valor: config?.resolucionSanitaria, nombre: 'la resolución sanitaria', demostracion: DATOS_DEMOSTRACION.resolucionSanitaria },
   ];
   const errores: string[] = [];
-  for (const { valor, nombre, semilla } of campos) {
-    const limpio = valor?.trim().replace(/\s+/g, ' ').toLowerCase();
+  for (const { valor, nombre, demostracion } of campos) {
+    const limpio = normalizar(valor);
     if (!limpio) {
       errores.push(`Debe configurar ${nombre}`);
-    } else if (limpio === semilla.toLowerCase()) {
+    } else if (demostracion.some((demo) => normalizar(demo) === limpio)) {
       errores.push(`Debe reemplazar ${nombre}, que aún tiene el valor de demostración`);
     }
   }
+  const ruc = normalizar(empresa.ruc);
+  if (ruc && !RucSchema.safeParse(ruc).success) errores.push('Debe corregir el RUC de la empresa, que no es válido');
+  if (errores.length > 0) errores.push('Un Administrador puede hacerlo en «Mantenimiento → Empresa y firma»');
   return errores;
 }

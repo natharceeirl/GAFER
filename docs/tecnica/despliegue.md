@@ -19,7 +19,7 @@ El despliegue usa `infra/prod/` y sirve para cualquier servidor Linux con Docker
 
 - La red `backend` es interna (sin salida a Internet). Solo Caddy publica puertos.
 - Caddy sirve la web en `DOMAIN`, enruta `DOMAIN/api/*` a la API y `STORAGE_DOMAIN` a la API S3 de MinIO. La consola de MinIO (9001) no se publica.
-- La web se compila con `VITE_API_URL` vacío: llama a `/api` en su mismo origen.
+- La web se compila con `VITE_API_URL` vacío: llama a `/api` en su mismo origen. En Vercel es obligatoria y debe ser `https://`: si falta o no es válida, la compilación falla (`apps/web/src/shared/api/url-api-compilacion.ts`).
 
 ## Requisitos del servidor
 
@@ -45,6 +45,7 @@ Complete `.env` (los secretos vienen vacíos a propósito):
 | `STORAGE_DOMAIN` | Dominio de archivos, p. ej. `archivos.<dominio>` — a definir con GAFER |
 | `ACME_EMAIL` | Correo para avisos de Let's Encrypt (opcional) |
 | `JWT_SECRET` | `openssl rand -hex 32` |
+| `GAFER_MODO_OPERACION` | `produccion` en el servidor real; `demo` solo en uno de demostración (permite aprobar informes con datos ficticios). Obligatoria |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
 | `MINIO_ROOT_USER` | Usuario raíz de MinIO |
 | `MINIO_ROOT_PASSWORD` | `openssl rand -hex 24` (mínimo 8 caracteres) |
@@ -140,10 +141,11 @@ Build local de prueba:
 EXPO_PUBLIC_API_URL=https://<DOMAIN> pnpm --filter @gafer/mobile android
 ```
 
-Lo que **no** existe en el repositorio y queda **a definir con GAFER**:
+- `apps/mobile/eas.json`: perfiles de EAS Build. **`entrega`** genera el APK para los teléfonos de los técnicos con los valores de producción; `production`, el AAB para Google Play; `preview`, un APK de demostración. Pasos en [`apps/mobile/README.md`](../../apps/mobile/README.md#generar-el-apk-para-pruebas-eas-build).
 
-- `eas.json` ni configuración de EAS Build (perfiles, cuenta de Expo).
+Lo que queda **a definir con GAFER**:
+
+- Cuenta de Expo dueña del proyecto.
 - Keystore de firma de la versión release y quién la custodia.
-- Proceso para generar el APK/AAB de release (EAS Build o Gradle local tras `expo prebuild`).
 - Canal de distribución: Google Play (cuenta de desarrollador) o instalación directa del APK.
 - Política de `versionCode` / `version` para cada entrega.

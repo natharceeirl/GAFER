@@ -49,7 +49,7 @@ La app **no trae ninguna URL escrita en el código**. La toma de `EXPO_PUBLIC_AP
 | Dónde corre | De dónde sale la URL | Reglas |
 | :--- | :--- | :--- |
 | Desarrollo (Metro / Expo Go / dev client) | `apps/mobile/.env` (copiar de `.env.example`; no se versiona) | Se acepta `http://` |
-| APK de preview y AAB de producción (EAS) | Bloque `env` del perfil en `eas.json` | Solo `https://` y nunca el dominio de ejemplo |
+| APK de preview, APK de entrega y AAB de producción (EAS) | Variable del entorno EAS del perfil (`preview` o `production`), en el proyecto de Expo | Solo `https://` y nunca el dominio de ejemplo |
 
 Ejemplo de `apps/mobile/.env`:
 ```bash
@@ -84,8 +84,12 @@ Perfiles definidos en `eas.json`:
 | Perfil | Resultado | Uso |
 | :--- | :--- | :--- |
 | `development` | APK con dev client (se conecta a Metro) | Desarrollo con módulos nativos reales |
-| `preview` | APK release, distribución interna | Entregar al cliente / técnicos para probar |
-| `production` | AAB release | Publicar en Google Play |
+| `preview` | APK release, distribución interna, valores de demostración | Pruebas y demostraciones |
+| `entrega` | **APK release con los valores de producción** | **Instalar la app en los teléfonos de los técnicos** |
+| `production` | AAB release (no se instala directamente) | Publicar en Google Play |
+
+`entrega` hereda todo de `production` (entorno EAS `production` y sus variables) y solo cambia el formato a APK. Todos los
+perfiles usan el mismo paquete (`pe.gafer.campo`) y la misma clave de firma de la cuenta de Expo dueña del proyecto.
 
 La versión visible es `expo.version` y el número interno es `expo.android.versionCode` en `app.json` (`appVersionSource: local`). **Incrementa `versionCode` en cada APK/AAB que entregues**; Android no instala encima una versión con el mismo número o menor.
 
@@ -98,13 +102,14 @@ eas init           # crea el proyecto en Expo y agrega extra.eas.projectId en ap
 ```
 
 ### Antes de cada build
-1. En `eas.json`, reemplaza `https://reemplazar-dominio-api.invalid` por el dominio HTTPS real de la API en los perfiles `preview` y `production`. Mientras siga el dominio de ejemplo, la app instalada mostrará la pantalla de configuración inválida.
+1. En el proyecto de Expo, **Environment variables**, define `EXPO_PUBLIC_API_URL` (visibilidad *Plain text*) con el dominio HTTPS real de la API, sin `/api`: en el entorno `production` para `entrega` y `production`, y en `preview` para `preview`. Compruébalo con `eas env:list --environment production`. Sin ella, la app instalada muestra la pantalla de servidor no configurado.
 2. Sube `versionCode` en `app.json`.
 
 ### Compilar
 ```bash
 cd apps/mobile
-eas build -p android --profile preview      # o: pnpm --filter @gafer/mobile build:apk
+eas build -p android --profile entrega      # APK para los técnicos; o: pnpm --filter @gafer/mobile build:entrega
+eas build -p android --profile preview      # APK de pruebas; o: pnpm --filter @gafer/mobile build:apk
 ```
 EAS sube el monorepo completo, instala con pnpm desde la raíz y ejecuta el script `eas-build-post-install` de `apps/mobile/package.json`, que compila `@gafer/contracts` (la app importa su `dist/`, que no se versiona). La primera vez EAS ofrece generar el keystore de firma: acéptalo y **no lo pierdas** (queda guardado en la cuenta de Expo).
 

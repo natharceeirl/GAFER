@@ -21,6 +21,7 @@ import { ArchivosLocalRepository, type UploadStatusLocal } from '../model/archiv
 import { marcarFotoSegura, type MarcadorFotoPort } from '../model/marca-agua';
 import { validarTamanoC15 } from '../model/fotos-compresion';
 import { ANCHO_MINIMO_TABLET } from '../model/recorrido-estaciones';
+import type { ContextoCaptura } from '../model/capturas-interrumpidas';
 import {
   CapturadorFotosPort,
   FotoCapturada,
@@ -31,6 +32,8 @@ import {
 
 export interface GaleriaEvidenciasFotosProps {
   inspectionId: string;
+  /** Formulario al que pertenecen las fotos (para no mezclar una captura interrumpida). */
+  seccion?: ContextoCaptura['seccion'];
   fotos: FotoEvidenciaDrt[];
   onFotosChange: (fotos: FotoEvidenciaDrt[]) => void;
   actorId?: string;
@@ -67,6 +70,7 @@ function plural(n: number, singular: string, varias: string): string {
 
 export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   inspectionId,
+  seccion = 'CAMPO',
   fotos,
   onFotosChange,
   actorId,
@@ -167,7 +171,11 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
       const capturada = await marcarFotoSegura(
         capturadaOriginal,
         capturadaOriginal.origen ?? 'CAMARA',
-        { sedeNombre, tipoServicioNombre },
+        {
+          sedeNombre,
+          tipoServicioNombre,
+          ahora: capturadaOriginal.capturadaEn ? new Date(capturadaOriginal.capturadaEn) : undefined,
+        },
         marcador,
       );
       const nombreFinal = capturada.nombre || `Evidencia_${indice}.jpg`;
@@ -181,6 +189,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
         mimeType: capturada.mimeType || 'image/jpeg',
         actorId,
         enBorrador: true,
+        capturadaEn: capturada.capturadaEn,
       });
 
       return {
@@ -222,16 +231,21 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     },
     [guardarUna],
   );
+  // Sin técnico identificado no se anota la captura: una foto interrumpida no tendría dueño comprobable.
+  const contextoCaptura = useMemo<ContextoCaptura | undefined>(
+    () => (actorId ? { usuarioId: actorId, servicioId: inspectionId, seccion } : undefined),
+    [actorId, inspectionId, seccion],
+  );
   const agregarFotosRef = useRef(agregarFotos);
   agregarFotosRef.current = agregarFotos;
 
-  // Recuperar captura pendiente en Android si MainActivity fue destruida al usar cámara (§13.1.1). Una sola vez por
-  // montaje: volver a pedirla en cada render del padre podía guardar la misma foto dos veces.
+  // Recuperar la foto que se estaba tomando cuando Android cerró la app (§13.1.1). Una sola vez por montaje: volver a
+  // pedirla en cada render del padre podía guardar la misma foto dos veces.
   useEffect(() => {
-    if (soloLectura || recuperacionIntentadaRef.current) {
+    if (soloLectura || recuperacionIntentadaRef.current || !contextoCaptura) {
       return;
     }
-    if (typeof capturadorActivo.recuperarCapturaPendiente !== 'function') {
+    if (typeof capturadorActivo.recuperarCapturasPendientes !== 'function') {
       return;
     }
     recuperacionIntentadaRef.current = true;
@@ -239,10 +253,34 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
 
     (async () => {
       try {
-        const pendiente = await capturadorActivo.recuperarCapturaPendiente?.();
-        if (!pendiente) return;
-        if (montado) setOcupado(true);
-        await agregarFotosRef.current([pendiente]);
+        const pendientes = (await capturadorActivo.recuperarCapturasPendientes?.(contextoCaptura)) ?? [];
+        // Si la pantalla se cerró entretanto no se guarda nada: queda pendiente para la próxima vez que se abra.
+        if (pendientes.length === 0 || !montado) return;
+        setOcupado(true);
+        let agregadas = 0;
+        for (const pendiente of pendientes) {
+          const resultado = await agregarFotosRef.current([pendiente.foto]);
+          if (resultado.guardadas === 0) continue; // Sin cupo o con error: se conserva para reintentar.
+          agregadas += 1;
+          // Si el formulario se cerró a mitad, pudo no recibir la foto: se vuelve a ofrecer antes que perderla.
+          if (montado) await pendiente.confirmar();
+        }
+        if (agregadas > 0) {
+          avisar(
+            agregadas === 1
+              ? 'Se agregó la foto que estaba tomando cuando se cerró la app. Revísela.'
+              : `Se agregaron ${agregadas} fotos que estaba tomando cuando se cerró la app. Revíselas.`,
+            { tipo: 'exito' },
+          );
+        }
+        if (agregadas < pendientes.length) {
+          avisar(
+            cupoDeFotos(fotosRef.current.length) === 0
+              ? `Hay una foto recuperada sin agregar. ${MENSAJE_LIMITE}`
+              : 'No se pudo agregar una foto recuperada. Salga de este paso y vuelva a entrar para reintentar.',
+            { tipo: 'error' },
+          );
+        }
       } catch {
         // Evitar bloquear la pantalla al montar si no hay captura pendiente recuperable.
       } finally {
@@ -256,7 +294,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     return () => {
       montado = false;
     };
-  }, [capturadorActivo, soloLectura]);
+  }, [capturadorActivo, contextoCaptura, soloLectura]);
 
   const avisarResultado = (resultado: ResultadoLote, elegidas: number) => {
     if (resultado.fallidas === 0 && resultado.omitidas === 0) return;
@@ -292,7 +330,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
       setOcupado(true);
       let capturadas: FotoCapturada[];
       if (origen === 'CAMARA') {
-        const foto = await capturadorActivo.capturarDesdeCamara();
+        const foto = await capturadorActivo.capturarDesdeCamara(contextoCaptura);
         capturadas = foto ? [foto] : [];
       } else if (typeof capturadorActivo.seleccionarVariasDeGaleria === 'function') {
         capturadas = await capturadorActivo.seleccionarVariasDeGaleria(cupoActual);

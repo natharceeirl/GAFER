@@ -16,8 +16,8 @@ Resultado: `BACKUP_DIR/<AAAAMMDDTHHMMSSZ>/` con `gafer.dump`, `minio-gafer-docs.
 |---|---|---|
 | `BACKUP_DIR` | `/var/backups/gafer` | Carpeta de destino en el host |
 | `RETENTION_DAYS` | `35` (mínimo 30; con menos, el script se niega) | Días de retención |
-| `PG_CONTAINER` | `gafer-postgres` | Contenedor de PostgreSQL |
-| `MINIO_CONTAINER` | `gafer-minio` | Contenedor de MinIO |
+| `COMPOSE_PROJECT` | El único proyecto de GAFER del servidor | Proyecto de Compose (en Dokploy, el *App Name*). Si hay varios y no se define, el script falla y los lista |
+| `PG_CONTAINER`, `MINIO_CONTAINER` | Los del proyecto | Contenedores de PostgreSQL y MinIO, si se quieren fijar a mano |
 | `MINIO_BUCKET` | `gafer-docs` | Bucket a respaldar |
 
 **Retención:** tras una copia exitosa, borra las copias con más de `RETENTION_DAYS` días. Una racha de fallos no vacía el histórico.
@@ -28,8 +28,12 @@ Resultado: `BACKUP_DIR/<AAAAMMDDTHHMMSSZ>/` con `gafer.dump`, `minio-gafer-docs.
 cd /opt/gafer/infra/prod
 sudo cp backup/gafer-backup.service backup/gafer-backup.timer /etc/systemd/system/
 # Si el repositorio no está en /opt/gafer, editar ExecStart en /etc/systemd/system/gafer-backup.service
+# Solo si hay varias instancias de GAFER en el servidor (vale también para Dokploy):
+#   echo 'COMPOSE_PROJECT=<proyecto>' | sudo tee /etc/default/gafer-backup
 sudo systemctl daemon-reload
 sudo systemctl enable --now gafer-backup.timer
+sudo systemctl start gafer-backup.service        # pruebe una copia ahora
+journalctl -u gafer-backup.service -n 20         # debe terminar con «OK» y «terminado»
 systemctl list-timers gafer-backup.timer
 ```
 
@@ -53,12 +57,24 @@ Es **destructivo**: reemplaza la base y el bucket actuales.
 
 ```bash
 cd /opt/gafer/infra/prod
-docker compose stop api worker
 sudo backup/restore.sh /var/backups/gafer/<AAAAMMDDTHHMMSSZ>     # pide escribir "restaurar"; o agregar --yes
-docker compose start api worker
 ```
 
-`restore.sh` verifica las sumas SHA-256 y la legibilidad del dump, restaura PostgreSQL (`pg_restore --clean --if-exists`), restaura el bucket y compara conteos de filas y objetos con el manifiesto. Falla si no coinciden.
+`restore.sh` hace todo el procedimiento:
+
+1. Verifica las sumas SHA-256 y que el dump sea legible.
+2. Detiene `api` y `worker`, y se niega a seguir si alguien más está conectado a la base.
+3. Guarda una copia de los datos actuales junto a las demás (sin aplicar la retención).
+4. Restaura en una **base nueva** y compara los conteos con el manifiesto. Así no quedan tablas de una versión posterior.
+5. Pone la base nueva en lugar de la actual, restaura el bucket y compara el número de objetos.
+6. Vuelve a iniciar `api` y `worker`.
+
+Termina con un código distinto de 0 si algo falla. Antes del paso 5 los datos actuales no cambian y los servicios se
+reinician; después, `api` y `worker` quedan detenidos y el mensaje indica con qué copia volver atrás. Necesita espacio en
+disco para la copia previa y una segunda base. `--sin-copia-previa` omite el paso 3: úselo solo si los datos actuales están
+dañados y no se pueden copiar.
+
+Si avisa que la copia puede ser de otra versión, aplique las migraciones de la versión en uso (en Dokploy, **Deploy**).
 
 ### Simulacro
 

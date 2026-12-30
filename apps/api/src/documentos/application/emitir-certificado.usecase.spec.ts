@@ -84,7 +84,7 @@ describe('EmitirCertificadoUseCase', () => {
       expect(await m.certificados.buscarPorInforme(informe.id)).toBeNull();
       expect(m.cola.trabajos).toEqual([]);
 
-      obtener.mockResolvedValue(new ConfiguracionSistema('global', 'Ing. Ana Torres Vega', '72431', null, '0045-2026-DESA/MINSA'));
+      obtener.mockResolvedValue(new ConfiguracionSistema('global', 'Ing. Ana Torres Vega', '72431', null, '0045-2026-DESA/MINSA', { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786' } }));
       const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
       expect(documento.numeroCorrelativo).toBe(1);
     } finally {
