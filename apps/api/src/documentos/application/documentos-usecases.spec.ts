@@ -66,7 +66,7 @@ describe('TransicionarDocumentoUseCase', () => {
       if (modo === undefined) delete process.env.GAFER_MODO_OPERACION;
       else process.env.GAFER_MODO_OPERACION = modo;
       const obtenerConfig = jest.fn().mockResolvedValue(
-        new ConfiguracionSistema('global', 'Ing. Carlos Medina Ruiz', '84512', null, '0023-2024-DESA/MINSA'),
+        new ConfiguracionSistema('global', 'Ing. Carlos Medina Ruiz', '84512', null, '0023-2024-DESA/MINSA', { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786' } }),
       );
       const { crear, transicionar, obtener } = montar({ obtener: obtenerConfig, guardar: jest.fn() });
       const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
@@ -80,11 +80,12 @@ describe('TransicionarDocumentoUseCase', () => {
             'Actualice la configuración del sistema antes de aprobar documentos oficiales. ' +
             'Debe reemplazar el nombre del Director Técnico, que aún tiene el valor de demostración. ' +
             'Debe reemplazar el CIP del Director Técnico, que aún tiene el valor de demostración. ' +
-            'Debe reemplazar la resolución sanitaria, que aún tiene el valor de demostración.',
+            'Debe reemplazar la resolución sanitaria, que aún tiene el valor de demostración. ' +
+            'Un Administrador puede hacerlo en «Mantenimiento → Empresa y firma».',
           ),
         );
         expect(await obtener.ejecutar(doc.id)).toMatchObject({ estado: 'ENVIADO_A_REVISION', numeroCorrelativo: null });
-        obtenerConfig.mockResolvedValue(new ConfiguracionSistema('global', 'Ing. Ana Torres Vega', '72431', null, '0045-2026-DESA/MINSA'));
+        obtenerConfig.mockResolvedValue(new ConfiguracionSistema('global', 'Ing. Ana Torres Vega', '72431', null, '0045-2026-DESA/MINSA', { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786' } }));
       }
 
       const aprobado = await transicionar.ejecutar(doc.id, 'APROBADO', ACTOR);

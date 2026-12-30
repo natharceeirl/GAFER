@@ -3,6 +3,17 @@
 > **Estado:** preparado y probado en local (con un Traefik de prueba). **Todavía no se ha desplegado en un servidor
 > real con Dokploy.** La sección [Qué no se ha verificado](#qué-no-se-ha-verificado) lista lo que queda pendiente.
 
+> [!IMPORTANT]
+> **Antes del próximo despliegue de un servidor que ya existe** (incluido el de demostración actual): defina
+> `GAFER_MODO_OPERACION` en la pestaña **Environment** de Dokploy. Ya no tiene valor por defecto: sin ella el despliegue
+> se detiene con `defina GAFER_MODO_OPERACION (produccion o demo)` y sigue en marcha la versión anterior.
+>
+> - Servidor de demostración: `GAFER_MODO_OPERACION=demo`
+> - Servidor real: `GAFER_MODO_OPERACION=produccion`, y complete **Mantenimiento → Empresa y firma** antes de la primera
+>   aprobación.
+>
+> Si el despliegue automático está activo, defínala **antes** de fusionar a `main`.
+
 Esta guía despliega GAFER como un servicio **Docker Compose** de Dokploy usando
 `infra/prod/docker-compose.dokploy.yml`. Para un VPS sin Dokploy (Caddy como borde con HTTPS propio) siga
 `infra/prod/LEEME.md`.
@@ -81,6 +92,7 @@ guarda en un `.env` junto al archivo de compose y el compose las toma con `${VAR
 | `POSTGRES_PASSWORD` | Sí | `openssl rand -hex 24` |
 | `MINIO_ROOT_USER` | Sí | Usuario de MinIO (p. ej. `gafer-admin`) |
 | `MINIO_ROOT_PASSWORD` | Sí | `openssl rand -hex 24` (mínimo 8 caracteres) |
+| `GAFER_MODO_OPERACION` | Sí | `produccion` en el servidor real, `demo` en uno de demostración. Sin valor por defecto; la API tampoco arranca con otro valor |
 | `POSTGRES_USER`, `POSTGRES_DB` | No | Por defecto `gafer` |
 | `MINIO_BUCKET` | No | Por defecto `gafer-docs` |
 | `CORS_ORIGINS` | No | Orígenes permitidos por la API; vacío = `https://DOMAIN` |
@@ -91,12 +103,16 @@ guarda en un `.env` junto al archivo de compose y el compose las toma con `${VAR
 | `MEM_LIMIT_WEB`, `MEM_LIMIT_API`, `MEM_LIMIT_WORKER` | No | Por defecto `128m`, `1g`, `1536m` |
 | `MEM_LIMIT_POSTGRES`, `MEM_LIMIT_REDIS`, `MEM_LIMIT_MINIO` | No | Por defecto `2g`, `512m`, `768m` |
 | `REDIS_PASSWORD`, `REDIS_URL` | No | Véase la configuración de Redis debajo |
-| `GAFER_MODO_OPERACION` | No | Modo entregado a la API. Por defecto `demo` |
 | `ENABLE_API_DOCS` | No | Por defecto `false` |
 | `AUTH_LOGIN_IP_MAX_INTENTOS` | No | Por defecto `20` por IP cada 15 minutos. `0` desactiva el límite |
 | `AUDITORIA_MEMORIA_MAX` | No | Por defecto `0`, que desactiva la retención de eventos de auditoría en memoria |
 
 Si falta una variable obligatoria, el despliegue se detiene con un mensaje `defina ...`.
+
+Con `GAFER_MODO_OPERACION=produccion`, el sistema no permite aprobar informes ni emitir certificados mientras en
+**Mantenimiento → Empresa y firma** falte la razón social, un RUC válido, el Director Técnico (nombre y CIP) o la
+resolución sanitaria, o alguno conserve un valor de demostración (los que dejan las migraciones o `db:seed:demo`). El
+mensaje dice qué completar. Con `demo` no se comprueba nada: **no la use con clientes reales**.
 
 Para una demo con Redis sin autenticación, deje `REDIS_PASSWORD` y `REDIS_URL` vacíos. Se usa `redis://redis:6379`.
 Para activar la autenticación, configure ambos valores en el mismo despliegue. Use `redis://:CLAVE@redis:6379` como
@@ -146,6 +162,15 @@ docker exec -it <contenedor-api> node dist/database/crear-usuario.js \
   --nombres Maria --apellidos "Quispe Rojas" --telefono 958123456
 ```
 
+## La web en Vercel
+
+`vercel.json` compila solo `apps/web` y publica las cabeceras de seguridad (las mismas que envía Caddy). En **Settings →
+Environment Variables** defina `VITE_API_URL` con el origen de la API, con `https://` y sin `/api`
+(p. ej. `https://gafer.example.com`), en **Production** y también en **Preview** si usa esas publicaciones.
+
+Si falta, está vacía o no es una dirección pública `https://`, **la compilación falla** con un mensaje que lo explica y
+Vercel mantiene la versión anterior. Recuerde agregar el dominio de Vercel a `CORS_ORIGINS` y `STORAGE_CORS_ORIGINS`.
+
 ## Verificación después del despliegue
 
 Reemplace `gafer.example.com` y `archivos.gafer.example.com` por sus dominios.
@@ -192,6 +217,7 @@ Desde `apps/mobile` use el perfil correspondiente en `eas.json`.
 | `development` | APK interno con cliente de desarrollo | `development` |
 | `preview` | APK interno para demo y pruebas | `demo` |
 | `production` | AAB para la tienda | `production` |
+| `entrega` (entorno EAS `production`) | APK con los valores de producción, para instalar en los teléfonos | `production` |
 
 En el proyecto Expo, abra **Environment variables** y cree `EXPO_PUBLIC_API_URL` con visibilidad **Plain text**
 en el entorno del build. Use el origen HTTPS real, sin `/api`, porque el cliente agrega esa ruta. Para sustituir la
@@ -200,7 +226,7 @@ El nuevo valor se incorpora al empaquetar. `https://reemplazar-dominio-api.inval
 builds release rechazan. Configure la URL solo en EAS, porque el `env` de `eas.json` tiene prioridad para nombres
 duplicados. Véase [Variables de entorno en Expo Build](https://docs.expo.dev/eas/environment-variables/usage/#using-environment-variables-with-expo-build).
 
-Los tres perfiles entregan `EXPO_PUBLIC_LIMPIEZA_LOCAL_DIAS="0"` como valor predeterminado para desactivar la limpieza
+Los cuatro perfiles entregan `EXPO_PUBLIC_LIMPIEZA_LOCAL_DIAS="0"` como valor predeterminado para desactivar la limpieza
 local. Para actualizar instalaciones existentes de `pe.gafer.campo`, conserve la firma de la instalación y use un
 `versionCode` superior. Una firma distinta impide la actualización directa. Si la distribución usa Google Play App
 Signing, mantenga la clave de carga registrada. Véase [Firma de apps Android](https://developer.android.com/studio/publish/app-signing).
@@ -212,7 +238,8 @@ reconstruye las imágenes, vuelve a ejecutar `migrate` y recrea `api`, `worker` 
 con nombre (`postgres_data`, `redis_data`, `minio_data`) y no se pierden entre despliegues.
 
 Antes de una actualización importante, haga una copia manual (ver abajo). Para volver atrás, despliegue el commit
-anterior; las migraciones solo agregan (no hay `down` automático).
+anterior; las migraciones solo agregan (no hay `down` automático). Si además necesita los datos de antes, despliegue
+primero el commit anterior y luego restaure la copia (ver abajo).
 
 ## Copias de seguridad
 
@@ -222,21 +249,35 @@ Hay dos opciones; se recomienda la **A** para la base de datos y cualquiera de l
 
 `backup.sh` hace un `pg_dump` consistente, un espejo del bucket, un manifiesto con conteos y sumas SHA-256;
 `restore.sh` restaura y verifica contra el manifiesto. En Dokploy los nombres de contenedor los genera la plataforma,
-así que los scripts los ubican por el **nombre del proyecto de Compose** (el *App Name* del servicio en Dokploy):
+así que los scripts buscan el **proyecto de Compose** de GAFER:
 
 ```bash
 # En el servidor, con una copia del repositorio (p. ej. /opt/gafer):
-COMPOSE_PROJECT=<appName> BACKUP_DIR=/var/backups/gafer /opt/gafer/infra/prod/backup/backup.sh
+/opt/gafer/infra/prod/backup/backup.sh
 ```
 
-También se pueden fijar `PG_CONTAINER` y `MINIO_CONTAINER` a mano. Para programarlo, use el timer de systemd o cron
-descritos en `infra/prod/LEEME.md`, agregando `Environment=COMPOSE_PROJECT=<appName>` al `.service`.
+Si en el servidor hay una sola instancia de GAFER, no hay que indicar nada. Si hay varias (o ninguna reconocible), el
+script **falla y las lista**: indique cuál con `COMPOSE_PROJECT=<App Name del servicio en Dokploy>`. También se pueden
+fijar `PG_CONTAINER` y `MINIO_CONTAINER` a mano.
 
-Restaurar (detenga antes `api` y `worker` desde el panel):
+Para programarla, use el timer de systemd de `infra/prod/LEEME.md`, sin modificar el `.service`. Si hay varias
+instancias, escriba la elegida en `/etc/default/gafer-backup`:
 
 ```bash
-COMPOSE_PROJECT=<appName> /opt/gafer/infra/prod/backup/restore.sh /var/backups/gafer/<fecha> --yes
+echo 'COMPOSE_PROJECT=<App Name>' | sudo tee /etc/default/gafer-backup
+sudo systemctl start gafer-backup.service && journalctl -u gafer-backup.service -n 20   # pruebe una vez
 ```
+
+Restaurar (el script detiene `api` y `worker` y los vuelve a iniciar):
+
+```bash
+/opt/gafer/infra/prod/backup/restore.sh /var/backups/gafer/<fecha>     # pide escribir "restaurar"
+```
+
+Antes de reemplazar nada guarda una copia de los datos actuales y restaura en una base nueva, que se verifica contra el
+manifiesto; por eso también sirve para volver atrás después de una actualización con tablas nuevas. Si falla antes del
+reemplazo, los datos no cambian. Detalle en [`docs/tecnica/operacion.md`](./tecnica/operacion.md#restaurar). Si avisa
+que la copia puede ser de otra versión, vuelva a pulsar **Deploy** para que `migrate` ajuste la base.
 
 ### B. Funciones de Dokploy
 
@@ -253,6 +294,8 @@ En ambos casos, las copias deben salir del servidor (destino S3 externo u otro s
 | Síntoma | Causa probable |
 |---|---|
 | `api` y `worker` no arrancan; `migrate` *exited (1)* | Migración fallida o PostgreSQL inaccesible: revisar el registro de `migrate` |
+| El despliegue se detiene con `defina GAFER_MODO_OPERACION` | Falta la variable en **Environment** (véase el aviso del inicio) |
+| `api` se reinicia y su registro dice `GAFER_MODO_OPERACION tiene un valor no válido` | Use exactamente `produccion` (sin tilde) o `demo` |
 | 404 de Traefik en `https://DOMAIN` | Etiquetas no aplicadas, dominios duplicados en la pestaña *Domains* o `TRAEFIK_PREFIX` repetido con otra app |
 | Certificado no válido | DNS aún no apunta al servidor o el puerto 80 está cerrado (desafío ACME) |
 | La web carga pero subir/descargar archivos falla | `STORAGE_DOMAIN` sin DNS, CORS de MinIO (`STORAGE_CORS_ORIGINS`) o reloj desfasado (las firmas caducan) |
@@ -273,5 +316,5 @@ simulacro `backup/drill.sh`.
 
 **No verificado** (requiere un servidor con Dokploy, DNS y certificados reales): emisión de certificados con el
 resolvedor `letsencrypt` de Dokploy, la sincronización desde la app móvil contra el dominio público, la generación de
-un PDF de punta a punta en esta pila, *Volume Backups* de Dokploy y `backup.sh` con `COMPOSE_PROJECT` contra
-contenedores de Dokploy.
+un PDF de punta a punta en esta pila y *Volume Backups* de Dokploy. `backup.sh` y `restore.sh` se probaron en local con
+los contenedores de este compose, no en un servidor con Dokploy.

@@ -124,6 +124,8 @@ Para aprobar un documento:
 
 Al aprobar, el sistema asigna el número correlativo del cliente para ese tipo de documento (por ejemplo, `INFORME-KAPPA-014-2026`) y empieza a generar el PDF automáticamente con ese número. Los informes y los reportes de cada cliente tienen su propia numeración, en el orden en que se aprueban. Una aprobación que no se completa (por ejemplo, por fotos o firmas pendientes) no consume número.
 
+**Datos oficiales de GAFER.** Si al aprobar o emitir un certificado aparece «Actualice la configuración del sistema…», faltan datos en **Mantenimiento → Empresa y firma** o tienen valores de demostración. El mensaje dice cuáles; pedir al Administrador que los complete.
+
 **Bloqueo por fotos o firmas pendientes.** Si alguna foto o firma aún no llega al servidor, el botón **Aprobar documento** aparece desactivado con la nota **Se podrá aprobar cuando lleguen todas las fotos y firmas.** La app del técnico sube las evidencias cuando tiene conexión. Hay que esperar y volver a abrir el documento más tarde. Este bloqueo existe porque el PDF aprobado no se puede modificar después.
 
 ### 4.4 Observar un documento (devolverlo al técnico)

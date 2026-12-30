@@ -42,6 +42,7 @@ import { configurarFilesystem, MemoryFilesystemAdapter, reiniciarFilesystemPorDe
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { AgendaScreen } from './AgendaScreen';
 import { PlanosLocalesRepository } from '../../operaciones/model/planos-locales.repository';
+import { TOKENS } from '../../../shared/theme/tokens';
 import { contarPendientesCierreSesion } from '../model/pendientes-cierre-sesion';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -118,8 +119,9 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     testRuntime.render(AgendaScreen);
     await (testRuntime.getByTestId('boton-logout').props.onPress as () => Promise<void>)();
     const aviso = rnTools.alertMock.mock.calls.find(([titulo]) => titulo === 'Cerrar sesión');
-    expect(aviso?.[1]).toContain('Borradores: 1 · Cierres: 1 · Operaciones: 1');
-    expect(aviso?.[1]).toContain('Archivos: 1 · Planos: 1');
+    expect(aviso?.[1]).toContain('Tiene 1 servicio finalizado que aún no se envió a la oficina.');
+    expect(aviso?.[1]).toContain('no se enviarán hasta que usted vuelva a ingresar aquí con su usuario');
+    expect(aviso?.[1]).toContain('Además, tiene 1 servicio sin finalizar');
     await aviso?.[2]?.find(boton => boton.text === 'Cerrar sesión')?.onPress?.();
     expect(useAuthStore.getState().usuario).toBeNull();
     expect(await contarPendientesCierreSesion(TECNICO_UUID)).toEqual({ borradores: 1, cierres: 1, operaciones: 1, archivos: 1, planos: 1 });
@@ -203,6 +205,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(texto).toContain('La estación no existe');
     expect(texto).not.toContain('Rechazo de otro técnico');
     expect(testRuntime.getByTestId(`reintentar-sync-${servicioId}`).props.disabled).toBe(false);
+    // «Descartar» se veía en blanco sobre el panel claro: usa el botón compartido, con su propio fondo rojo.
+    const descartar = testRuntime.getByTestId(`descartar-sync-${servicioId}`);
+    expect(testRuntime.getTextContent(descartar)).toBe('Descartar');
+    expect(Object.assign({}, ...(descartar.props.style as object[]))).toMatchObject({ backgroundColor: TOKENS.rojo });
 
     (testRuntime.getByTestId(`descartar-sync-${servicioId}`).props.onPress as () => void)();
     const [, , acciones] = rnTools.alertMock.mock.calls.at(-1)!;

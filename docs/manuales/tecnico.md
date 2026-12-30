@@ -77,6 +77,8 @@ Sin señal **no** se puede:
 - Ver la pestaña **Cerrados**.
 
 > **Importante:** no tocar **Salir** cuando no hay señal. Si se cierra la sesión sin conexión, no se podrá volver a entrar hasta tener red. La app avisa de esto antes de salir.
+>
+> Si hay servicios finalizados sin enviar, el aviso dice cuántos. Al salir quedan guardados en el teléfono, pero **no se envían hasta que el mismo técnico vuelva a ingresar en ese teléfono**. Antes de salir, esperar a que la franja diga **Todo enviado**.
 
 ### Si la app no abre
 
@@ -199,7 +201,7 @@ En **Resultados**, los totales de cebo y trampas salen de las estaciones; no hay
 
 ## 8. Fotos y firmas
 
-**Fotos.** En el paso **Fotos**, o con **+ Foto** desde los insumos. Se toman con la cámara o se eligen de la galería.
+**Fotos.** En el paso **Fotos**, o con **+ Foto** desde los insumos. Se toman con la cámara o se eligen de la galería. Si el teléfono cierra la app mientras la cámara está abierta, al volver a abrirla se avisa que la foto se recuperó: tocar **Continuar servicio** y abrir el paso **Fotos** para que se agregue. Comprobar que esté.
 
 **Firmas**, en el paso **Conformidad**:
 

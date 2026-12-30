@@ -175,7 +175,6 @@ describe('captura de la imagen del plano', () => {
       requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: true })),
       launchCameraAsync: vi.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///cam.jpg', width: 4000, height: 3000 }] })),
       launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: null })),
-      getPendingResultAsync: vi.fn(),
     };
     const capturador = new CapturadorImagenPlanoExpo({
       picker,

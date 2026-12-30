@@ -9,6 +9,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
+import { exigirModoOperacion } from './mantenimiento/domain/configuracion-sistema';
 import { DomainExceptionFilter } from './shared/infrastructure/filters/domain-exception.filter';
 import { opcionesCors, servidoresOpenApi } from './shared/infrastructure/http/configuracion-http';
 
@@ -16,6 +17,8 @@ import { opcionesCors, servidoresOpenApi } from './shared/infrastructure/http/co
 const LIMITE_CUERPO_JSON = '5mb';
 
 async function bootstrap() {
+  // Antes de abrir conexiones: sin modo de operación válido no se atiende ninguna petición.
+  exigirModoOperacion();
   const app = await NestFactory.create(AppModule);
   const expressApp = app as NestExpressApplication;
   expressApp.disable('x-powered-by');

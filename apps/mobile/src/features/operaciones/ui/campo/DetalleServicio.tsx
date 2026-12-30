@@ -151,7 +151,7 @@ const ListaDispositivos: React.FC<ListaDispositivosProps> = ({ clave, titulo, si
   const cambiar = (id: string, cambio: Partial<DispositivoInsectos>) =>
     onCambio(items.map((it) => (it.id === id ? { ...it, ...cambio } : it)));
   return (
-    <View testID={`detalle-${clave}`}>
+    <View testID={`detalle-${clave}`} style={estilos.bloqueListado}>
       <Text style={estilos.etiqueta}>
         {titulo} ({items.length})
       </Text>
@@ -301,7 +301,7 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             error={errorCampo('detalle.insectosObjetivo')}
           />
           {d.insectosObjetivo.includes('Otros') ? (
-            <View>
+            <View style={estilos.bloqueCompleto}>
               <Text style={estilos.etiqueta}>¿Cuál otro insecto? (*)</Text>
               <TextInput
                 testID="detalle-insectoOtro"
@@ -332,7 +332,7 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             <Icono nombre={mostrarDispositivos ? 'plegar' : 'desplegar'} color={TOKENS.inkSoft} />
           </Pressable>
           {mostrarDispositivos ? (
-            <View style={estilos.cuerpo}>
+            <View testID="detalle-dispositivos" style={[estilos.cuerpo, estilos.bloqueCompleto]}>
               <ListaDispositivos
                 clave="trampasLuz"
                 titulo="Trampas de luz"
@@ -372,7 +372,7 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             error={errorCampo('detalle.objetivos')}
           />
           {d.objetivos.includes('Otros') ? (
-            <View>
+            <View style={estilos.bloqueCompleto}>
               <Text style={estilos.etiqueta}>¿Cuál otro objetivo? (*)</Text>
               <TextInput
                 testID="detalle-objetivoOtro"
@@ -419,7 +419,7 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             onAlternar={(v) => onCambio({ ...d, ubicacion: v })}
           />
           {d.ubicacion === 'Elevado' ? (
-            <View>
+            <View style={estilos.bloqueCompleto}>
               <Text style={estilos.etiqueta}>N° de piso</Text>
               <TextInput
                 testID="detalle-piso"
@@ -503,18 +503,21 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
 
 const estilos = StyleSheet.create({
   cuerpo: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  // EPP e implementos quedan lado a lado en tableta.
+  // `cuerpo` es una fila que se parte: todo hijo directo necesita un ancho propio, o se encoge hasta quedar ilegible.
+  // Los listados (EPP e implementos, trampas y estaciones) quedan lado a lado en tableta y uno bajo otro en celular.
   bloqueListado: { flexGrow: 1, flexShrink: 1, flexBasis: 340 },
   bloqueCompleto: { width: '100%' },
   bloqueVolumen: { width: '100%', gap: 6 },
   ayudaCampo: { fontSize: TOKENS.fs.etiqueta, ...fuente('400'), color: TOKENS.inkSoft },
   botonPlegable: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     minHeight: TOKENS.toque,
     paddingHorizontal: 12,
+    paddingVertical: 8,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
     borderRadius: TOKENS.radius,
@@ -558,8 +561,8 @@ const estilos = StyleSheet.create({
   },
   inputError: { borderColor: TOKENS.rojo, borderWidth: 1.5 },
   inputNumero: { minWidth: 110, flexGrow: 1, maxWidth: 220 },
-  campoNumero: { alignSelf: 'flex-start', minWidth: 200 },
-  filaNumero: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  campoNumero: { alignSelf: 'flex-start', minWidth: 200, maxWidth: '100%' },
+  filaNumero: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   unidad: { fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.inkSoft, minWidth: 28 },
   textoError: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.rojo, marginTop: 4 },
   tarjeta: {
@@ -571,8 +574,8 @@ const estilos = StyleSheet.create({
     marginBottom: 8,
     gap: 10,
   },
-  cabeceraTarjeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  tituloTarjeta: { fontSize: TOKENS.fs.cuerpo, ...fuente('800'), color: TOKENS.ink },
+  cabeceraTarjeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  tituloTarjeta: { flex: 1, fontSize: TOKENS.fs.cuerpo, ...fuente('800'), color: TOKENS.ink },
   botonQuitar: {
     minHeight: TOKENS.toque,
     minWidth: TOKENS.toque,
@@ -592,6 +595,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  textoAgregar: { fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.marca },
+  textoAgregar: { flexShrink: 1, fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.marca },
 });

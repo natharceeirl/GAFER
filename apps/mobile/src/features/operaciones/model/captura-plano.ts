@@ -3,6 +3,7 @@
  * JPEG de calidad ~0.7, lista para guardarse en el teléfono y subirse al servidor.
  */
 import type { ExpoImageManipulatorModuleLike } from './fotos-compresion';
+import { obtenerCapturasInterrumpidas } from './capturas-interrumpidas';
 import { abrirSelectorNativo, type ExpoImagePickerModuleLike } from './captura-fotos';
 
 export const LADO_MAX_PLANO_PX = 1600;
@@ -69,6 +70,8 @@ export class CapturadorImagenPlanoExpo implements CapturadorImagenPlanoPort {
       );
     }
 
+    // La foto del plano no es una evidencia: se cierra antes cualquier captura interrumpida para no confundirlas.
+    await obtenerCapturasInterrumpidas().iniciar();
     const opciones = { mediaTypes: ['images'], quality: 1, allowsEditing: false, exif: false };
     const resultado =
       origen === 'camara'

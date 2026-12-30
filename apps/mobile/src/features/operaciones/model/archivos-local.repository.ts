@@ -81,6 +81,8 @@ export interface GuardarFotoParams {
    * con `promoverFotosDeBorrador`, dentro de la misma transacción que encola el formulario.
    */
   enBorrador?: boolean;
+  /** Instante de la captura (ISO) si no es el actual. */
+  capturadaEn?: string;
 }
 
 export interface GuardarFirmaParams {
@@ -245,7 +247,7 @@ export class ArchivosLocalRepository {
       upload_status: params.enBorrador ? 'DRAFT' : 'PENDING',
       retention_state: 'PENDING',
       pdf_selection_status: params.pdfSelectionStatus || 'UNKNOWN',
-      captured_at: ahora,
+      captured_at: params.capturadaEn ?? ahora,
       uploaded_at: null,
       local_purge_after: null,
       purged_at: null,

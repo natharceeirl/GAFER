@@ -55,7 +55,7 @@ import { fuente } from '../../../shared/theme/tipografia';
 import { log } from '../../../shared/log';
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary';
 import { usePrecargaPlanos } from '../../operaciones/model/precarga-planos';
-import { contarPendientesCierreSesion } from '../model/pendientes-cierre-sesion';
+import { avisoPendientesCierreSesion, contarPendientesCierreSesion } from '../model/pendientes-cierre-sesion';
 
 /** Tope visual para contadores: evita que un número enorme desborde chips y pestañas. */
 function formatearConteo(n: number): string {
@@ -305,17 +305,14 @@ export const AgendaScreen: React.FC = () => {
     let aviso = '';
     try {
       const pendientes = await contarPendientesCierreSesion(usuarioId);
-      if (pendientes && Object.values(pendientes).some(cantidad => cantidad > 0)) {
-        const { borradores, cierres, operaciones, archivos, planos } = pendientes;
-        aviso = `Pendientes en este teléfono\nBorradores: ${borradores} · Cierres: ${cierres} · Operaciones: ${operaciones}\nArchivos: ${archivos} · Planos: ${planos}\n\n`;
-      }
+      if (pendientes) aviso = avisoPendientesCierreSesion(pendientes);
     } catch (error) {
       log.warn('No se pudieron contar los pendientes antes de cerrar sesión:', error);
-      aviso = 'No se pudo consultar cuántos datos siguen pendientes.\n\n';
+      aviso = 'No se pudo comprobar si quedan servicios sin enviar. Antes de salir, revise que la barra superior diga «Todo enviado».';
     }
     if (!sigueEnSesion()) return;
 
-    const mensaje = `${aviso}Los datos guardados se conservarán. Para volver a ingresar necesita Internet. ¿Cerrar sesión?`;
+    const mensaje = [aviso, 'Para volver a ingresar necesita Internet. ¿Cerrar sesión?'].filter(Boolean).join('\n\n');
     mostrarDialogo('Cerrar sesión', mensaje, [
       { text: 'Seguir en la app', style: 'cancel' },
       {
@@ -954,20 +951,16 @@ export const AgendaScreen: React.FC = () => {
                 <Text accessibilityRole="header" style={styles.estadoSyncTexto}>Envío rechazado · {nombre}</Text>
                 <Text accessibilityLiveRegion="polite" style={styles.motivoRechazo}>{motivos.join('\n')}</Text>
                 <View style={styles.accionesRechazo}>
-                  <TouchableOpacity
-                    testID={`reintentar-sync-${servicioId}`} accessibilityRole="button"
-                    accessibilityLabel={`Reintentar envío de ${nombre}`} disabled={sincronizando || !token}
+                  <Button
+                    testID={`reintentar-sync-${servicioId}`} titulo="Reintentar" variante="secundario"
+                    accessibilityLabel={`Reintentar envío de ${nombre}`} deshabilitado={sincronizando || !token}
                     onPress={() => void handleReintentarRechazo(servicioId)} style={styles.botonRechazo}
-                  >
-                    <Text style={styles.textoBotonVerReporte}>Reintentar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    testID={`descartar-sync-${servicioId}`} accessibilityRole="button"
-                    accessibilityLabel={`Descartar envío rechazado de ${nombre}`} disabled={sincronizando}
+                  />
+                  <Button
+                    testID={`descartar-sync-${servicioId}`} titulo="Descartar" variante="peligro"
+                    accessibilityLabel={`Descartar envío rechazado de ${nombre}`} deshabilitado={sincronizando}
                     onPress={() => handleDescartarRechazo(servicioId, cierreRechazado)} style={styles.botonRechazo}
-                  >
-                    <Text style={styles.textoBotonPedirCorreccion}>Descartar</Text>
-                  </TouchableOpacity>
+                  />
                 </View>
               </View>
             );
@@ -1969,8 +1962,8 @@ const styles = StyleSheet.create({
     columnGap: TOKENS.esp.lg,
   },
   botonRechazo: {
-    justifyContent: 'center',
-    minHeight: TOKENS.toque,
+    flexGrow: 1,
+    flexBasis: 130,
   },
   servicioTexto: {
     fontSize: TOKENS.fs.cuerpo,

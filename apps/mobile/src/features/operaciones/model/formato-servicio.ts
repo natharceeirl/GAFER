@@ -38,6 +38,25 @@ export function formatearHorarioServicio(
   return `${horaInicio || '--:--'} - ${horaFin || '--:--'}`;
 }
 
+/** Fecha `AAAA-MM-DD` como DD/MM/AAAA; otro texto queda igual. */
+export function formatearFechaServicio(fecha?: string | null): string {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha?.trim() ?? '');
+  if (!partes) return fecha?.trim() || 'No especificada';
+  return `${partes[3]}/${partes[2]}/${partes[1]}`;
+}
+
+/** Perú está siempre en UTC-5: se calcula sin depender de la zona horaria configurada en el teléfono. */
+const DESFASE_LIMA_MS = -5 * 60 * 60 * 1000;
+
+/** Instante ISO con zona (`...Z`) como DD/MM/AAAA HH:mm en hora de Lima; un texto sin zona queda igual. */
+export function formatearInstanteLima(iso: string): string {
+  if (!/T.*(Z|[+-]\d{2}:?\d{2})$/.test(iso)) return iso;
+  const instante = new Date(iso).getTime();
+  if (Number.isNaN(instante)) return iso;
+  const [fecha, hora] = new Date(instante + DESFASE_LIMA_MS).toISOString().split('T');
+  return `${formatearFechaServicio(fecha)} ${hora.slice(0, 5)}`;
+}
+
 export interface InsumoSnapshotVista {
   nombre: string;
   dosis?: string;
@@ -145,7 +164,8 @@ export function extraerResumenSnapshot(
     };
   });
 
-  const fechaCierre = textoOpcional(snapshot.fechaCierre);
+  const cierre = textoOpcional(snapshot.fechaCierre);
+  const fechaCierre = cierre && formatearInstanteLima(cierre);
 
   return { insumos, equipos, estaciones, fechaCierre };
 }

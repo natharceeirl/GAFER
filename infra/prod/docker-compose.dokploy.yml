@@ -88,7 +88,8 @@ services:
       <<: *entorno-app
       PORT: 3000
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET (mínimo 32 caracteres)}
-      GAFER_MODO_OPERACION: ${GAFER_MODO_OPERACION:-demo}
+      # Sin valor por defecto a propósito: en demo se pueden aprobar informes con datos ficticios.
+      GAFER_MODO_OPERACION: ${GAFER_MODO_OPERACION:?defina GAFER_MODO_OPERACION (produccion o demo)}
       ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
       AUTH_LOGIN_IP_MAX_INTENTOS: ${AUTH_LOGIN_IP_MAX_INTENTOS:-20}
       AUDITORIA_MEMORIA_MAX: ${AUDITORIA_MEMORIA_MAX:-0}

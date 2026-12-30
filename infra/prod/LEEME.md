@@ -16,7 +16,7 @@
 | `caddy/Caddyfile` | Enrutado: web estática, `/api/*` hacia la API y el dominio de almacenamiento hacia MinIO |
 | `env.example` | Todas las variables; los secretos van vacíos (copiar a `.env` y completarlos) |
 | `backup/backup.sh`, `restore.sh` | Copia diaria y restauración verificada |
-| `backup/contenedores.sh` | Ubica los contenedores: `PG_CONTAINER`/`MINIO_CONTAINER`, o `COMPOSE_PROJECT` (Dokploy), o los nombres fijos `gafer-*` |
+| `backup/contenedores.sh` | Ubica los contenedores: `PG_CONTAINER`/`MINIO_CONTAINER`, o `COMPOSE_PROJECT`, o el único proyecto de GAFER del servidor; si no puede determinarlo, falla y dice qué definir |
 | `backup/gafer-backup.service` y `.timer` | Programación con systemd (03:15) |
 | `backup/drill.sh` | Simulacro de restauración con contenedores desechables |
 | `apps/{api,worker,web}/Dockerfile` | Imágenes de producción (multi-etapa, usuario no root) |
@@ -38,6 +38,7 @@ git clone <repositorio> /opt/gafer && cd /opt/gafer/infra/prod
 cp env.example .env && chmod 600 .env
 # Editar .env: DOMAIN, STORAGE_DOMAIN, JWT_SECRET (openssl rand -hex 32), contraseñas, etc.
 # Los secretos vienen vacíos: mientras falte alguno, `docker compose` se detiene e indica cuál.
+# GAFER_MODO_OPERACION también es obligatoria: produccion en el servidor real, demo en uno de demostración.
 # La API además no arranca si JWT_SECRET tiene menos de 32 caracteres o empieza con CAMBIAR_.
 docker compose config -q                 # valida el archivo y las variables obligatorias
 docker compose up -d --build
@@ -76,7 +77,9 @@ Programar con systemd:
 
 ```bash
 sudo cp backup/gafer-backup.service backup/gafer-backup.timer /etc/systemd/system/
-# Ajustar rutas en el .service si el repositorio no está en /opt/gafer
+# Ajustar rutas en el .service si el repositorio no está en /opt/gafer.
+# El mismo .service sirve con Dokploy. Solo si hay varias instancias de GAFER en el servidor:
+#   echo 'COMPOSE_PROJECT=<proyecto>' | sudo tee /etc/default/gafer-backup
 sudo systemctl daemon-reload && sudo systemctl enable --now gafer-backup.timer
 systemctl list-timers gafer-backup.timer
 journalctl -u gafer-backup.service -n 50
@@ -89,12 +92,10 @@ Alternativa con cron: `15 3 * * * /opt/gafer/infra/prod/backup/backup.sh >> /var
 ## Restaurar
 
 ```bash
-docker compose stop api worker
-backup/restore.sh /var/backups/gafer/<fecha> --yes   # sin --yes pide confirmación escrita
-docker compose start api worker
+backup/restore.sh /var/backups/gafer/<fecha>   # pide escribir "restaurar"; --yes lo omite
 ```
 
-El script verifica las sumas SHA-256, restaura PostgreSQL y el bucket, y compara conteos de filas y objetos contra el manifiesto; falla si no coinciden. Es destructivo: reemplaza los datos actuales.
+Es destructivo: reemplaza los datos actuales. El script verifica las sumas SHA-256, detiene `api` y `worker`, guarda una copia de los datos actuales, restaura en una base nueva, compara los conteos con el manifiesto, la pone en lugar de la actual, restaura el bucket y vuelve a iniciar los servicios. Si falla antes del reemplazo, los datos no cambian. Si avisa que la copia puede ser de otra versión, ejecute las migraciones: `docker compose run --rm api node dist/database/migrator.js up`.
 
 Para ensayar sin riesgo: `bash backup/drill.sh` (contenedores desechables, sin puertos publicados, se limpia solo). Repítalo periódicamente.
 

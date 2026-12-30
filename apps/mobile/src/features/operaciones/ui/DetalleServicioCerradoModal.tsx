@@ -21,6 +21,7 @@ import {
   etiquetaEstadoInspeccion,
   etiquetaTipoServicio,
   extraerResumenSnapshot,
+  formatearFechaServicio,
   formatearHorarioServicio,
 } from '../model/formato-servicio';
 
@@ -175,7 +176,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
             </View>
             <View style={styles.filaDato}>
               <Text style={styles.etiqueta}>Fecha de ejecución</Text>
-              <Text style={styles.valor}>{servicio.fechaEjecucion || 'No especificada'}</Text>
+              <Text style={styles.valor}>{formatearFechaServicio(servicio.fechaEjecucion)}</Text>
             </View>
             <View style={styles.filaDato}>
               <Text style={styles.etiqueta}>Horario</Text>

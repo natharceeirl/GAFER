@@ -8,4 +8,9 @@ Type=oneshot
 # Ajuste las rutas si el repositorio no está en /opt/gafer.
 Environment=BACKUP_DIR=/var/backups/gafer
 Environment=RETENTION_DAYS=35
+# Sirve para los dos despliegues (docker-compose.yml y Dokploy): backup.sh ubica solo el proyecto de GAFER.
+# Si hay más de uno en el servidor, la copia falla y lo dice; escriba entonces en /etc/default/gafer-backup:
+#   COMPOSE_PROJECT=<App Name de Dokploy, o "gafer" con docker-compose.yml>
+# Ese archivo también puede cambiar BACKUP_DIR, RETENTION_DAYS y MINIO_BUCKET. Es opcional.
+EnvironmentFile=-/etc/default/gafer-backup
 ExecStart=/opt/gafer/infra/prod/backup/backup.sh

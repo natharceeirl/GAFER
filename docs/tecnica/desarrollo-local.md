@@ -75,8 +75,9 @@ Variables que el código lee realmente:
 | `MINIO_BUCKET` | api, worker | No | `gafer-docs` | Bucket de documentos. La API lo crea al arrancar si no existe |
 | `WORKER_PDF_CONCURRENCY` | worker | No | `2` | PDF generados en paralelo |
 | `PDF_ANEXOS_MAX_MB` | worker | No | `40` | Tope de la suma de anexos (fichas técnicas, MSDS) unidos a cada PDF |
+| `GAFER_MODO_OPERACION` | api | Solo con `NODE_ENV=production` | — | `produccion` o `demo`. En desarrollo y pruebas es opcional; con `produccion` exige los datos oficiales de «Empresa y firma» para aprobar |
 | `NODE_ENV` | api, seeds | No | — | Con `production`, los seeds de ejemplo se niegan a correr |
-| `VITE_API_URL` | web | No | `http://localhost:3000` | Origen de la API (sin `/api`). También es el destino del proxy `/api` de Vite. Vacío en producción = mismo origen |
+| `VITE_API_URL` | web | Para `pnpm build` | `http://localhost:3000` | Origen de la API (sin `/api`). También es el destino del proxy `/api` de Vite. Vacío en las imágenes de `infra/prod` = mismo origen. `pnpm dev:web` no la necesita; la compilación de producción falla si no está definida (use `VITE_API_URL=http://localhost:3000 pnpm --filter @gafer/web build`) |
 | `EXPO_PUBLIC_API_URL` | mobile | Sí en la práctica | `http://<IP-de-su-PC>:3000` | Origen de la API (sin `/api`). Se incrusta al compilar. Ver «Problemas frecuentes» |
 
 Variables solo de scripts:

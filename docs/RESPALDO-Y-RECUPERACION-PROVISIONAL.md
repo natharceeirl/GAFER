@@ -2,6 +2,8 @@
 
 Este procedimiento sirve para respaldar y, si fuera necesario, recuperar el entorno provisional antes de actualizar desde `7e9338a9` hacia la nueva versión.
 
+> **Antes de fusionar o desplegar:** defina `GAFER_MODO_OPERACION=demo` en la pestaña *Environment* de `gafer-ypvocu`. Desde esta versión es obligatoria y sin ella el despliegue se detiene.
+
 ## 1. Respaldo previo al despliegue
 
 Antes de fusionar a `main` o pulsar **Deploy** en Dokploy (desactivar temporalmente **Autodeploy** si está activo):
