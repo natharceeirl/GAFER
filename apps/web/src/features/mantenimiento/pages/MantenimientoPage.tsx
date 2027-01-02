@@ -17,6 +17,7 @@ import { PersonalSeccion } from './PersonalSeccion';
 import { ProveedorFormulario } from './ProveedorFormulario';
 import { ProveedoresSeccion } from './ProveedoresSeccion';
 import './mantenimiento-page.css';
+import { confirmarSalida } from '../../../shared/lib/cambios-sin-guardar';
 
 const SECCIONES = {
   insumos: { etiqueta: 'Insumos', Icono: FlaskConical },
@@ -125,7 +126,7 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false, vi
                   type="button"
                   className="mant-nav__item"
                   aria-current={seccion === id ? 'true' : undefined}
-                  onClick={() => cambiarSeccion(id)}
+                  onClick={() => (id === seccion ? cambiarSeccion(id) : confirmarSalida(() => cambiarSeccion(id)))}
                 >
                   <Icono size={16} aria-hidden="true" />
                   {etiqueta}

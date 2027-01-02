@@ -48,7 +48,7 @@ export class AsignarClavePersonalUseCase {
 
     if (!personal.usuario) {
       throw new BadRequestException(
-        'El personal debe tener un nombre de usuario asignado antes de definir su clave',
+        'El personal debe tener un nombre de usuario asignado antes de definir su contraseña',
       );
     }
 

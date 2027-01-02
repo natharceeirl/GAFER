@@ -7,6 +7,7 @@ import type { PlanoVista } from '../model/mapa-mapper';
 import type { Punto } from '../model/aura';
 import { errorDeImagenPlano } from '../model/imagen-plano';
 import { TerrenoCanvas } from './TerrenoCanvas';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   proyectoId: string;
@@ -30,6 +31,8 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
   const [miniatura, setMiniatura] = useState<string | null>(null);
   const [errorImagen, setErrorImagen] = useState<string | null>(null);
   const [plano, setPlano] = useState<PlanoVista | null>(null);
+  // Con el plano ya creado, lo único por guardar es la imagen.
+  useAvisarCambios(archivo !== null || (plano === null && (nombre.trim() !== '' || puntos.length > 0)));
   const campoImagen = useRef<HTMLInputElement>(null);
   const ayudaImagenId = useId();
   const errorImagenId = useId();

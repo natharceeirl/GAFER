@@ -4,6 +4,7 @@ import type { ActividadDrt, EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDi
 import { LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { mostrarDialogo } from '../../../../../shared/ui/DialogoConfirmacion';
+import { esPantallaBaja } from '../../../../../shared/ui/pantalla-baja';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
 import { claveEstacion, seInstalaHoy, sinInspeccion, tipoDispositivoEnPlanilla } from '../../../model/estaciones-drt';
 import {
@@ -169,6 +170,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const { width, height } = useWindowDimensions();
   const disposicion = disposicionRecorrido(width, height);
   const tablet = disposicion === 'tablet';
+  const baja = esPantallaBaja(width, height);
 
   const planosMapa = mapa?.planos ?? SIN_PLANOS;
   const hayPlanos = planosMapa.length > 0;
@@ -855,7 +857,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         vista={vista}
         hayPlano={hayPlanos}
         bloqueada={bloqueada}
-        compacta={!tablet}
+        compacta={!tablet || baja}
+        baja={baja}
         tipoNuevo={tipoNuevo}
         mostrarTipoNuevo={!sinUbicarEnPlano}
         puedeCrearPlano={Boolean(mapa)}
@@ -892,7 +895,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         </View>
       )}
       <LeyendaMapaModal visible={leyendaAbierta} onCerrar={() => setLeyendaAbierta(false)} />
-      {mapa ? <ModalNuevoPlano visible={nuevoPlanoAbierto} onCrear={crearPlano} onCerrar={() => setNuevoPlanoAbierto(false)} /> : null}
+      {mapa ? <ModalNuevoPlano visible={nuevoPlanoAbierto} error={mapa.errorPlano} onCrear={crearPlano} onCerrar={() => setNuevoPlanoAbierto(false)} /> : null}
     </View>
   );
 };

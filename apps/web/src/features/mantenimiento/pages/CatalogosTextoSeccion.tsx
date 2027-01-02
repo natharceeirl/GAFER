@@ -13,6 +13,7 @@ import { ChipsVinculo, PanelVinculos, textosVinculo } from '../components/PanelV
 import { ErrorLectura } from '../components/ErrorLectura';
 import { quitarItem, reemplazarItem, validarItem } from '../model/catalogo-texto';
 import '../../cliente-expediente/components/dialogo-estado-trabajo.css';
+import { confirmarSalida, useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 type AccionItem = { item: string; posicion: number } & (
   | { tipo: 'editar'; texto: string }
@@ -57,6 +58,9 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
   const error = errorLocal ?? (agregar.error ? mensajeDeError(agregar.error) : reemplazar.error ? mensajeDeError(reemplazar.error) : null);
   const filas: FilaCatalogo[] = catalogo.items.map((item, posicion) => ({ item, posicion }));
   const abierta = accion && catalogo.items[accion.posicion] === accion.item ? accion : null;
+
+  useAvisarCambios(nuevo.trim() !== '');
+  useAvisarCambios(abierta?.tipo === 'editar' && abierta.texto !== abierta.item, idConfirmacion);
 
   function limpiarErrores() {
     setErrorLocal(null);
@@ -106,9 +110,11 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
   }
 
   function alternarAccion(siguiente: AccionItem) {
-    limpiarErrores();
-    const mismaAccion = accion?.tipo === siguiente.tipo && accion.posicion === siguiente.posicion && accion.item === siguiente.item;
-    setAccion(mismaAccion ? null : siguiente);
+    confirmarSalida(() => {
+      limpiarErrores();
+      const mismaAccion = accion?.tipo === siguiente.tipo && accion.posicion === siguiente.posicion && accion.item === siguiente.item;
+      setAccion(mismaAccion ? null : siguiente);
+    }, { ambito: idConfirmacion, mensaje: `Si continúa se perderá lo que cambió en «${accion?.item ?? ''}».` });
   }
 
   function quitar(posicion: number) {
@@ -156,6 +162,7 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
             <PanelVinculos
               catalogo={catalogo}
               item={abierta.item}
+              ambito={idConfirmacion}
               hallazgos={conHallazgos ? hallazgos : null}
               onCerrar={() => setAccion((actual) => (actual === abierta ? null : actual))}
             />

@@ -28,7 +28,7 @@ export class RegistrarProyectoUseCase {
     }
 
     if (cliente.getEstado() !== 'ACTIVO') {
-      throw new BadRequestException('No se pueden crear proyectos para un cliente inactivo');
+      throw new BadRequestException('No se pueden crear sedes para un cliente inactivo');
     }
 
     exigirDniSegunCliente(cliente, command.dniPersona);

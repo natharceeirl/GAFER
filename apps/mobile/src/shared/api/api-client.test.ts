@@ -89,7 +89,7 @@ describe('MobileApiClient', () => {
     const mockFetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 401,
-      json: async () => ({ message: 'Usuario o clave incorrectos' }),
+      json: async () => ({ message: 'Usuario o contraseña incorrectos' }),
     });
 
     const client = new MobileApiClient('http://test-server:3000', mockFetch as any);

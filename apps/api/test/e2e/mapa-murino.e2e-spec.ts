@@ -108,7 +108,7 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       for (let i = 1; i <= 20; i += 1) expect((await crearPlano(`Plano ${i}`)).status).toBe(201);
       const veintiuno = await crearPlano('Plano 21');
       expect(veintiuno.status).toBe(409);
-      expect(veintiuno.body.message).toBe('Un proyecto admite hasta 20 planos');
+      expect(veintiuno.body.message).toBe('Una sede admite hasta 20 planos');
     });
 
     it('el límite de 20 lo sostiene la base aunque las altas lleguen a la vez', async () => {

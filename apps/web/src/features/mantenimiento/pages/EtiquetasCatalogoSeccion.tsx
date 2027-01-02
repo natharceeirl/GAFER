@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   CatalogoConOpcionesPersonalizadasIdSchema,
   CodigoCatalogoMantenimientoSchema,
@@ -17,7 +17,7 @@ import { useActualizarEtiquetasCatalogo, useCatalogosPersonalizados, useEtiqueta
 import { AccionTabla } from '../components/AccionTabla';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { normalizarCodigoPersonalizado, type OpcionPersonalizada } from '../model/catalogos-etiquetas';
-import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
+import { confirmarSalida, useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 /** Fila de la tabla: un código fijo del sistema (sin `activo`) o una opción agregada por el Administrador. */
 interface Fila {
@@ -30,11 +30,9 @@ interface TarjetaProps {
   catalogo: CatalogoEtiquetas;
   /** Sin valor mientras no se hayan podido leer. */
   personalizadas?: OpcionPersonalizada[];
-  /** Avisa si hay algo escrito sin guardar, para no perderlo al cambiar de lista. */
-  onPendiente: (pendiente: boolean) => void;
 }
 
-function TarjetaEtiquetas({ catalogo, personalizadas, onPendiente }: TarjetaProps) {
+function TarjetaEtiquetas({ catalogo, personalizadas }: TarjetaProps) {
   const guardarFijas = useActualizarEtiquetasCatalogo();
   const guardarOpcion = useGuardarOpcionPersonalizada(catalogo.id);
   /** Solo lo que se escribió: al guardarse, la lectura del servidor lo iguala y deja de contar como cambio. */
@@ -55,10 +53,7 @@ function TarjetaEtiquetas({ catalogo, personalizadas, onPendiente }: TarjetaProp
   const pendiente = hayCambios || codigo.trim() !== '' || etiqueta.trim() !== '';
   const ocupado = guardarFijas.isPending || guardarOpcion.isPending;
 
-  useEffect(() => {
-    onPendiente(pendiente);
-    return () => onPendiente(false);
-  }, [pendiente, onPendiente]);
+  useAvisarCambios(pendiente);
 
   async function guardarCambios() {
     setErrorLocal(null);
@@ -232,10 +227,6 @@ export function EtiquetasCatalogoSeccion() {
   const etiquetas = useEtiquetasCatalogo();
   const personalizadas = useCatalogosPersonalizados();
   const [seleccion, setSeleccion] = useState<CatalogoEtiquetasId>();
-  const [pendiente, setPendiente] = useState(false);
-  useAvisarCambios(pendiente);
-  /** Lista a la que se quiere pasar con cambios sin guardar: espera la confirmación. */
-  const [destino, setDestino] = useState<CatalogoEtiquetasId | null>(null);
 
   if (etiquetas.isPending) return <EstadoCargando mensaje="Cargando etiquetas…" />;
   if (etiquetas.isError) return <ErrorLectura error={etiquetas.error} recurso="las etiquetas" onReintentar={() => void etiquetas.refetch()} />;
@@ -256,31 +247,16 @@ export function EtiquetasCatalogoSeccion() {
           activa={activo.id}
           onElegir={(id) => {
             if (id === activo.id) return;
-            if (pendiente) setDestino(id);
-            else setSeleccion(id);
+            confirmarSalida(() => setSeleccion(id), { mensaje: `Si pasa a otra lista se perderá lo que escribió en ${activo.titulo}.` });
           }}
         >
           <TarjetaEtiquetas
             key={activo.id}
             catalogo={activo}
             personalizadas={personalizadas.data && (personalizadas.data[activo.id] ?? [])}
-            onPendiente={setPendiente}
           />
         </ListaLateral>
       )}
-      <ConfirmDialog
-        abierto={destino !== null}
-        titulo="Hay cambios sin guardar"
-        mensaje={`Si pasa a otra lista se perderá lo que escribió en ${activo?.titulo ?? 'esta lista'}.`}
-        etiquetaConfirmar="Descartar cambios"
-        etiquetaCancelar="Seguir editando"
-        variante="peligro"
-        onCancelar={() => setDestino(null)}
-        onConfirmar={() => {
-          if (destino) setSeleccion(destino);
-          setDestino(null);
-        }}
-      />
     </div>
   );
 }

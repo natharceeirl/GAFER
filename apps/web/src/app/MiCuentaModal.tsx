@@ -9,6 +9,7 @@ import { toast } from '../shared/lib/toast';
 import { Button } from '../shared/ui/atoms/Button';
 import { Campo, ariaError } from '../shared/ui/molecules/FormFields';
 import '../shared/ui/molecules/confirm-dialog.css';
+import { MENSAJE_CERRAR_VENTANA, confirmarSalida, useCambiosSinGuardar } from '../shared/lib/cambios-sin-guardar';
 
 interface Props {
   usuario: UsuarioSesion;
@@ -50,8 +51,10 @@ export function MiCuentaModal({ usuario, rol, nombre, disparador, onCerrar, onAb
     else if (errores.confirmacion) entradaConfirmacion.current?.focus();
   }, [errores]);
 
+  useCambiosSinGuardar([clave, confirmacion], id);
+
   function cerrar() {
-    if (!guardando) onCerrar();
+    if (!guardando) confirmarSalida(onCerrar, { ambito: id, mensaje: MENSAJE_CERRAR_VENTANA });
   }
 
   function gestionarTecla(evento: KeyboardEvent<HTMLDialogElement>) {

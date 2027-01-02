@@ -19,6 +19,8 @@ import {
   visitaApi,
 } from '../pruebas/api-programacion-simulada';
 import { esperarToast } from '../../../shared/lib/toast-pruebas';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
+import { hayCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const fetchMock = vi.fn();
 const HOY = fechaLocal();
@@ -37,6 +39,7 @@ function montar(preseleccion?: { clienteId: string; proyectoId: string; servicio
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       <ProgramacionPage preseleccion={preseleccion} />
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
@@ -119,6 +122,17 @@ describe('ProgramacionPage (GAF-72)', () => {
     expect(screen.getByLabelText('Ver agenda del')).toHaveFocus();
     expect(screen.getByLabelText(/^Fecha/)).toHaveValue(fecha);
     expect(await filaDe('08:30')).toBeInTheDocument();
+  });
+
+  it('H-028: el formulario a medias cuenta como cambio sin guardar; limpio o recién abierto, no', async () => {
+    simularApiProgramacion(fetchMock);
+    montar({ clienteId: CLIENTE_ID, proyectoId: SEDE_ID, servicioId: SERVICIO_ID });
+    fireEvent.click(screen.getByRole('button', { name: 'Calendario mensual' }));
+    expect(hayCambiosSinGuardar()).toBe(false);
+    fireEvent.change(screen.getByLabelText(/^Observaciones previas/), { target: { value: 'Coordinar ingreso' } });
+    expect(hayCambiosSinGuardar()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar formulario' }));
+    expect(hayCambiosSinGuardar()).toBe(false);
   });
 
   it('programa solo las fechas marcadas, informa fallos parciales y reintenta sin duplicar altas', async () => {
@@ -685,6 +699,7 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       fireEvent.change(within(modal).getByLabelText(/^Nueva hora/), { target: { value: '12:00' } });
       fireEvent(modal, new Event('cancel', { cancelable: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(editar).toHaveFocus();
       expect(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(0);

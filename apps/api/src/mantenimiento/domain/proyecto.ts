@@ -43,11 +43,11 @@ export class Proyecto {
 
   constructor(props: ProyectoProps) {
     if (!/^[A-Z0-9_]{3,50}$/.test(props.nombre)) {
-      throw new Error('El nombre de la sede/proyecto debe tener entre 3 y 50 caracteres alfanuméricos en mayúsculas sin espacios (ej. PLANTA_SUR)');
+      throw new Error('El nombre de la sede debe tener entre 3 y 50 caracteres alfanuméricos en mayúsculas sin espacios (ej. PLANTA_SUR)');
     }
 
     if (!props.clienteId) {
-      throw new Error('El proyecto debe estar vinculado a un cliente válido');
+      throw new Error('La sede debe estar vinculada a un cliente válido');
     }
 
     if (!props.direccionSede || props.direccionSede.trim().length === 0) {
@@ -91,7 +91,7 @@ export class Proyecto {
   }): void {
     // Spec §7.2: un nombre nuevo o cambiado cumple la regla del alta; el nombre histórico sin cambios se conserva.
     if (props.nombre !== undefined && props.nombre !== this.nombre && !/^[A-Z0-9_]{4,20}$/.test(props.nombre)) {
-      throw new Error('El nombre de la sede/proyecto debe tener entre 4 y 20 caracteres alfanuméricos en mayúsculas sin espacios (ej. PLANTA_SUR)');
+      throw new Error('El nombre de la sede debe tener entre 4 y 20 caracteres alfanuméricos en mayúsculas sin espacios (ej. PLANTA_SUR)');
     }
     if (props.direccionSede !== undefined && (!props.direccionSede || props.direccionSede.trim().length === 0)) {
       throw new Error('La dirección física de la sede es obligatoria');

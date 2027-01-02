@@ -7,6 +7,7 @@ import { useEmitirCertificado } from '../api/use-documentos';
 import type { TipoDocumentoApi } from '../model/documento-mapper';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface SeccionProps {
   tipo: TipoDocumentoApi;
@@ -90,6 +91,7 @@ export function FormularioEmisionCertificado({ informeId, sugerencia, onEmitido,
   const id = useId();
   const [fechaEmision, setFechaEmision] = useState(sugerencia?.fechaEmision ?? '');
   const [vigenteHasta, setVigenteHasta] = useState(sugerencia?.vigenteHasta ?? '');
+  useCambiosSinGuardar([fechaEmision, vigenteHasta]);
   const [invalidas, setInvalidas] = useState<string | null>(null);
 
   async function confirmar() {

@@ -135,10 +135,10 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
 
   it('si la sede no tiene visitas con estaciones muestra el motivo del servidor', async () => {
     fetchMock.mockResolvedValue(
-      json(409, { statusCode: 409, message: 'El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino' }),
+      json(409, { statusCode: 409, message: 'La sede todavía no tiene visitas con estaciones registradas en su mapa murino' }),
     );
     montar('SUPERVISOR');
     fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino');
+    expect(await screen.findByRole('alert')).toHaveTextContent('La sede todavía no tiene visitas con estaciones registradas en su mapa murino');
   });
 });

@@ -65,7 +65,7 @@ describe('CrearPlanoUseCase', () => {
     for (let i = 1; i <= 20; i += 1) await crearPlano.ejecutar(PROYECTO, { nombre: `Plano ${i}`, puntos: [], cerrado: false });
     const error = await crearPlano.ejecutar(PROYECTO, { nombre: 'Plano 21', puntos: [], cerrado: false }).catch((e) => e);
     expect(error).toBeInstanceOf(LimiteMapaExcedidoError);
-    expect(error.message).toBe('Un proyecto admite hasta 20 planos');
+    expect(error.message).toBe('Una sede admite hasta 20 planos');
   });
 
   it('no repite el nombre de un plano dentro del proyecto', async () => {

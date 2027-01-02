@@ -443,7 +443,7 @@ export class MantenimientoController {
   ): Promise<ProyectoResponseDto> {
     const proyecto = await this.proyectoRepo.buscarPorId(id);
     if (!proyecto) {
-      throw new NotFoundException(`Sede/Proyecto ${id} no encontrado`);
+      throw new NotFoundException(`Sede ${id} no encontrada`);
     }
     return this.mapProyectoResponse(proyecto, this.puedeVerMontos(usuario));
   }

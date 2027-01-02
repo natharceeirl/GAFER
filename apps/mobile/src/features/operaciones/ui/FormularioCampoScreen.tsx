@@ -144,6 +144,7 @@ import {
   Button,
   AlertBanner,
   ScreenHeader,
+  esPantallaBaja,
   SeccionPlegable,
   SelectorFecha,
   SelectorHora,
@@ -699,6 +700,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   }, [intentoCierre, erroresCamposVisibles, faltantesDrtVisibles]);
 
   const { width: anchoVentana, height: altoVentana } = useWindowDimensions();
+  const baja = esPantallaBaja(anchoVentana, altoVentana);
   const estacionesUi = useEstacionesDrt({
     acta: actaSincronizada,
     setActa,
@@ -2807,10 +2809,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         titulo={formulario.clienteRazon || 'Servicio'}
         subtitulo={[formulario.proyectoNombre, formulario.servicioEtiqueta].filter(Boolean).join(' · ')}
         onVolver={handleVolver}
-        derecha={<StatusBadge tono="neutro" texto="Borrador" />}
+        derecha={baja ? <BarraSincronizacion enCabecera /> : <StatusBadge tono="neutro" texto="Borrador" />}
       />
 
-      <BarraSincronizacion />
+      {baja ? null : <BarraSincronizacion />}
 
       <KeyboardAvoidingView style={styles.flex1} behavior="padding">
         <ProgresoPasos
@@ -2880,7 +2882,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           // ScrollView: los gestos del plano no compiten con el desplazamiento del formulario.
           <View testID="paso-recorrido" style={styles.flex1}>
             {/* Los avisos de datos faltantes no deben quitarle el espacio al plano: se desplazan en su propia caja. */}
-            <ScrollView style={styles.avisosRecorrido}>
+            <ScrollView style={[styles.avisosRecorrido, baja ? styles.avisosRecorridoBajos : null]}>
           {errorValidacion ? (
             <AlertBanner
               mensaje={errorValidacion}
@@ -3004,6 +3006,7 @@ const styles = StyleSheet.create({
   flex1: {
     flex: 1,
   },
+  avisosRecorridoBajos: { maxHeight: 48 },
   avisosRecorrido: {
     flexGrow: 0,
     maxHeight: 96,

@@ -226,3 +226,45 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
     expect(testRuntime.queryByTestId('boton-paso-siguiente')).not.toBeNull();
   });
 });
+
+describe('Celular girado: poca altura (H-032)', () => {
+  const planos = (estilo: unknown) => Object.assign({}, ...[estilo].flat(5).filter(Boolean)) as Record<string, unknown>;
+  const pasos: ResumenPaso[] = [1, 2, 3, 4, 5, 6].map((numero) => ({ numero, titulo: `Paso ${numero}`, estado: 'completo', faltan: 0, texto: 'Completo' }));
+
+  afterEach(() => {
+    testRuntime.unmount();
+    rnTools.setWindowDimensions(400, 800);
+  });
+
+  it('el título y los pasos comparten una fila; el estado queda en el ícono y en el nombre accesible', () => {
+    rnTools.setWindowDimensions(923, 411);
+    const onIrAlPaso = vi.fn();
+    const onAbrirLista = vi.fn();
+    testRuntime.render(ProgresoPasos, { pasoActual: 2, pasos, intentoFinalizar: false, listaAbierta: false, onAbrirLista, onCerrarLista: vi.fn(), onIrAlPaso });
+    expect(planos(testRuntime.getByTestId('progreso-encabezado').props.style).flexDirection).toBe('row');
+    const quinto = testRuntime.getByTestId('segmento-paso-5');
+    expect(quinto.props.accessibilityLabel).toBe('Paso 5, Paso 5, Completo');
+    expect(testRuntime.getTextContent(quinto)).toBe('5');
+    (quinto.props.onPress as () => void)();
+    expect(onIrAlPaso).toHaveBeenCalledWith(5);
+    (testRuntime.getByTestId('progreso-pasos').props.onPress as () => void)();
+    expect(onAbrirLista).toHaveBeenCalledOnce();
+  });
+
+  it('las acciones y el aviso de datos faltantes caben en una sola fila', () => {
+    rnTools.setWindowDimensions(923, 411);
+    testRuntime.render(BarraPasos, base({ totalFaltantes: 2, onIrAlSiguienteFaltante: vi.fn() }));
+    const fila = testRuntime.getByTestId('barra-pasos-una-fila');
+    expect(planos(fila.props.style).height).toBe(52);
+    for (const id of ['boton-paso-anterior', 'tira-faltantes', 'boton-guardar-borrador', 'boton-paso-siguiente']) {
+      expect(testRuntime.getByTestId(id)).toBeDefined();
+    }
+    expect(testRuntime.getTextContent(fila)).toContain('Faltan 2 datos por completar');
+  });
+
+  it('una tableta en horizontal conserva la disposición amplia', () => {
+    rnTools.setWindowDimensions(1280, 800);
+    testRuntime.render(BarraPasos, base());
+    expect(testRuntime.queryByTestId('barra-pasos-una-fila')).toBeNull();
+  });
+});

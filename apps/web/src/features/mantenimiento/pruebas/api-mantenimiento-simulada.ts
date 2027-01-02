@@ -293,7 +293,7 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
     }
     if (recurso[2] === 'clave') {
       if (!registro.usuario) {
-        return json(400, { statusCode: 400, message: 'El personal debe tener un nombre de usuario asignado antes de definir su clave' });
+        return json(400, { statusCode: 400, message: 'El personal debe tener un nombre de usuario asignado antes de definir su contraseña' });
       }
       return json(200, { id: registro.id, usuario: registro.usuario, mensaje: 'Clave actualizada correctamente' });
     }

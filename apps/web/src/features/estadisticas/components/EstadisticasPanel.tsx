@@ -244,7 +244,7 @@ export function EstadisticasPanel({ hoy }: Props) {
             />
             <Filtro
               id="est-rojo-proyecto"
-              etiqueta="Proyecto"
+              etiqueta="Sede"
               valor={rojo.proyectoId}
               opciones={[{ valor: TODOS, texto: 'Todos' }, ...proyectosRojo.map(([valor, texto]) => ({ valor, texto }))]}
               onCambiar={(proyectoId) => setRojo((r) => ({ ...r, proyectoId }))}

@@ -6,6 +6,7 @@ import { Button } from '../atoms/Button';
 import { Campo, ariaError } from './FormFields';
 import './confirm-dialog.css';
 import './dialogo-nuevo-texto.css';
+import { MENSAJE_CERRAR_VENTANA, confirmarSalida, useAvisarCambios } from '../../lib/cambios-sin-guardar';
 
 interface Props {
   titulo: string;
@@ -44,8 +45,10 @@ export function DialogoNuevoTexto({ titulo, etiqueta, mensajeVacio, textoGuardar
     };
   }, []);
 
+  useAvisarCambios(nombre.trim() !== '', id);
+
   function cerrar() {
-    if (!guardando) onCerrar();
+    if (!guardando) confirmarSalida(onCerrar, { ambito: id, mensaje: MENSAJE_CERRAR_VENTANA });
   }
 
   async function guardar(evento: FormEvent<HTMLFormElement>) {
@@ -105,7 +108,7 @@ export function DialogoNuevoTexto({ titulo, etiqueta, mensajeVacio, textoGuardar
           />
         </Campo>
         <div className="confirm-dialog__acciones">
-          <Button type="button" variant="secondary" disabled={guardando} onClick={cerrar}>Cancelar</Button>
+          <Button type="button" variant="secondary" disabled={guardando} onClick={onCerrar}>Cancelar</Button>
           <Button type="submit" disabled={guardando}>{guardando ? 'Guardando…' : textoGuardar}</Button>
         </div>
       </form>

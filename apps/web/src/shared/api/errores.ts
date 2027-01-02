@@ -54,7 +54,8 @@ interface CuerpoError {
 
 /** «Cliente con ID 3f0c… no encontrado» → «Cliente no encontrado»: el identificador interno no le dice nada a la persona. */
 const sinIdentificadores = (texto: string) =>
-  texto.replace(/ (?:con ID )?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '');
+  // La API conserva este texto porque la app instalada en los teléfonos lo reconoce.
+  texto.replace('ese nombre en el proyecto', 'ese nombre en la sede').replace(/ (?:con ID )?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '');
 
 function textoDe(cuerpo: CuerpoError | null): string | null {
   const mensaje = cuerpo?.message;

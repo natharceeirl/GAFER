@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe('App: acceso según la sesión del API', () => {
-  it('sin sesión muestra el ingreso con usuario y clave', () => {
+  it('sin sesión muestra el ingreso con usuario y contraseña', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'Ingreso al sistema' })).toBeInTheDocument();
@@ -268,6 +268,44 @@ describe('App: elegir en el menú la pantalla en la que ya se está (H-010)', ()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('«Cerrar sesión» y «Volver sin guardar» preguntan con un formulario a medias', async () => {
+    const cerrarSesion = () => fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    menu('Mantenimiento');
+    fireEvent.click(screen.getByRole('button', { name: 'Proveedores' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo proveedor/ }));
+    fireEvent.change(screen.getByLabelText(/Razón social/), { target: { value: 'Distribuidora Demo' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver sin guardar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    cerrarSesion();
+    expect(screen.getByRole('dialog', { name: 'Hay cambios sin guardar' })).toHaveAccessibleDescription('Si cierra la sesión se perderá lo que escribió.');
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText(/Razón social/)).toHaveValue('Distribuidora Demo');
+    expect(useSesion.getState().token).toBe('jwt');
+
+    cerrarSesion();
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(screen.getByRole('heading', { name: 'Ingreso al sistema' })).toBeInTheDocument();
+  });
+
+  it('si el servidor termina la sesión no pregunta, ni el aviso abierto reaparece al volver a entrar', async () => {
+    menu('Mantenimiento');
+    fireEvent.click(screen.getByRole('button', { name: 'Proveedores' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo proveedor/ }));
+    fireEvent.change(screen.getByLabelText(/Razón social/), { target: { value: 'Distribuidora Demo' } });
+    menu('Documentos');
+    expect(screen.getByRole('dialog', { name: 'Hay cambios sin guardar' })).toBeInTheDocument();
+
+    act(() => useSesion.getState().terminar('Su sesión terminó.'));
+    expect(screen.getByRole('heading', { name: 'Ingreso al sistema' })).toBeInTheDocument();
+    const cierre = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cierre);
+    expect(cierre.defaultPrevented).toBe(false);
+
+    act(() => useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR')));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('desde el alta de un cliente vuelve a la cartera', async () => {
     menu('Clientes');
     fireEvent.click(await screen.findByRole('button', { name: /Nuevo cliente|Alta rápida/ }));
@@ -280,6 +318,21 @@ describe('App: elegir en el menú la pantalla en la que ya se está (H-010)', ()
 describe('App: Mi cuenta', () => {
   beforeEach(() => {
     vi.mocked(asignarClavePersonal).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('con una contraseña a medio escribir pregunta antes de cerrar la ventana', () => {
+    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mi cuenta' }));
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'abc' } });
+    fireEvent.keyDown(screen.getByLabelText('Nueva contraseña'), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText('Nueva contraseña')).toHaveValue('abc');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios y personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Personal' })).toHaveAttribute('aria-current', 'true');
   });
 
   it('el Supervisor consulta su cuenta y cierra el diálogo con Escape', () => {
@@ -344,13 +397,13 @@ describe('App: Mi cuenta', () => {
     fireEvent.change(clave, { target: { value: 'Corta123' } });
     fireEvent.change(confirmacion, { target: { value: 'Corta123' } });
     fireEvent.click(guardar);
-    expect(clave).toHaveAccessibleDescription('La clave debe tener al menos 12 caracteres');
+    expect(clave).toHaveAccessibleDescription('La contraseña debe tener al menos 12 caracteres');
     expect(clave).toHaveFocus();
 
     const nuevaClave = 'Prueba-local-123';
     fireEvent.change(clave, { target: { value: nuevaClave } });
     fireEvent.click(guardar);
-    expect(confirmacion).toHaveAccessibleDescription('Las claves no coinciden.');
+    expect(confirmacion).toHaveAccessibleDescription('Las contraseñas no coinciden.');
     expect(asignarClavePersonal).not.toHaveBeenCalled();
 
     fireEvent.change(confirmacion, { target: { value: nuevaClave } });

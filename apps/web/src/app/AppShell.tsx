@@ -8,9 +8,9 @@ import { useSesion } from '../shared/api/sesion';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { LogoGafer } from '../shared/ui/atoms/LogoGafer';
 import { BotonTema } from '../shared/ui/atoms/BotonTema';
-import { ConfirmDialog } from '../shared/ui/molecules/ConfirmDialog';
+import { AvisoCambiosSinGuardar } from '../shared/ui/molecules/AvisoCambiosSinGuardar';
 import { ToastContainer } from '../shared/ui/molecules/ToastContainer';
-import { hayCambiosSinGuardar } from '../shared/lib/cambios-sin-guardar';
+import { confirmarSalida } from '../shared/lib/cambios-sin-guardar';
 import { useCoincideMedia } from '../shared/lib/use-coincide-media';
 import { useBarraLateral } from '../shared/lib/barra-lateral';
 import { NOMBRE_ROL, type Rol } from '../features/auth/model/roles';
@@ -118,8 +118,6 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
   const [aperturaPersonal, setAperturaPersonal] = useState(0);
   /** Cada elección del menú vuelve a la lista de la pantalla, aunque ya se esté en ella. */
   const [visita, setVisita] = useState(0);
-  /** Salida pedida con cambios sin guardar: espera la confirmación. */
-  const [salida, setSalida] = useState<{ continuar: () => void } | null>(null);
   const [disparadorCuenta, setDisparadorCuenta] = useState<HTMLButtonElement | null>(null);
   /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
   const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
@@ -143,12 +141,6 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
 
   const gruposVisibles = GRUPOS_MENU.filter((grupo) => !grupo.soloAdministrador || rol === 'ADMINISTRADOR');
 
-  /** Lo que lleva a otra parte pasa por aquí: con un formulario a medias, primero pregunta. */
-  function salirDeLaPantalla(continuar: () => void) {
-    if (hayCambiosSinGuardar()) setSalida({ continuar });
-    else continuar();
-  }
-
   function navegar(destino: Pantalla) {
     setVisita((visitas) => visitas + 1);
     setPantalla(destino);
@@ -162,8 +154,8 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
   }
 
   function abrirPersonal() {
-    setDisparadorCuenta(null);
-    salirDeLaPantalla(() => {
+    confirmarSalida(() => {
+      setDisparadorCuenta(null);
       navegar('MANTENIMIENTO');
       setSeccionMantenimiento('personal');
       setAperturaPersonal((aperturas) => aperturas + 1);
@@ -196,7 +188,7 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
                       title={plegado ? item.etiqueta : undefined}
                       onClick={() => {
                         alElegir?.();
-                        salirDeLaPantalla(() => navegar(item.id));
+                        confirmarSalida(() => navegar(item.id));
                       }}
                     >
                       <item.Icono size={18} aria-hidden="true" />
@@ -238,7 +230,10 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
             className="app-shell__salir"
             aria-label="Cerrar sesión"
             title={plegado ? 'Cerrar sesión' : undefined}
-            onClick={cerrarSesion}
+            onClick={() => {
+              alElegir?.();
+              confirmarSalida(cerrarSesion, { mensaje: 'Si cierra la sesión se perderá lo que escribió.' });
+            }}
           >
             <LogOut size={16} aria-hidden="true" />
             <span hidden={plegado}>Cerrar sesión</span>
@@ -360,19 +355,7 @@ function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
         ) : null}
         {pantalla === 'AUDITORIA' && rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
       </main>
-      <ConfirmDialog
-        abierto={salida !== null}
-        titulo="Hay cambios sin guardar"
-        mensaje="Si sale de esta pantalla se perderá lo que escribió."
-        etiquetaConfirmar="Descartar cambios"
-        etiquetaCancelar="Seguir editando"
-        variante="peligro"
-        onCancelar={() => setSalida(null)}
-        onConfirmar={() => {
-          setSalida(null);
-          salida?.continuar();
-        }}
-      />
+      <AvisoCambiosSinGuardar />
       {disparadorCuenta ? (
         <MiCuentaModal
           usuario={usuarioSesion}

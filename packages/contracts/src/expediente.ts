@@ -14,7 +14,7 @@ import { TipoServicioSchema, type TipoServicio } from './servicio';
  * - Filtros opcionales: proyecto (sede) y tipo de servicio.
  *
  * Carpeta de PDF:
- * - Los documentos del cliente con PDF definitivo (APROBADO o ENVIADO), con la ruta CLIENTE / PROYECTO / SERVICIO / AÑO.
+ * - Los documentos del cliente con PDF definitivo (APROBADO o ENVIADO), con la ruta CLIENTE / PROYECTO (sede) / SERVICIO / AÑO.
  * - El servicio sale de la inspección del INFORME, del servicio certificado del CERTIFICADO o de la visita del REPORTE.
  */
 
@@ -67,7 +67,7 @@ export const DocumentoCarpetaSchema = z.object({
   fecha: FechaSchema,
   proyectoNombre: z.string().nullable(),
   tipoServicio: TipoServicioSchema.nullable(),
-  /** CLIENTE / PROYECTO / SERVICIO / AÑO (`rutaCarpetaDocumento`). */
+  /** CLIENTE / PROYECTO (sede) / SERVICIO / AÑO (`rutaCarpetaDocumento`). */
   ruta: z.string(),
 });
 export type DocumentoCarpeta = z.infer<typeof DocumentoCarpetaSchema>;
@@ -79,7 +79,7 @@ export const CarpetaClienteResponseSchema = z.object({
 });
 export type CarpetaClienteResponse = z.infer<typeof CarpetaClienteResponseSchema>;
 
-/** Ruta de la carpeta de PDF (spec §3): CLIENTE / PROYECTO / SERVICIO / AÑO. */
+/** Ruta de la carpeta de PDF (spec §3): CLIENTE / PROYECTO (sede) / SERVICIO / AÑO. */
 export function rutaCarpetaDocumento(doc: { cliente: string; proyecto: string | null; tipoServicio: TipoServicio | null; fecha: string }): string {
-  return [doc.cliente, doc.proyecto ?? 'Sin proyecto', doc.tipoServicio ?? 'Sin servicio', doc.fecha.slice(0, 4)].join(' / ');
+  return [doc.cliente, doc.proyecto ?? 'Sin sede', doc.tipoServicio ?? 'Sin servicio', doc.fecha.slice(0, 4)].join(' / ');
 }

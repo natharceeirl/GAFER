@@ -12,7 +12,7 @@ export class ActivarProyectoUseCase {
   async execute(id: string): Promise<Proyecto> {
     const proyecto = await this.proyectoRepository.buscarPorId(id);
     if (!proyecto) {
-      throw new NotFoundException(`Sede/Proyecto con ID ${id} no encontrado`);
+      throw new NotFoundException(`Sede con ID ${id} no encontrada`);
     }
 
     proyecto.activar();

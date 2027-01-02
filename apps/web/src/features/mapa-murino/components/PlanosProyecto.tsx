@@ -55,7 +55,7 @@ export function PlanosProyecto({ proyectoId, rol, aura = true, onCambiarAura, on
     <>
       {activo ? (
         <div className="mapa-planos-barra">
-          <nav className="mapa-planos" aria-label="Planos del proyecto">
+          <nav className="mapa-planos" aria-label="Planos de la sede">
             {lista.map((p) => (
               <button
                 type="button"

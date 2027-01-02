@@ -25,7 +25,6 @@ interface Props {
   onRegistrar: (datos: DatosCliente, anticipacionAlertaDias: number) => void;
   onAgregarGiro?: (nuevoGiro: string) => Promise<void>;
   onCancelar?: () => void;
-  onCambioPendiente?: (pendiente: boolean) => void;
 }
 
 const ANTICIPACIONES = [15, 30, 45, 60, 90];
@@ -59,7 +58,6 @@ export function NuevoClientePage({
   onRegistrar,
   onAgregarGiro,
   onCancelar,
-  onCambioPendiente,
 }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosCliente>(inicial ?? INICIAL);
@@ -74,7 +72,6 @@ export function NuevoClientePage({
       const actual = datos[campo];
       return actual !== base[campo] && !(base[campo] === undefined && Array.isArray(actual) && actual.length === 0);
     });
-  useEffect(() => onCambioPendiente?.(cambioPendiente), [onCambioPendiente, cambioPendiente]);
   useAvisarCambios(cambioPendiente);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */

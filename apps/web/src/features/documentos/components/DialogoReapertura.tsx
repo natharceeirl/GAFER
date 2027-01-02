@@ -3,6 +3,7 @@ import { MOTIVO_TRANSICION_MAXIMO } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 /** Lo que el Administrador elige al reabrir: un motivo predefinido (spec §7.7) y, si hace falta, un detalle. */
 export interface MotivoReapertura {
@@ -31,6 +32,7 @@ export function DialogoReapertura({ enviando, ayuda, errorMotivo, onConfirmar, o
   const sinMotivos = catalogos.isSuccess && motivos.length === 0;
   const [motivoCatalogo, setMotivoCatalogo] = useState('');
   const [detalle, setDetalle] = useState('');
+  useCambiosSinGuardar([motivoCatalogo, detalle]);
   const [errorLocal, setErrorLocal] = useState<string | undefined>(undefined);
   const error = errorLocal ?? errorMotivo;
 

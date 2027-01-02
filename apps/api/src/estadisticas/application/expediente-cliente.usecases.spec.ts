@@ -61,7 +61,7 @@ describe('ObtenerCarpetaClienteUseCase (spec §3: CLIENTE – PROYECTO – SERVI
 
     expect(CarpetaClienteResponseSchema.parse(resultado)).toEqual(resultado);
     expect(resultado.codigoCorto).toBe('KAPPA');
-    expect(resultado.documentos.map((d) => d.ruta)).toEqual(['KAPPA / Planta Norte / DRT / 2026', 'KAPPA / Sin proyecto / Sin servicio / 2026']);
+    expect(resultado.documentos.map((d) => d.ruta)).toEqual(['KAPPA / Planta Norte / DRT / 2026', 'KAPPA / Sin sede / Sin servicio / 2026']);
   });
 
   it('responde 404 si el cliente no existe', async () => {

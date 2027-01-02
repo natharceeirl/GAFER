@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { MOTIVO_OBSERVACION_MINIMO, MOTIVO_TRANSICION_MAXIMO } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 /** Textos del formulario que pide el motivo de una transición. */
 export interface TextosDialogoMotivo {
@@ -37,6 +38,7 @@ interface Props {
 export function DialogoObservacion({ enviando, textos = TEXTOS_OBSERVACION, minimo = MOTIVO_OBSERVACION_MINIMO, errorMotivo, onConfirmar, onVolver }: Props) {
   const id = useId();
   const [motivo, setMotivo] = useState('');
+  useAvisarCambios(motivo.trim() !== '');
   const [errorLocal, setErrorLocal] = useState<string | undefined>(undefined);
   const error = errorLocal ?? errorMotivo;
 

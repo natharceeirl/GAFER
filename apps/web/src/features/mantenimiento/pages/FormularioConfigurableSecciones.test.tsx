@@ -10,6 +10,7 @@ import { useToasts } from '../../../shared/lib/toast';
 import { etiquetaTipoEquipo } from '../model/catalogos-etiquetas';
 import { catalogoApi, crearEstadoApi, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
 import { esperarToast } from '../../../shared/lib/toast-pruebas';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
 
 const fetchMock = vi.fn();
 
@@ -18,6 +19,7 @@ function montar(estado: EstadoApi, elemento: ReactNode) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       {elemento}
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
@@ -295,6 +297,7 @@ describe('CamposFormularioSeccion (§4.5)', () => {
     expect(nombre).toHaveFocus();
     fireEvent.change(nombre, { target: { value: 'Borrador' } });
     fireEvent.keyDown(nombre, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(nuevo).toHaveFocus();
 

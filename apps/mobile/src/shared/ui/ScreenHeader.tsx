@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
 import { Icono } from './Icono';
+import { usePantallaBaja } from './pantalla-baja';
 
 export interface ScreenHeaderProps {
   titulo: string;
@@ -17,11 +18,13 @@ export interface ScreenHeaderProps {
 
 /**
  * Cabecera verde única para todas las pantallas: respeta el área segura superior, botón "Volver" de al menos
- * 48 dp, título de una línea y subtítulo opcional.
+ * 48 dp, título de una línea y subtítulo opcional. En un celular girado ocupa solo el alto del botón, que va sin texto.
  */
-export const ScreenHeader: React.FC<ScreenHeaderProps> = ({ titulo, subtitulo, onVolver, derecha, testID }) => (
+export const ScreenHeader: React.FC<ScreenHeaderProps> = ({ titulo, subtitulo, onVolver, derecha, testID }) => {
+  const baja = usePantallaBaja();
+  return (
   <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe} testID={testID}>
-    <View style={styles.fila}>
+    <View style={[styles.fila, baja ? styles.filaBaja : null]}>
       {onVolver ? (
         <Pressable
           testID={testID ? `${testID}-volver` : undefined}
@@ -32,15 +35,15 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({ titulo, subtitulo, o
           hitSlop={TOKENS.hitSlop}
         >
           <Icono nombre="anterior" color={TOKENS.marcaInk} />
-          <Text style={styles.volverTexto}>Volver</Text>
+          {baja ? null : <Text style={styles.volverTexto}>Volver</Text>}
         </Pressable>
       ) : null}
-      <View style={styles.textos}>
-        <Text style={styles.titulo} numberOfLines={1} accessibilityRole="header">
+      <View style={[styles.textos, baja ? styles.textosBaja : null]}>
+        <Text style={[styles.titulo, baja ? styles.textoFlexible : null]} numberOfLines={1} accessibilityRole="header">
           {titulo}
         </Text>
         {subtitulo ? (
-          <Text style={styles.subtitulo} numberOfLines={1}>
+          <Text style={[styles.subtitulo, baja ? styles.textoFlexible : null]} numberOfLines={1}>
             {subtitulo}
           </Text>
         ) : null}
@@ -48,7 +51,8 @@ export const ScreenHeader: React.FC<ScreenHeaderProps> = ({ titulo, subtitulo, o
       {derecha ? <View style={styles.derecha}>{derecha}</View> : null}
     </View>
   </SafeAreaView>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   safe: {
@@ -62,6 +66,9 @@ const styles = StyleSheet.create({
     paddingVertical: TOKENS.esp.sm,
     minHeight: TOKENS.toquePrincipal,
   },
+  filaBaja: { minHeight: TOKENS.toque, paddingVertical: 0 },
+  textosBaja: { flexDirection: 'row', alignItems: 'baseline', gap: TOKENS.esp.sm },
+  textoFlexible: { flexShrink: 1 },
   volver: {
     minWidth: TOKENS.toque,
     minHeight: TOKENS.toque,

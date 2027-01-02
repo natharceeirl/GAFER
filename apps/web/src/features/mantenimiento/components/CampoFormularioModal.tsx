@@ -18,6 +18,7 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo } from '../../../shared/ui/molecules/FormFields';
 import { useActualizarCampoPersonalizado, useCrearCampoPersonalizado } from '../api/use-formulario-configurable';
 import { AccionTabla } from './AccionTabla';
+import { MENSAJE_CERRAR_VENTANA, confirmarSalida, useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   campo: CampoPersonalizado | null;
@@ -70,8 +71,10 @@ export function CampoFormularioModal({ campo, campos, disparador, onCerrar }: Pr
     setBorrador((anterior) => ({ ...anterior, [clave]: valor }));
   }
 
+  useCambiosSinGuardar(borrador, id);
+
   function cerrar() {
-    if (!guardando) onCerrar();
+    if (!guardando) confirmarSalida(onCerrar, { ambito: id, mensaje: MENSAJE_CERRAR_VENTANA });
   }
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
@@ -189,7 +192,7 @@ export function CampoFormularioModal({ campo, campos, disparador, onCerrar }: Pr
           )}
         </Bloque>
         <div className="mant-campo-modal__acciones">
-          <Button type="button" variant="secondary" disabled={guardando} onClick={cerrar}>Cancelar</Button>
+          <Button type="button" variant="secondary" disabled={guardando} onClick={onCerrar}>Cancelar</Button>
           <Button type="submit" disabled={guardando}>
             {guardando ? 'Guardando…' : campo ? 'Guardar cambios' : 'Agregar campo'}
           </Button>

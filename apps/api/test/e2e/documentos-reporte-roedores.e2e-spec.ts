@@ -459,7 +459,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
 
     const sinRegistro = await generar({ proyectoId });
     expect(sinRegistro.status).toBe(409);
-    expect(sinRegistro.body.message).toBe('El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino');
+    expect(sinRegistro.body.message).toBe('La sede todavía no tiene visitas con estaciones registradas en su mapa murino');
     const visitaVacia = await crearVisita('2026-05-01');
     expect((await generar({ proyectoId, visitaId: visitaVacia })).status).toBe(409);
 

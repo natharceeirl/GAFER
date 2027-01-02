@@ -1,6 +1,7 @@
-import { useId, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '../../../shared/ui/atoms/Button';
 import './pasos-alta-rapida.css';
+import { confirmarSalida } from '../../../shared/lib/cambios-sin-guardar';
 
 /**
  * Pasos del alta rápida. El plano es el paso 4, opcional y solo para desratización: se anuncia desde el inicio para
@@ -24,18 +25,16 @@ function contador(paso: (typeof PASOS)[number]['paso']) {
 
 interface Props {
   paso: (typeof PASOS)[number]['paso'];
-  cambiosPendientes?: boolean;
   onVolverLista?: () => void;
   onVerExpediente?: () => void;
   enviando?: boolean;
   children: ReactNode;
 }
 
-export function PasosAltaRapida({ paso, cambiosPendientes = false, onVolverLista, onVerExpediente, enviando = false, children }: Props) {
-  const dialogo = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  const confirmarSalida = cambiosPendientes || paso === 2 || paso === 3 || paso === 'plano';
-
+export function PasosAltaRapida({ paso, onVolverLista, onVerExpediente, enviando = false, children }: Props) {
+  const mensaje = paso === 1
+    ? 'Si sale del alta rápida se perderá lo que escribió.'
+    : 'Si sale del alta rápida se conservará lo que ya registró y se perderá lo que no guardó.';
   return (
     <div className="alta-rapida">
       <header className="alta-rapida__encabezado">
@@ -61,23 +60,11 @@ export function PasosAltaRapida({ paso, cambiosPendientes = false, onVolverLista
         </nav>
         {onVolverLista ? (
           <div className="alta-rapida__acciones">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={enviando}
-              onClick={(e) => {
-                if (confirmarSalida) {
-                  e.currentTarget.focus();
-                  dialogo.current?.showModal();
-                } else {
-                  onVolverLista();
-                }
-              }}
-            >
+            <Button type="button" variant="secondary" disabled={enviando} onClick={() => confirmarSalida(onVolverLista, { mensaje })}>
               Volver a la lista de clientes
             </Button>
             {onVerExpediente ? (
-              <Button type="button" variant="secondary" onClick={onVerExpediente} disabled={enviando}>
+              <Button type="button" variant="secondary" onClick={() => confirmarSalida(onVerExpediente, { mensaje })} disabled={enviando}>
                 Ver expediente
               </Button>
             ) : null}
@@ -85,24 +72,6 @@ export function PasosAltaRapida({ paso, cambiosPendientes = false, onVolverLista
         ) : null}
       </header>
       {children}
-      {onVolverLista && confirmarSalida ? (
-        <dialog ref={dialogo} className="alta-rapida__dialogo" aria-labelledby={`${id}-titulo`} aria-describedby={`${id}-detalle`}>
-          <h2 id={`${id}-titulo`}>¿Salir del alta rápida?</h2>
-          <p id={`${id}-detalle`}>
-            {paso === 1
-              ? 'Perderá los datos que aún no ha guardado.'
-              : 'Se conservará lo que ya registró y se perderán los datos sin guardar.'}
-          </p>
-          <div className="alta-rapida__acciones">
-            <Button type="button" variant="secondary" onClick={() => dialogo.current?.close()}>
-              Seguir con el alta
-            </Button>
-            <Button type="button" onClick={onVolverLista}>
-              Salir a la lista
-            </Button>
-          </div>
-        </dialog>
-      ) : null}
     </div>
   );
 }

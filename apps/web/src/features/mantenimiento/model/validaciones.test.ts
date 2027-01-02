@@ -128,12 +128,12 @@ describe('validarClaveNueva (misma política que el API: 12 a 128 caracteres)', 
   });
 
   it('rechaza claves de menos de 12 o más de 128 caracteres', () => {
-    expect(validarClaveNueva('corta', 'corta').clave).toBe('La clave debe tener al menos 12 caracteres');
+    expect(validarClaveNueva('corta', 'corta').clave).toBe('La contraseña debe tener al menos 12 caracteres');
     const larga = 'x'.repeat(129);
-    expect(validarClaveNueva(larga, larga).clave).toBe('La clave admite hasta 128 caracteres');
+    expect(validarClaveNueva(larga, larga).clave).toBe('La contraseña admite hasta 128 caracteres');
   });
 
   it('avisa si la confirmación no coincide', () => {
-    expect(validarClaveNueva('Clave-Segura-2026', 'Clave-Segura-2025')).toEqual({ confirmacion: 'Las claves no coinciden.' });
+    expect(validarClaveNueva('Clave-Segura-2026', 'Clave-Segura-2025')).toEqual({ confirmacion: 'Las contraseñas no coinciden.' });
   });
 });

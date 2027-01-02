@@ -66,7 +66,7 @@ export function HistorialServicios({ clienteId, proyectos, abiertoInicial = fals
             />
             <Filtro
               id="hist-proyecto"
-              etiqueta="Proyecto"
+              etiqueta="Sede"
               valor={consulta.proyectoId ?? TODOS}
               opciones={[{ valor: TODOS, texto: 'Todos' }, ...proyectos.map((p) => ({ valor: p.id, texto: p.nombre }))]}
               onCambiar={(v) => filtrar({ proyectoId: v || undefined })}

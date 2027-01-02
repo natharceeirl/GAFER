@@ -257,7 +257,7 @@ export function NuevoProyectoPage({
               id="pro-monto-presupuestado"
               label="Monto presupuestado (opcional)"
               error={visibles.montoPresupuestado}
-              ayuda="Monto referencial del proyecto. Puede dejarse vacío si la facturación es externa."
+              ayuda="Monto referencial de la sede. Puede dejarse vacío si la facturación es externa."
             >
               <input
                 {...ariaError('pro-monto-presupuestado', visibles.montoPresupuestado)}

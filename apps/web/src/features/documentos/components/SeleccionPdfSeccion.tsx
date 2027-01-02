@@ -21,6 +21,8 @@ import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocu
 import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
 import './contenido-informe.css';
 import { toast } from '../../../shared/lib/toast';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
+import { AMBITO_CONTENIDO } from '../model/edicion-contenido';
 
 type Momento = (iso: string) => string;
 
@@ -101,6 +103,7 @@ interface FormularioProps {
 
 function Formulario({ documentoId, edicion, momento, onCancelar, onGuardado }: FormularioProps) {
   const [f, setF] = useState<FormularioSeleccion>(() => formularioSeleccion(edicion));
+  useCambiosSinGuardar(f, AMBITO_CONTENIDO);
   const guardar = useGuardarSeleccionPdf(documentoId);
   const error = mensajeError(guardar.error);
   const { maximo } = edicion.fotos;

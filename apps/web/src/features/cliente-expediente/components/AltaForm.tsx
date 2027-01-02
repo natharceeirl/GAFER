@@ -4,6 +4,7 @@ import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { LeyendaObligatorios } from '../../../shared/ui/molecules/FormFields';
 import './alta-form.css';
+import { confirmarSalida } from '../../../shared/lib/cambios-sin-guardar';
 
 interface AltaFormLayoutProps {
   code: string;
@@ -88,7 +89,7 @@ export function AltaFormLayout({
         meta={meta}
         action={
           mostrarVolver && onCancelar ? (
-            <button type="button" className="alta-page__volver" onClick={onCancelar} disabled={enviando}>
+            <button type="button" className="alta-page__volver" onClick={() => confirmarSalida(onCancelar)} disabled={enviando}>
               <ArrowLeft size={16} aria-hidden="true" />
               Volver sin guardar
             </button>

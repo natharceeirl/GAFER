@@ -45,7 +45,7 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
     try {
       await asignarClave.mutateAsync({ id: persona.id, clave });
       setConClave(null);
-      toast.exito(`Clave de ${nombreCompleto(persona)} actualizada. Ya puede iniciar sesión con ella.`);
+      toast.exito(`Contraseña de ${nombreCompleto(persona)} actualizada. Ya puede iniciar sesión con ella.`);
     } catch {
       // El error queda en el diálogo de la clave, junto al campo.
     }
@@ -65,7 +65,7 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
     <div className="mant-seccion mant-seccion--tabla">
       <div className="mant-barra">
         <p className="mant-barra__texto">
-          Cada persona inicia sesión con su usuario: registre o edite a la persona y luego asigne o cambie su clave con «Asignar clave».
+          Cada persona inicia sesión con su usuario: registre o edite a la persona y luego asigne o cambie su contraseña con «Asignar contraseña».
         </p>
         <Button type="button" variant="primary" onClick={onNuevo}>
           Nueva persona
@@ -106,7 +106,7 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
                   <AccionTabla icono={Pencil} etiqueta={`Editar a ${nombre}`} disabled={ocupado} onClick={() => onEditar(p)} />
                   <AccionTabla
                     icono={KeyRound}
-                    etiqueta={`Asignar clave a ${nombre}`}
+                    etiqueta={`Asignar contraseña a ${nombre}`}
                     titulo={p.usuario ? undefined : 'Primero asígnele un usuario con «Editar».'}
                     disabled={ocupado || !p.usuario}
                     onClick={(evento) => abrirClave(p, evento.currentTarget)}

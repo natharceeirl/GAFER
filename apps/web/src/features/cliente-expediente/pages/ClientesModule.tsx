@@ -47,6 +47,7 @@ import { guardarArchivo } from '../../documentos/model/descarga';
 import type { Rol } from '../../auth/model/roles';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { toast } from '../../../shared/lib/toast';
+import { confirmarSalida } from '../../../shared/lib/cambios-sin-guardar';
 
 type Vista =
   | { tipo: 'lista' }
@@ -99,7 +100,6 @@ export function ClientesModule({
         ? { tipo: 'expediente', clienteId: clienteInicial, aviso: null }
         : { tipo: 'lista' },
   );
-  const [cambiosClientePendientes, setCambiosClientePendientes] = useState(false);
   const hoy = fechaLocal();
   /** El API entrega insumos y equipos solo a Administrador y Técnico: el Supervisor no los consulta. */
   const puedeLeerCatalogos = rol === 'ADMINISTRADOR';
@@ -180,10 +180,12 @@ export function ClientesModule({
     ]) {
       mutacion.reset();
     }
-    setCambiosClientePendientes(false);
     registroServicios.current.guardados = [];
     setVista(siguiente);
   }
+
+  /** Lo que se elige en el expediente cierra el motivo que se esté escribiendo. */
+  const salirA = (siguiente: Vista) => confirmarSalida(() => irA(siguiente));
 
   /** Agrega un texto a un catálogo sin salir del formulario; si falla, el diálogo queda abierto con el motivo. */
   async function registrarItem(id: 'giros' | 'distritos', item: string, confirmacion: string) {
@@ -359,7 +361,7 @@ export function ClientesModule({
 
   if (vista.tipo === 'alta-cliente' && puedeDarDeAlta) {
     return (
-      <PasosAltaRapida paso={1} cambiosPendientes={cambiosClientePendientes} onVolverLista={volverLista} enviando={crear.isPending}>
+      <PasosAltaRapida paso={1} onVolverLista={volverLista} enviando={crear.isPending}>
         <NuevoClientePage
           giros={giros}
           enviando={crear.isPending}
@@ -367,7 +369,6 @@ export function ClientesModule({
           errorGeneral={erroresAlta?.general}
           onRegistrar={registrarCliente}
           onAgregarGiro={registrarGiro}
-          onCambioPendiente={setCambiosClientePendientes}
         />
       </PasosAltaRapida>
     );
@@ -647,17 +648,17 @@ export function ClientesModule({
         errorDescarga={descargarPdf.isError ? mensajeDeError(descargarPdf.error) : null}
         puedeDarDeAlta={puedeDarDeAlta}
         aviso={vista.tipo === 'expediente' ? vista.aviso : null}
-        onVolver={() => irA({ tipo: 'lista' })}
-        onEditarFicha={() => irA({ tipo: 'editar-cliente', clienteId: cliente.id })}
-        onNuevoProyecto={() => irA({ tipo: 'nuevo-proyecto', clienteId: cliente.id })}
-        onEditarProyecto={(proyectoId) => irA({ tipo: 'editar-proyecto', clienteId: cliente.id, proyectoId })}
+        onVolver={() => salirA({ tipo: 'lista' })}
+        onEditarFicha={() => salirA({ tipo: 'editar-cliente', clienteId: cliente.id })}
+        onNuevoProyecto={() => salirA({ tipo: 'nuevo-proyecto', clienteId: cliente.id })}
+        onEditarProyecto={(proyectoId) => salirA({ tipo: 'editar-proyecto', clienteId: cliente.id, proyectoId })}
         onCambiarEstadoProyecto={cambiarEstadoProyecto}
-        onNuevoServicio={(proyectoId) => irA({ tipo: 'nuevo-servicio', clienteId: cliente.id, proyectoId })}
-        onEditarServicio={(proyectoId, servicioId) => irA({ tipo: 'editar-servicio', clienteId: cliente.id, proyectoId, servicioId })}
+        onNuevoServicio={(proyectoId) => salirA({ tipo: 'nuevo-servicio', clienteId: cliente.id, proyectoId })}
+        onEditarServicio={(proyectoId, servicioId) => salirA({ tipo: 'editar-servicio', clienteId: cliente.id, proyectoId, servicioId })}
         onCambiarEstadoServicio={cambiarEstadoServicio}
         onCambiarEstadoTrabajo={cambiarTrabajo}
         errorEstadoTrabajo={erroresEstadoTrabajo}
-        onAbrirMapaMurino={() => onAbrirMapaMurino(cliente.id)}
+        onAbrirMapaMurino={() => confirmarSalida(() => onAbrirMapaMurino(cliente.id))}
       />
     );
   }

@@ -6,6 +6,8 @@ import { useSesion } from '../../../shared/api/sesion';
 import { useToasts } from '../../../shared/lib/toast';
 import { detalleApi, ID_DOC, json } from '../pruebas/api-documentos-simulada';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
+import { hayCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const INSUMO = '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e5f';
 const inspeccionId = 'a1111111-1111-4111-8111-111111111111';
@@ -65,15 +67,19 @@ function simular(datos: EdicionContenidoInforme, guardar: (cuerpo: unknown) => R
   });
 }
 
-function montar(rol: 'SUPERVISOR' | 'ADMINISTRADOR' = 'SUPERVISOR', editarContenidoAlAbrir = false) {
+function montar(rol: 'SUPERVISOR' | 'ADMINISTRADOR' = 'SUPERVISOR', editarContenidoAlAbrir = false, onVolver: () => void = () => undefined) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DocumentoDetailPage id={ID_DOC} rol={rol} onVolver={() => undefined} editarContenidoAlAbrir={editarContenidoAlAbrir} />
+      <DocumentoDetailPage id={ID_DOC} rol={rol} onVolver={onVolver} editarContenidoAlAbrir={editarContenidoAlAbrir} />
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
 
 const llamadasPut = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+
+const aviso = () => screen.queryByRole('dialog', { name: 'Hay cambios sin guardar' });
+const responder = (boton: 'Seguir editando' | 'Descartar cambios') => fireEvent.click(screen.getByRole('button', { name: boton }));
 
 describe('Corrección del contenido del informe', () => {
   beforeEach(() => {
@@ -216,6 +222,66 @@ describe('Corrección del contenido del informe', () => {
     expect(await within(formulario).findByRole('alert')).toHaveTextContent(mensaje);
     expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
     expect(within(formulario).getByLabelText('Áreas atendidas')).toHaveValue('Cocina');
+  });
+
+  it('H-028: pregunta antes de volver a Documentos con correcciones sin guardar', async () => {
+    simular(edicion());
+    const onVolver = vi.fn();
+    montar('ADMINISTRADOR', true, onVolver);
+    const areas = await screen.findByLabelText('Áreas atendidas');
+    fireEvent.change(areas, { target: { value: 'Cocina' } });
+    expect(hayCambiosSinGuardar()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    expect(aviso()).toBeInTheDocument();
+    responder('Seguir editando');
+    expect(onVolver).not.toHaveBeenCalled();
+    expect(areas).toHaveValue('Cocina');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    responder('Descartar cambios');
+    expect(onVolver).toHaveBeenCalledOnce();
+  });
+
+  it('H-028: sin cambios, o después de guardar, vuelve sin preguntar', async () => {
+    simular(edicion(), () => json(200, edicion({ version: 4 })));
+    const onVolver = vi.fn();
+    montar('ADMINISTRADOR', true, onVolver);
+    const areas = await screen.findByLabelText('Áreas atendidas');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    expect(onVolver).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(areas, { target: { value: 'Cocina' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar correcciones' }));
+    await waitFor(() => expect(areas).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    expect(aviso()).toBeNull();
+    expect(onVolver).toHaveBeenCalledTimes(2);
+  });
+
+  it('H-028: aprobar con correcciones sin guardar también las perdería: pregunta antes', async () => {
+    simular(edicion());
+    montar('ADMINISTRADOR', true);
+    const areas = await screen.findByLabelText('Áreas atendidas');
+    fireEvent.change(areas, { target: { value: 'Cocina' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar documento' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar aprobación' }));
+    expect(aviso()).toHaveAccessibleDescription('Si aprueba el documento ahora se perderán las correcciones que no guardó.');
+    responder('Seguir editando');
+    expect(areas).toHaveValue('Cocina');
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')).toBe(false);
+  });
+
+  it('H-028: el motivo de una observación a medio escribir cuenta como cambio sin guardar', async () => {
+    simular(edicion());
+    montar('ADMINISTRADOR');
+    fireEvent.click(await screen.findByRole('button', { name: 'Observar documento' }));
+    expect(hayCambiosSinGuardar()).toBe(false);
+    fireEvent.change(screen.getByLabelText('Motivo de la observación'), { target: { value: 'Falta el lote' } });
+    expect(hayCambiosSinGuardar()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(aviso()).toBeNull();
+    expect(hayCambiosSinGuardar()).toBe(false);
   });
 
   it('cancelar descarta lo escrito sin guardar', async () => {

@@ -19,10 +19,12 @@ export function traducirErrorDeBase(error: unknown): unknown {
   const e = error as { code?: string; constraint?: string };
   switch (e?.constraint) {
     case 'planos_limite_por_proyecto':
-      return new LimiteMapaExcedidoError(`Un proyecto admite hasta ${LIMITES_MAPA.planosPorProyecto} planos`);
+      return new LimiteMapaExcedidoError(`Una sede admite hasta ${LIMITES_MAPA.planosPorProyecto} planos`);
     case 'mapa_estaciones_limite_por_plano':
       return new LimiteMapaExcedidoError(`Un plano admite hasta ${LIMITES_MAPA.estacionesPorPlano} estaciones (numeradas del 1 al ${LIMITES_MAPA.estacionesPorPlano})`);
     case 'uq_plano_proyecto_nombre':
+      // Las versiones de la app hasta la 0.9.0 reconocen este texto para reintentar con otro nombre: no cambiarlo. La web
+      // lo muestra con «sede».
       return new ConflictoMapaError('Ya existe un plano con ese nombre en el proyecto');
     case 'planos_pkey':
       return new ConflictoMapaError('Ya existe un plano con ese identificador');
@@ -31,7 +33,7 @@ export function traducirErrorDeBase(error: unknown): unknown {
     case 'mapa_visita_inmutable':
       return new ConflictoMapaError('La visita está en revisión: su mapa no se puede modificar');
     case 'mapa_visita_mismo_proyecto':
-      return new ConflictoMapaError('La visita y el plano no son del mismo proyecto');
+      return new ConflictoMapaError('La visita y el plano no son de la misma sede');
     case 'fk_mapa_visita_estacion':
       // Solo ocurre si otra transacción registró el mismo id de estación en otro plano entre la verificación y el alta.
       return new ConflictoMapaError('Una de las estaciones ya pertenece a otro plano');

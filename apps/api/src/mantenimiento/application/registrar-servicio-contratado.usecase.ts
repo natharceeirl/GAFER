@@ -22,7 +22,7 @@ export class RegistrarServicioContratadoUseCase {
   async execute(command: RegistrarServicioContratadoCommand): Promise<ServicioContratado> {
     const proyecto = await this.proyectoRepository.buscarPorId(command.proyectoId);
     if (!proyecto) {
-      throw new NotFoundException(`No se encontró la sede/proyecto con ID: ${command.proyectoId}`);
+      throw new NotFoundException(`No se encontró la sede con ID: ${command.proyectoId}`);
     }
 
     if (proyecto.getEstado() !== 'ACTIVO') {

@@ -77,10 +77,10 @@ export class MapaRepositoryMemory implements MapaRepository {
     }
     const delProyecto = [...this.planos.values()].filter((p) => p.proyectoId === plano.proyectoId);
     if (delProyecto.some((p) => p.nombre === plano.nombre)) {
-      throw new ConflictoMapaError(`Ya existe un plano llamado "${plano.nombre}" en el proyecto`);
+      throw new ConflictoMapaError(`Ya existe un plano llamado "${plano.nombre}" en la sede`);
     }
     if (delProyecto.length >= LIMITES_MAPA.planosPorProyecto) {
-      throw new LimiteMapaExcedidoError(`Un proyecto admite hasta ${LIMITES_MAPA.planosPorProyecto} planos`);
+      throw new LimiteMapaExcedidoError(`Una sede admite hasta ${LIMITES_MAPA.planosPorProyecto} planos`);
     }
     this.planos.set(plano.id, structuredClone(plano));
   }
@@ -146,7 +146,7 @@ export class MapaRepositoryMemory implements MapaRepository {
     if (visita.estadoCampo === 'EN_REVISION') {
       throw new ConflictoMapaError(`La visita ${visitaId} está en revisión: su mapa no se puede modificar`);
     }
-    if (visita.proyectoId !== plano.proyectoId) throw new ConflictoMapaError('La visita y el plano no son del mismo proyecto');
+    if (visita.proyectoId !== plano.proyectoId) throw new ConflictoMapaError('La visita y el plano no son de la misma sede');
 
     const historial = (await this.historialDelPlano(planoId)).filter((v) => v.id !== visitaId);
     const nuevos = decidir(historial);

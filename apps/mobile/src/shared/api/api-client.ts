@@ -45,7 +45,7 @@ export class ApiError extends Error {
 }
 
 export class CredencialesInvalidasError extends ApiError {
-  constructor(mensaje = 'Usuario o clave incorrectos') {
+  constructor(mensaje = 'Usuario o contraseña incorrectos') {
     super(mensaje, 401);
     this.name = 'CredencialesInvalidasError';
   }
@@ -239,7 +239,7 @@ export class MobileApiClient {
 
       if (response.status === 401) {
         throw new CredencialesInvalidasError(
-          errorData?.message || 'Usuario o clave incorrectos',
+          errorData?.message || 'Usuario o contraseña incorrectos',
         );
       }
 

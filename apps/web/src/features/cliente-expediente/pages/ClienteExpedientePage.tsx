@@ -29,6 +29,7 @@ import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import './cliente-expediente-page.css';
 import { MenuAcciones } from '../../../shared/ui/molecules/MenuAcciones';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
+import { confirmarSalida } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   cliente: ClienteFila;
@@ -214,6 +215,11 @@ export function ClienteExpedientePage({
     cambiarPestana(PESTANAS[destino].id, evento.currentTarget);
   }
 
+  /** Elegir otra acción cierra el motivo que se esté escribiendo. */
+  function elegirAccion(servicioId: string, accion: AccionEstadoTrabajo, titulo: string) {
+    confirmarSalida(() => void aplicarAccion(servicioId, accion, titulo), { mensaje: 'Si elige otra acción se perderá el motivo que escribió.' });
+  }
+
   async function aplicarAccion(servicioId: string, accion: AccionEstadoTrabajo, titulo: string) {
     if (accion.pideMotivo) {
       setConfirmando({ servicioId, accion, titulo });
@@ -384,7 +390,7 @@ export function ClienteExpedientePage({
         ) : null}
 
         <FoldPanel
-          label={cargandoProyectos || errorProyectos ? 'Proyectos activos' : `Proyectos activos (${proyectosActivos.length})`}
+          label={cargandoProyectos || errorProyectos ? 'Sedes activas' : `Sedes activas (${proyectosActivos.length})`}
           defaultOpen
           accion={puedeDarDeAlta ? <Button variant="secondary" tamano="chico" onClick={onNuevoProyecto}>Nueva sede</Button> : null}
         >
@@ -478,7 +484,7 @@ export function ClienteExpedientePage({
                                       etiqueta: accion.pideMotivo ? `${accion.etiqueta} servicio` : accion.etiqueta,
                                       icono: ICONO_ACCION[accion.id],
                                       disabled: cambiandoEstado,
-                                      onElegir: () => void aplicarAccion(s.id, accion, `${accion.etiqueta} servicio ${s.tipoServicio} en ${p.nombre}`),
+                                      onElegir: () => elegirAccion(s.id, accion, `${accion.etiqueta} servicio ${s.tipoServicio} en ${p.nombre}`),
                                     })),
                                     s.estado === 'ACTIVO'
                                       ? {
@@ -526,7 +532,7 @@ export function ClienteExpedientePage({
         </FoldPanel>
 
         {!cargandoProyectos && !errorProyectos && proyectosInactivos.length > 0 && (
-          <FoldPanel label={`Proyectos inactivos (${proyectosInactivos.length})`}>
+          <FoldPanel label={`Sedes inactivas (${proyectosInactivos.length})`}>
             <ul className="expediente-proyectos">
               {proyectosInactivos.map((p) => (
                 <li key={p.id} className="expediente-proyecto expediente-proyecto--inactivo">

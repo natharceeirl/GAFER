@@ -48,6 +48,8 @@ import {
   ultimaObservacion,
 } from '../model/documento-mapper';
 import './documento-detail-page.css';
+import { confirmarSalida, useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
+import { AMBITO_CONTENIDO } from '../model/edicion-contenido';
 
 interface DocumentoDetailPageProps {
   id: string;
@@ -153,6 +155,9 @@ export function DocumentoDetailPage({
   const [error, setError] = useState<string | null>(null);
   const [errorMotivo, setErrorMotivo] = useState<string | undefined>(undefined);
   const [vistaInforme, setVistaInforme] = useState<{ id: string; verPdf: boolean } | null>(null);
+  useAvisarCambios(accion === 'aprobar' && motivo.trim() !== '');
+  /** Ver otro documento cierra este; después de emitir o crear uno se abre sin preguntar. */
+  const verOtroDocumento = onAbrirDocumento && ((otro: string) => confirmarSalida(() => onAbrirDocumento(otro)));
   const pagina = useAltoCabecera();
   const confirmacion = useRef<HTMLDivElement>(null);
 
@@ -165,7 +170,7 @@ export function DocumentoDetailPage({
   const hoy = fechaLocal();
   const momento = (iso: string) => fechaHoraCorta(iso, hoy);
 
-  const volver = <Volver onVolver={onVolver} />;
+  const volver = <Volver onVolver={() => confirmarSalida(onVolver)} />;
 
   if (consulta.isPending) {
     return (
@@ -515,7 +520,10 @@ export function DocumentoDetailPage({
                     <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
                       Cancelar
                     </Button>
-                    <Button variant="primary" onClick={() => void cambiarEstado('APROBADO', 'Documento aprobado.', motivo)} disabled={transicionar.isPending}>
+                    <Button variant="primary" onClick={() => confirmarSalida(
+                      () => void cambiarEstado('APROBADO', 'Documento aprobado.', motivo),
+                      { ambito: AMBITO_CONTENIDO, mensaje: 'Si aprueba el documento ahora se perderán las correcciones que no guardó.' },
+                    )} disabled={transicionar.isPending}>
                       Confirmar aprobación
                     </Button>
                   </div>
@@ -581,8 +589,8 @@ export function DocumentoDetailPage({
               observado={doc.estado === 'OBSERVADO'}
               hoy={hoy}
               regenerando={regenerarReporte.isPending}
-              onCorregirInforme={onCorregirInforme}
-              onAbrirInforme={onAbrirDocumento}
+              onCorregirInforme={onCorregirInforme && ((informe) => confirmarSalida(() => onCorregirInforme(informe)))}
+              onAbrirInforme={verOtroDocumento}
               onRegenerar={regenerar}
             />
           ) : null}
@@ -627,7 +635,7 @@ export function DocumentoDetailPage({
             accionEmision={accion === 'certificarEnSeccion' ? formularioCertificado : emitirCertificado && accion === null ? (
               <Button variant="primary" onClick={() => abrir('certificarEnSeccion')}>Emitir certificado</Button>
             ) : null}
-            onAbrirDocumento={onAbrirDocumento}
+            onAbrirDocumento={verOtroDocumento}
           />
 
           <div className="documento-info__secundario">

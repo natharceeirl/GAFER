@@ -4,6 +4,9 @@ import {
   type ContenidoEditableInforme,
 } from '@gafer/contracts';
 
+/** Formularios que cambian lo que dirá el PDF (contenido, anexos y fotografías): aprobar los cierra. */
+export const AMBITO_CONTENIDO = 'contenido-del-documento';
+
 /** Insumo tal como se edita: los números y fechas como texto de los controles. */
 export interface InsumoFormulario {
   insumoId: string;

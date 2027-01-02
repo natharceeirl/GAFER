@@ -2,7 +2,7 @@ import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { StatusBadge } from '../../../../shared/ui';
+import { StatusBadge, usePantallaBaja } from '../../../../shared/ui';
 import { estadoAvancePaso } from '../../model/formulario-campo';
 import { BarraPasos } from './BarraPasos';
 import { ETIQUETA_AVANCE, textoEstadoPaso, type EstadoPaso, type ResumenPaso } from './tipos';
@@ -25,7 +25,8 @@ export interface ProgresoPasosProps {
 }
 
 /**
- * Encabezado de progreso con acceso a la lista detallada y una barra de navegación directa.
+ * Encabezado de progreso con acceso a la lista detallada y una barra de navegación directa: una debajo de otra o, en un
+ * celular girado, en la misma fila.
  */
 export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
   pasoActual,
@@ -38,21 +39,22 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
   onCerrarLista,
   onIrAlPaso,
 }) => {
+  const baja = usePantallaBaja();
   const totalPasos = pasos.length;
   const tituloActual = pasos.find((p) => p.numero === pasoActual)?.titulo ?? '';
 
   return (
-    <View style={styles.progreso}>
+    <View testID="progreso-encabezado" style={[styles.progreso, baja ? styles.progresoBajo : null]}>
       <Pressable
         testID="progreso-pasos"
         onPress={onAbrirLista}
-        style={({ pressed }) => [styles.franja, pressed ? styles.franjaPresionada : null]}
+        style={({ pressed }) => [styles.franja, baja ? styles.franjaBaja : null, pressed ? styles.franjaPresionada : null]}
         accessibilityRole="button"
         accessibilityLabel={`Paso ${pasoActual} de ${totalPasos}, ${tituloActual}. Ver pasos`}
         accessibilityState={{ expanded: listaAbierta }}
       >
         <View style={styles.franjaTextos}>
-          <Text testID="progreso-pasos-texto" style={styles.franjaTexto} numberOfLines={2}>
+          <Text testID="progreso-pasos-texto" style={styles.franjaTexto} numberOfLines={baja ? 1 : 2}>
             {`Paso ${pasoActual} de ${totalPasos} · ${tituloActual}`}
           </Text>
           <Text style={styles.franjaAccion}>Ver pasos</Text>
@@ -130,6 +132,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: TOKENS.esp.lg,
     paddingVertical: TOKENS.esp.sm,
   },
+  progresoBajo: { flexDirection: 'row', alignItems: 'center' },
+  franjaBaja: { flex: 1, paddingVertical: 0 },
   franjaPresionada: { backgroundColor: TOKENS.panel },
   franjaTextos: {
     flexDirection: 'row',

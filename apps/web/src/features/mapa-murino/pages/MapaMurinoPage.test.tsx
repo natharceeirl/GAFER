@@ -18,6 +18,7 @@ import {
   visitaApi,
 } from '../pruebas/api-mapa-simulada';
 import { esperarToast } from '../../../shared/lib/toast-pruebas';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
 
 const fetchMock = vi.fn();
 const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
@@ -64,6 +65,7 @@ function montar(rol = 'ADMINISTRADOR', seleccion: SeleccionMapa | null = null, o
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       <MapaMurinoPage seleccion={seleccion} onSeleccionar={onSeleccionar} rol={rol} />
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
@@ -241,7 +243,7 @@ describe('MapaMurinoPage', () => {
     await screen.findByText('Visita 2 de 2');
     fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
     await screen.findByText('Visita 1 de 2');
-    const barra = screen.getByRole('navigation', { name: 'Planos del proyecto' }).parentElement!;
+    const barra = screen.getByRole('navigation', { name: 'Planos de la sede' }).parentElement!;
     expect(within(barra).getByRole('button', { name: '+ Plano' })).toBeInTheDocument();
     fireEvent.click(await within(barra).findByRole('button', { name: 'Generar reporte de roedores (visita del 1 oct 2026)' }));
 
@@ -449,6 +451,26 @@ describe('MapaMurinoPage', () => {
     expect(await screen.findByText(/Este plano todavía no tiene estaciones/)).toBeInTheDocument();
   });
 
+  it('H-028: con un plano nuevo a medias pregunta antes de cambiar de sede', async () => {
+    const otra = { ...sede, id: 'f2222222-2222-4222-8222-222222222222', nombre: 'PLANTA_NORTE' };
+    simular({}, { sedes: [sede, otra] });
+    const onSeleccionar = vi.fn();
+    montar('ADMINISTRADOR', { clienteId: CLIENTE_ID, proyectoId: PROYECTO_ID }, onSeleccionar);
+    const elegirNorte = () => {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Sede' }), { target: { value: 'NORTE' } });
+      fireEvent.click(screen.getByRole('option', { name: 'PLANTA_NORTE' }));
+    };
+    fireEvent.click(await screen.findByRole('button', { name: /^(\+ Plano|Nuevo plano)$/ }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'Almacén' } });
+    elegirNorte();
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    expect(onSeleccionar).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Almacén');
+    elegirNorte();
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(onSeleccionar).toHaveBeenCalledWith({ clienteId: CLIENTE_ID, proyectoId: otra.id });
+  });
+
   it.each([
     { nombre: 'fondo.png', tipo: 'image/png' },
     { nombre: 'fondo.jpg', tipo: 'image/jpeg' },
@@ -531,7 +553,7 @@ describe('MapaMurinoPage', () => {
     fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'Planta baja' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un plano con ese nombre en el proyecto');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un plano con ese nombre en la sede');
     expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Planta baja');
   });
 

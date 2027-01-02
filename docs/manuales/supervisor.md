@@ -40,7 +40,7 @@ El Supervisor trabaja solo desde la web. Los técnicos operadores trabajan desde
 Para ingresar:
 
 1. Abrir la dirección web del sistema en el navegador.
-2. En la pantalla **Ingreso al sistema**, escribir el **Usuario** y la **Clave**.
+2. En la pantalla **Ingreso al sistema**, escribir el **Usuario** y la **Contraseña**.
 3. Pulsar **Ingresar**. El botón se activa solo cuando ambos campos tienen contenido.
 
 Al ingresar se abre el **Panel de control**. El nombre de usuario y el rol (**Supervisor**) aparecen en la parte inferior del menú lateral.
@@ -72,7 +72,7 @@ El menú lateral muestra las siguientes opciones para el Supervisor:
 
 La opción **Auditoría** no aparece para el Supervisor: es exclusiva del Administrador.
 
-Elegir en el menú la sección en la que ya se está vuelve a su lista (por ejemplo, desde un expediente o desde un formulario de Mantenimiento). Si hay un formulario con datos sin guardar, el sistema pregunta antes de salir: **Seguir editando** o **Descartar cambios**.
+Elegir en el menú la sección en la que ya se está vuelve a su lista (por ejemplo, desde un expediente o desde un formulario de Mantenimiento). Si hay datos sin guardar en un formulario, una corrección de informe, una programación o un texto de catálogo, el sistema pregunta antes de salir por el menú, con un botón de volver o con **Cerrar sesión**: **Seguir editando** o **Descartar cambios**. Al cerrar o recargar la pestaña, el aviso es el del navegador.
 
 Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a verlo, pulsar **Mostrar menú** ( »). El sistema recuerda esta preferencia para cada usuario.
 
@@ -377,7 +377,7 @@ El panel tiene cinco pestañas.
 
 ### 7.2 Estadísticas
 
-Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Proyecto**).
+Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Sede**).
 
 ### 7.3 DRT
 
@@ -389,7 +389,7 @@ Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próx
 
 ### 7.5 Control de actividades
 
-Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico**, **Cliente**, **Proyecto** (las sedes del cliente elegido), **Tipo de servicio** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico**, **Cliente**, **Sede** (las sedes del cliente elegido), **Tipo de servicio** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
 
 Si la fecha **Hasta** es anterior a **Desde**, se muestra **Indique un período válido: la fecha final no puede ser anterior a la inicial.**
 
@@ -405,7 +405,7 @@ Para consultar un cliente:
 2. Buscar por razón social, código o RUC en el buscador. Para ordenar, pulsar los encabezados **Cliente** o **Vencimiento**.
 3. Pulsar un cliente para abrir su expediente.
 
-El expediente muestra la **Ficha del cliente**, la numeración del último informe y reporte, los **Proyectos activos** (sedes con sus servicios y estado de trabajo) y, si contrata desratización, el panel **Programa de control de roedores** con el botón **Abrir Mapa Murino**.
+El expediente muestra la **Ficha del cliente**, la numeración del último informe y reporte, las **Sedes activas** (con sus servicios y estado de trabajo) y, si contrata desratización, el panel **Programa de control de roedores** con el botón **Abrir Mapa Murino**.
 
 Para volver a la lista, pulsar **← Volver a la cartera**.
 
@@ -458,7 +458,7 @@ Estas acciones están reservadas al **Administrador**:
 - Consultar o exportar la **Auditoría** (la opción no aparece en el menú).
 - Crear, editar, activar o desactivar **clientes, sedes y servicios**, y cambiar el estado de trabajo de un servicio.
 - Registrar **entradas de stock** y definir **umbrales mínimos** en el inventario.
-- Gestionar **Insumos**, **Equipos** y **Personal** en Mantenimiento (usuarios, claves, altas y bajas).
+- Gestionar **Insumos**, **Equipos** y **Personal** en Mantenimiento (usuarios, contraseñas, altas y bajas).
 - Modificar **Empresa y firma** (datos de la empresa, licencia, firma del Director Técnico y resolución sanitaria).
 - Editar el catálogo **Motivos de modificación**.
 - Editar las **Etiquetas de códigos** (presentaciones de insumo, tipos de equipo y tipos de cebo) y sus opciones personalizadas, y los **Campos del formulario**.
@@ -501,7 +501,7 @@ Escribir un motivo más detallado. El técnico lo leerá para saber qué corregi
 **No aparece el botón «Ubicar estaciones en la imagen».**
 Verificar que el plano tenga imagen y que se esté viendo la **Última visita**.
 
-**Al generar el reporte de roedores aparece «El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino».**
+**Al generar el reporte de roedores aparece «La sede todavía no tiene visitas con estaciones registradas en su mapa murino».**
 La sede aún no tiene visitas con estaciones. El técnico debe registrarlas desde la app antes de generar el reporte.
 
 **Al generar el reporte de roedores aparece «Ya existe un reporte de roedores de la visita del …».**
@@ -523,13 +523,13 @@ El servicio, la sede o el cliente está inactivo. Consultarlo con el Administrad
 Elegir otro técnico o dejar la visita **Sin titular**.
 
 **«Su sesión venció. Ingrese nuevamente.»**
-Volver a ingresar con usuario y clave.
+Volver a ingresar con usuario y contraseña.
 
 **«Su usuario fue desactivado…» o «Su acceso fue actualizado…»**
 El Administrador cambió la cuenta. Si fue desactivada, comunicarse con el Administrador; si no, ingresar de nuevo (con la contraseña nueva, si la cambió).
 
 **«Credenciales inválidas»**
-Revisar el usuario y la clave. Si el problema continúa, pedir al Administrador que verifique la cuenta.
+Revisar el usuario y la contraseña. Si el problema continúa, pedir al Administrador que verifique la cuenta.
 
 **«El usuario se encuentra inactivo»**
 La cuenta fue desactivada. Comunicarse con el Administrador.

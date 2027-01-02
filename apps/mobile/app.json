@@ -20,6 +20,7 @@
       ]
     },
     "plugins": [
+      "./plugins/con-cambios-de-pantalla",
       "expo-sqlite",
       "@react-native-community/datetimepicker",
       [

@@ -47,6 +47,7 @@ PostgreSQL 16. El esquema se define con SQL plano en `infra/migrations/` y la AP
 | 029 | `029_seleccion_pdf_informe` | Anexos y fotografías elegidos para el PDF del informe antes de aprobarlo (spec §4, §6.1, §9). Sin fila, el PDF lleva todos los anexos y las primeras 20 fotografías por orden de captura. Cada cambio queda en `auditoria_eventos` (`SELECCIONAR_CONTENIDO_PDF`). Además, `certificados_saneamiento.fecha_emision`: fechas de emisión y vencimiento ingresadas al emitir el certificado (spec §4, §7.3); los anteriores conservan `vigente_hasta = fecha_servicio + vigencia_dias` |
 | 044 | `044_sesion_valida_desde` | `personal.sesion_valida_desde`: la API rechaza las sesiones emitidas antes. Se escribe al desactivar o reactivar, cambiar el cargo o la contraseña |
 | 045 | `045_fecha_modificacion` | `updated_at` de los registros de Mantenimiento cambia con cada edición |
+| 046 | `046_fecha_modificacion_inspecciones` | Lo mismo para `inspecciones`: también cambia al cerrar desde la app. Requiere la 045 |
 
 ## Tablas protegidas por triggers
 
@@ -66,7 +67,7 @@ La base, no solo la API, impide modificar estos datos. Un intento lanza una exce
 | `mapa_visita_estaciones` | `trg_proteger_mapa_visita` (008) | El mapa de una visita en revisión no se modifica |
 | `planos_imagen_ubicaciones` | `trg_ubicacion_sobre_imagen_vigente` (015) | Solo se ubican estaciones sobre la imagen vigente |
 | `planos` | `trg_limitar_planos_por_proyecto` (008) | Máximo 20 planos por proyecto |
-| `clientes`, `proyectos`, `servicios_contratados`, `insumos`, `equipos`, `personal` | `trg_<tabla>_updated_at` (045) | `updated_at` toma la fecha actual en cada edición, salvo que el cambio la escriba |
+| `clientes`, `proyectos`, `servicios_contratados`, `insumos`, `equipos`, `personal`, `inspecciones` | `trg_<tabla>_updated_at` (045; `inspecciones`, 046) | `updated_at` toma la fecha actual en cada edición, salvo que el cambio la escriba |
 
 Consecuencia práctica: los datos de estas tablas no se «limpian» con DELETE. Para descartar una base de prueba, recréela.
 

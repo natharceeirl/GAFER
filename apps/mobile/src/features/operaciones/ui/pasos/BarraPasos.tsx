@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Icono } from '../../../../shared/ui';
+import { Button, esPantallaBaja, Icono, usePantallaBaja } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { estadoAvancePaso } from '../../model/formulario-campo';
@@ -50,9 +50,10 @@ const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
   onIrAlPaso,
 }) => {
   const { width, fontScale } = useWindowDimensions();
+  const baja = usePantallaBaja();
   const completo = cabeEstadoCompleto(width, pasos.length, fontScale);
   return (
-    <View style={styles.pasos}>
+    <View style={[styles.pasos, baja ? styles.pasosBajos : null]}>
       {pasos.map((paso) => {
         const actual = paso.numero === pasoActual;
         const estado = estadoAvancePaso(paso);
@@ -78,7 +79,8 @@ const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
               <Text style={styles.numeroPaso}>{paso.numero}</Text>
               <Icono nombre={icono} tamano="sm" color={colorEstado} />
             </View>
-            <Text style={[styles.estadoPaso, { color: colorEstado }]}>{completo ? etiqueta.texto : etiqueta.abreviado}</Text>
+            {/* En un celular girado queda el ícono de color; el nombre accesible siempre dice el estado. */}
+            {baja ? null : <Text style={[styles.estadoPaso, { color: colorEstado }]}>{completo ? etiqueta.texto : etiqueta.abreviado}</Text>}
           </Pressable>
         );
       })}
@@ -93,7 +95,8 @@ const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
  * - Separa el spinner de "Guardar borrador" del de "Finalizar".
  * - Se colapsa a una tira compacta "Listo · ocultar teclado" mientras se escribe.
  * - Celular: una sola fila de 56 dp [Anterior] [Guardar] [Siguiente | Finalizar]; el aviso de guardado flota sobre la
- *   barra unos segundos (el "Paso X de N" ya figura en la barra de pasos de arriba). Tablet: dos filas, como antes.
+ *   barra unos segundos (el "Paso X de N" ya figura en la barra de pasos de arriba). Girado, la misma fila más baja y
+ *   con el aviso de datos faltantes dentro de ella. Tablet: dos filas, como antes.
  */
 const BarraAcciones: React.FC<BarraPasosProps> = ({
   pasoActual,
@@ -115,6 +118,8 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
   const [tecladoAbierto, setTecladoAbierto] = useState(false);
   const { width, height } = useWindowDimensions();
   const celular = disposicionRecorrido(width, height) === 'celular';
+  const baja = esPantallaBaja(width, height);
+  const unaFila = celular || baja;
 
   useEffect(() => {
     const subShow = Keyboard?.addListener?.('keyboardDidShow', () => setTecladoAbierto(true));
@@ -153,7 +158,7 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
       iconoAlFinal
       onPress={onSiguiente}
       variante="primario"
-      style={celular ? styles.celularSiguiente : styles.botonSiguiente}
+      style={unaFila ? styles.celularSiguiente : styles.botonSiguiente}
     />
   ) : (
     <Button
@@ -167,7 +172,7 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
       cargando={finalizando}
       variante="primario"
       style={
-        celular
+        unaFila
           ? totalFaltantes > 0
             ? styles.celularFinalizarPendiente
             : styles.celularFinalizar
@@ -187,15 +192,32 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
         icono="anterior"
         onPress={onAnterior}
         variante="secundario"
-        style={celular ? styles.celularAnterior : styles.botonAnterior}
+        style={unaFila ? styles.celularAnterior : styles.botonAnterior}
       />
     ) : (
-      <View style={celular ? styles.celularAnterior : styles.espacioAnterior} />
+      <View style={unaFila ? styles.celularAnterior : styles.espacioAnterior} />
     );
+
+  const tiraFaltantes =
+    totalFaltantes > 0 && onIrAlSiguienteFaltante ? (
+      <Pressable
+        testID="tira-faltantes"
+        style={({ pressed }) => [styles.tiraFaltantes, baja && styles.tiraEnFila, pressed && styles.controlPresionado]}
+        onPress={onIrAlSiguienteFaltante}
+        accessibilityRole="button"
+        accessibilityLabel={`${totalFaltantes === 1 ? 'Falta 1 dato' : `Faltan ${faltantesTexto} datos`}. Ir al siguiente campo faltante`}
+      >
+        <Text style={styles.textoTiraFaltantes} numberOfLines={1}>
+          {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${faltantesTexto} datos por completar`}
+        </Text>
+        <Text style={styles.accionTiraFaltantes} numberOfLines={1}>{etiquetaIrAFaltante}</Text>
+        <Icono nombre="siguiente" tamano="sm" color={TOKENS.rojo} />
+      </Pressable>
+    ) : null;
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.barraSegura}>
-      {celular && mensajeGuardado ? (
+      {unaFila && mensajeGuardado ? (
         <View pointerEvents="none" style={styles.toqueGuardado}>
           <Icono nombre="confirmar" tamano="sm" color={TOKENS.verdeInk} />
           <Text
@@ -208,25 +230,12 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
           </Text>
         </View>
       ) : null}
-      {totalFaltantes > 0 && onIrAlSiguienteFaltante ? (
-        <Pressable
-          testID="tira-faltantes"
-          style={({ pressed }) => [styles.tiraFaltantes, pressed && styles.controlPresionado]}
-          onPress={onIrAlSiguienteFaltante}
-          accessibilityRole="button"
-          accessibilityLabel={`${totalFaltantes === 1 ? 'Falta 1 dato' : `Faltan ${faltantesTexto} datos`}. Ir al siguiente campo faltante`}
-        >
-          <Text style={styles.textoTiraFaltantes} numberOfLines={1}>
-            {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${faltantesTexto} datos por completar`}
-          </Text>
-          <Text style={styles.accionTiraFaltantes} numberOfLines={1}>{etiquetaIrAFaltante}</Text>
-          <Icono nombre="siguiente" tamano="sm" color={TOKENS.rojo} />
-        </Pressable>
-      ) : null}
+      {baja ? null : tiraFaltantes}
 
-      {celular ? (
-        <View testID="barra-pasos-una-fila" style={styles.filaCelular}>
+      {unaFila ? (
+        <View testID="barra-pasos-una-fila" style={baja ? [styles.filaCelular, styles.filaBaja] : styles.filaCelular}>
           {botonAnterior}
+          {baja ? tiraFaltantes : null}
           <Pressable
             testID="boton-guardar-borrador"
             style={({ pressed }) => [
@@ -423,6 +432,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'right',
   },
+  pasosBajos: { flexWrap: 'nowrap', paddingBottom: 0, paddingVertical: 2 },
+  filaBaja: { height: 52 },
+  tiraEnFila: { flex: 1.6, paddingVertical: 0, borderBottomWidth: 0, borderRadius: TOKENS.radiusSm },
   filaCelular: {
     height: 56,
     flexDirection: 'row',
