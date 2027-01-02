@@ -7,6 +7,7 @@ import { useSedeInicial } from '../api/use-mapa';
 import { CargandoMapa, ErrorLecturaMapa } from '../components/EstadoConsultaMapa';
 import { PlanosProyecto } from '../components/PlanosProyecto';
 import './mapa-murino-page.css';
+import { confirmarSalida } from '../../../shared/lib/cambios-sin-guardar';
 
 export interface SeleccionMapa {
   clienteId: string;
@@ -49,7 +50,7 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol, onAbrirDocumento
           opciones={lista.map((c) => ({ valor: c.id, etiqueta: `${c.codigoCorto} · ${c.razonSocial}` }))}
           valor={cliente.id}
           onChange={(clienteId) => {
-            if (clienteId && clienteId !== cliente.id) onSeleccionar({ clienteId });
+            if (clienteId && clienteId !== cliente.id) confirmarSalida(() => onSeleccionar({ clienteId }));
           }}
         />
       </div>
@@ -62,7 +63,7 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol, onAbrirDocumento
           valor={sede?.id ?? ''}
           disabled={!sede || sedes.isError}
           onChange={(proyectoId) => {
-            if (proyectoId && proyectoId !== sede?.id) onSeleccionar({ clienteId: cliente.id, proyectoId });
+            if (proyectoId && proyectoId !== sede?.id) confirmarSalida(() => onSeleccionar({ clienteId: cliente.id, proyectoId }));
           }}
         />
       </div>
@@ -84,7 +85,7 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol, onAbrirDocumento
         rol={rol}
         aura={aura}
         onCambiarAura={setAura}
-        onAbrirDocumento={onAbrirDocumento}
+        onAbrirDocumento={onAbrirDocumento && ((id) => confirmarSalida(() => onAbrirDocumento(id)))}
       />
     );
   }

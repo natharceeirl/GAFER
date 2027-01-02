@@ -10,7 +10,7 @@ export type OrigenCliente = z.infer<typeof OrigenClienteSchema>;
 
 export const LoginRequestSchema = z.object({
   usuario: z.string().min(1, 'El usuario es obligatorio').describe('Nombre de usuario en el sistema'),
-  clave: z.string().min(1, 'La clave es obligatoria').describe('Contraseña o clave de acceso'),
+  clave: z.string().min(1, 'La contraseña es obligatoria').describe('Contraseña de acceso'),
   cliente: OrigenClienteSchema.optional().default('web').describe('Cliente origen de la solicitud (web o mobile)'),
 });
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
@@ -41,9 +41,9 @@ export type CodigoSesionTerminada = z.infer<typeof CodigoSesionTerminadaSchema>;
 /** Política mínima de clave al crearla o cambiarla; el login no la exige para no revelar la política. */
 export const ClaveNuevaSchema = z
   .string()
-  .min(12, 'La clave debe tener al menos 12 caracteres')
-  .max(128, 'La clave admite hasta 128 caracteres')
-  .describe('Contraseña o clave de acceso de al menos 12 caracteres');
+  .min(12, 'La contraseña debe tener al menos 12 caracteres')
+  .max(128, 'La contraseña admite hasta 128 caracteres')
+  .describe('Contraseña de acceso de al menos 12 caracteres');
 
 
 /** Alta o actualización de un usuario con clave desde la línea de comandos (`db:crear-usuario`). */

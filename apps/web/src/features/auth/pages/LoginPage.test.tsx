@@ -30,7 +30,7 @@ function montar() {
 
 function completar(usuario: string, clave: string) {
   fireEvent.change(screen.getByLabelText('Usuario'), { target: { value: usuario } });
-  fireEvent.change(screen.getByLabelText('Clave'), { target: { value: clave } });
+  fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: clave } });
   fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
 }
 

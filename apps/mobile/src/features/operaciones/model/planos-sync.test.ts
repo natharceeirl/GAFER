@@ -167,10 +167,10 @@ describe('Cola de planos creados en el teléfono', () => {
     expect(api.crearPlano).toHaveBeenCalledTimes(1);
   });
 
-  it('409 por nombre repetido en el proyecto: reintenta con un sufijo y conserva la foto local', async () => {
+  it.each(['el proyecto', 'la sede'])('409 por nombre repetido en %s: reintenta con un sufijo y conserva la foto local', async (lugar) => {
     await crear();
     const api = apiFalsa();
-    api.crearPlano.mockRejectedValueOnce(new ApiError('Ya existe un plano con ese nombre en el proyecto', 409));
+    api.crearPlano.mockRejectedValueOnce(new ApiError(`Ya existe un plano con ese nombre en ${lugar}`, 409));
 
     const r = await sincronizarPlanosLocales({ repo, fs, api });
     expect(r.listos).toEqual([PLANO]);

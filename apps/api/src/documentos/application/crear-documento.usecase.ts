@@ -100,7 +100,7 @@ export class CrearDocumentoUseCase {
       throw new BadRequestException(`La inspección ${inspeccion.codigo} pertenece a otro cliente`);
     }
     if (proyectoId && proyectoId !== inspeccion.proyectoId) {
-      throw new BadRequestException(`La inspección ${inspeccion.codigo} pertenece a otro proyecto`);
+      throw new BadRequestException(`La inspección ${inspeccion.codigo} pertenece a otra sede`);
     }
     if (inspeccion.estado === 'BORRADOR') {
       throw new ConflictException(`La inspección ${inspeccion.codigo} aún no está cerrada: no puede tener documento`);

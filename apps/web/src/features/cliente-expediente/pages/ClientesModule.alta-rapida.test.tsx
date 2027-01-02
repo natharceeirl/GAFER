@@ -7,6 +7,7 @@ import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
 import { cuerpoDe, estadoSoloCliente, llamadasA, sedeEjemplo, simularApiExpediente, type EstadoSimulado } from '../pruebas/api-expediente-simulada';
 import { esperarToast } from '../../../shared/lib/toast-pruebas';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
 
 const fetchMock = vi.fn();
 
@@ -28,6 +29,7 @@ function montar(estado: EstadoSimulado, { rol = 'ADMINISTRADOR', iniciarEnAltaRa
         onProgramarVisita={onProgramarVisita}
         iniciarEnAltaRapida={iniciarEnAltaRapida}
       />
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
@@ -55,7 +57,7 @@ function pulsar(boton: HTMLElement) {
 
 const pasoActual = () => screen.getByRole('navigation', { name: 'Alta rápida de cliente' });
 const volverLista = () => screen.getByRole('button', { name: 'Volver a la lista de clientes' });
-const confirmarSalida = () => screen.getByRole('dialog', { name: '¿Salir del alta rápida?' });
+const confirmarSalida = () => screen.getByRole('dialog', { name: 'Hay cambios sin guardar' });
 
 function comprobarPaso(numero: number, nombre: string, titulo: string) {
   const indicador = pasoActual();
@@ -260,12 +262,12 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     escribir('Razón social', 'Muestra');
 
     fireEvent.click(volverLista());
-    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Seguir con el alta' }));
+    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Seguir editando' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Razón social')).toHaveValue('Muestra');
 
     fireEvent.click(volverLista());
-    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Salir a la lista' }));
+    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Descartar cambios' }));
     expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
   });
@@ -293,8 +295,16 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     await screen.findByRole('heading', { name: 'Nueva sede' });
     expect(screen.getByRole('button', { name: 'Ver expediente' })).toBeEnabled();
 
+    // Con la sede a medias pregunta; sin nada escrito sale directo.
+    escribir('Nombre de la sede o local', 'planta');
     fireEvent.click(volverLista());
-    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Salir a la lista' }));
+    expect(confirmarSalida()).toHaveAccessibleDescription('Si sale del alta rápida se conservará lo que ya registró y se perderá lo que no guardó.');
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' }));
+    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText('Nombre de la sede o local')).toHaveValue('PLANTA');
+    escribir('Nombre de la sede o local', '');
+    fireEvent.click(volverLista());
 
     expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Ver expediente de Muestra Alimentos S.A.C.' })).toBeInTheDocument();

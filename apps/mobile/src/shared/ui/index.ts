@@ -12,3 +12,4 @@ export * from './ScreenHeader';
 export * from './Icono';
 export * from './AvisoBreve';
 export * from './DialogoConfirmacion';
+export * from './pantalla-baja';

@@ -8,7 +8,7 @@ import { validarProyecto, type DatosProyecto, type Errores } from '../model/vali
 import { NOMBRE_SEDE_PRINCIPAL, sedePrincipalDe, type UbicacionSede } from '../model/alta-rapida';
 import type { ClienteFila } from '../model/cliente-fila';
 import './pasos-alta-rapida.css';
-import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
+import { confirmarSalida, useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   cliente: ClienteFila;
@@ -50,7 +50,8 @@ export function PasoSedeAltaRapida({
 }: Props) {
   const [sinSedes, setSinSedes] = useState(false);
   const [ubicacion, setUbicacion] = useState<UbicacionSede>({ distrito: '', provincia: 'Arequipa', departamento: 'Arequipa' });
-  useCambiosSinGuardar(ubicacion);
+  // Con la opción marcada se ven estos campos; sin ella, el formulario completo avisa de los suyos.
+  useAvisarCambios(sinSedes && (ubicacion.distrito !== '' || ubicacion.provincia !== 'Arequipa' || ubicacion.departamento !== 'Arequipa'));
   const [intentado, setIntentado] = useState(false);
   const opcionRef = useRef<HTMLInputElement>(null);
   const reenfocarOpcion = useRef(false);
@@ -89,8 +90,14 @@ export function PasoSedeAltaRapida({
         checked={sinSedes}
         disabled={enviando}
         onChange={(e) => {
-          reenfocarOpcion.current = true;
-          setSinSedes(e.target.checked);
+          const marcada = e.target.checked;
+          const cambiar = () => {
+            reenfocarOpcion.current = true;
+            setSinSedes(marcada);
+          };
+          // Los datos de ubicación se conservan al desmarcarla; el formulario completo, no.
+          if (marcada) confirmarSalida(cambiar, { mensaje: 'Si marca esta opción se perderá lo que escribió de la sede.' });
+          else cambiar();
         }}
       />
       <span>La empresa no tiene sedes</span>

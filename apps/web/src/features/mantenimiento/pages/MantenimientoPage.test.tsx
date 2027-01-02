@@ -313,7 +313,7 @@ describe('MantenimientoPage', () => {
 
       irA('Personal');
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva persona' }));
-      expect(screen.getByText(/La clave se asigna después de guardar/)).toBeInTheDocument();
+      expect(screen.getByText(/La contraseña se asigna después de guardar/)).toBeInTheDocument();
       escribir('DNI', '45892312');
       escribir('Nombres', 'Marco Antonio');
       escribir('Apellidos', 'Ponce Quispe');

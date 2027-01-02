@@ -4,6 +4,7 @@ import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { useActualizarVinculosCatalogo } from '../api/use-catalogos-texto';
 import { toast } from '../../../shared/lib/toast';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const nombresServicios = (v: VinculoItemCatalogo | undefined) => (v?.servicios ?? []).map((t) => NOMBRES_TIPO_SERVICIO[t]);
 
@@ -31,6 +32,8 @@ interface PanelVinculosProps {
   item: string;
   /** Hallazgos que se pueden vincular (solo en acciones correctivas); `null` en hallazgos. */
   hallazgos: readonly string[] | null;
+  /** Tarjeta del catálogo: al abrir otra acción pregunta si hay marcas sin guardar. */
+  ambito: string;
   onCerrar: () => void;
 }
 
@@ -40,10 +43,11 @@ const alternar = <T,>(lista: readonly T[], valor: T) => (lista.includes(valor) ?
  * §7.7 — en qué tipos de servicio se ofrece un hallazgo o una acción correctiva y, en una acción, a qué hallazgos
  * responde. Sin nada marcado, el texto se ofrece siempre.
  */
-export function PanelVinculos({ catalogo, item, hallazgos, onCerrar }: PanelVinculosProps) {
+export function PanelVinculos({ catalogo, item, hallazgos, ambito, onCerrar }: PanelVinculosProps) {
   const actual = catalogo.vinculos?.[item];
   const [servicios, setServicios] = useState<TipoServicio[]>(actual?.servicios ?? []);
   const [marcados, setMarcados] = useState<string[]>(actual?.hallazgos ?? []);
+  useCambiosSinGuardar([[...servicios].sort(), [...marcados].sort()], ambito);
   const guardar = useActualizarVinculosCatalogo();
   const id = useId();
 

@@ -218,6 +218,38 @@ describe('Recorrido de estaciones', () => {
       expect(direccion()).toBe('column');
     });
 
+    it('al agregar un plano, el motivo por el que falló la cámara se lee dentro del recuadro (H-033)', async () => {
+      vi.useRealTimers();
+      const abrir = () => { presionar('recorrido-plano-activo'); presionar('mapa-nuevo-plano'); };
+      const error = 'Se requiere permiso de cámara para fotografiar el plano.';
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)], { errorPlano: error, onCrearPlano: vi.fn(async () => null) }).p);
+      abrir();
+      // Un error anterior a esta apertura no se muestra.
+      expect(testRuntime.queryByTestId('mapa-form-plano-error')).toBeNull();
+      (testRuntime.getByTestId('mapa-nombre-plano').props.onChangeText as (t: string) => void)('Almacén');
+      presionar('mapa-plano-camara');
+      await new Promise((listo) => setTimeout(listo, 0));
+      expect(texto('mapa-form-plano-error')).toBe(error);
+      presionar('mapa-plano-cancelar');
+      abrir();
+      expect(testRuntime.queryByTestId('mapa-form-plano-error')).toBeNull();
+    });
+
+    it('celular girado: botones solo con ícono y, en Editar, el tipo de estación en la misma fila (H-032)', () => {
+      rnTools.setWindowDimensions(923, 411);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      for (const [id, etiqueta] of [['boton-vista', 'Ver como lista'], ['boton-editar', 'Editar plano'], ['boton-leyenda', 'Abrir la leyenda del mapa']]) {
+        const boton = testRuntime.getByTestId(id);
+        expect(boton.props.accessibilityLabel).toBe(etiqueta);
+        expect(testRuntime.getTextContent(boton)).toBe('');
+      }
+      presionar('boton-editar');
+      const fila = testRuntime.getByTestId('barra-editando');
+      expect(descendientes(fila).some((n) => String(n.props.testID).startsWith('tipo-nuevo-'))).toBe(true);
+      expect(descendientes(fila).some((n) => n.props.testID === 'modo-listo')).toBe(true);
+      expect(testRuntime.queryByTestId('titulo-nueva-estacion')).toBeNull();
+    });
+
     it('celular apaisado usa las dos columnas; 767 dp vertical sigue siendo celular', () => {
       rnTools.setWindowDimensions(800, 400);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);

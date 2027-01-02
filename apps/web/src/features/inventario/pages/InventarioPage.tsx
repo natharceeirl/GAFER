@@ -21,6 +21,7 @@ import { CeldaUmbral } from '../components/CeldaUmbral';
 import { TablaMovimientos } from '../components/TablaMovimientos';
 import './inventario-page.css';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { MENSAJE_CERRAR_VENTANA, confirmarSalida, useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 interface InventarioPageProps {
   rol: Rol;
@@ -32,6 +33,7 @@ type AlertaSinConversion = Extract<AlertaInventario, { tipo: 'CONSUMO_SIN_CONVER
 type AlertaInsuficiente = Extract<AlertaInventario, { tipo: 'STOCK_INSUFICIENTE' }>;
 
 type CampoEntrada = keyof DatosEntrada;
+const AMBITO_ENTRADA = 'entrada-de-stock';
 const PESTANAS = ['stock', 'movimientos'] as const;
 type Pestana = (typeof PESTANAS)[number];
 
@@ -173,6 +175,17 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
   /** Proveedor de la ficha del insumo, si sigue activo; vacío si no tiene. */
   const proveedorHabitual = (nombreHabitual && proveedores.data?.find((p) => p.estado === 'ACTIVO' && mismoProveedor(p.razonSocial, nombreHabitual))?.razonSocial) || '';
   const proveedorSugerido = useRef('');
+  /** Lo que pone el sistema (la fecha de hoy, el vencimiento del lote y el proveedor habitual) no cuenta como escrito. */
+  const entradaInicial = useRef(entrada);
+  useAvisarCambios(
+    entradaAbierta && (
+      entrada.insumoId !== entradaInicial.current.insumoId || entrada.lote !== '' || entrada.cantidad !== '' ||
+      entrada.fecha !== entradaInicial.current.fecha ||
+      (entrada.fechaVencimiento !== '' && entrada.fechaVencimiento !== vencimientoSugerido.current) ||
+      (entrada.proveedor !== '' && entrada.proveedor !== proveedorSugerido.current)
+    ),
+    AMBITO_ENTRADA,
+  );
   const gestiona = puedeGestionarInventario(rol);
   const puedeRegistrar = gestiona && insumos.length > 0;
   const registrarInsumo = gestiona ? onRegistrarInsumo : undefined;
@@ -199,7 +212,8 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
   }
 
   function reiniciarEntrada(insumoId = '') {
-    setEntrada({ ...entradaVacia(), insumoId });
+    entradaInicial.current = { ...entradaVacia(), insumoId };
+    setEntrada(entradaInicial.current);
     vencimientoSugerido.current = '';
     proveedorSugerido.current = '';
     setIntentado(false);
@@ -226,6 +240,11 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
     if (origen?.isConnected && !origen.disabled) origen.focus();
     else barraPestanas.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
     origenEntrada.current = null;
+  }
+
+  /** Escape, clic fuera, la X o ir a registrar un insumo: con datos escritos, primero pregunta. */
+  function salirDeEntrada(continuar: () => void = cerrarEntrada) {
+    confirmarSalida(continuar, { ambito: AMBITO_ENTRADA, mensaje: MENSAJE_CERRAR_VENTANA });
   }
 
   function set<K extends keyof DatosEntrada>(campo: K, valor: DatosEntrada[K]) {
@@ -411,16 +430,16 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
           aria-labelledby="inv-dialogo-titulo"
           onCancel={(e) => {
             e.preventDefault();
-            cerrarEntrada();
+            salirDeEntrada();
           }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) cerrarEntrada();
+            if (e.target === e.currentTarget) salirDeEntrada();
           }}
         >
           <div className="inv-dialogo__panel">
             <div className="inv-dialogo__cabecera">
               <h2 id="inv-dialogo-titulo">Registrar entrada de stock</h2>
-              <button type="button" className="inv-dialogo__cerrar" aria-label="Cerrar" onClick={cerrarEntrada}>
+              <button type="button" className="inv-dialogo__cerrar" aria-label="Cerrar" onClick={() => salirDeEntrada()}>
                 <X size={20} aria-hidden="true" />
               </button>
             </div>
@@ -443,10 +462,10 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                         mensajeVacio="Ningún producto coincide con la búsqueda."
                       />
                     </div>
-                    <AyudaProductoNuevo onRegistrarInsumo={registrarInsumo && (() => {
+                    <AyudaProductoNuevo onRegistrarInsumo={registrarInsumo && (() => salirDeEntrada(() => {
                       cerrarEntrada();
                       registrarInsumo();
-                    })} />
+                    }))} />
                   </Campo>
                   <Campo id="inv-lote" label="Lote" error={errores.lote} obligatorio>
                     <input

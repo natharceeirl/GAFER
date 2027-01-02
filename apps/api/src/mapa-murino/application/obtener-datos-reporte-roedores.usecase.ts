@@ -19,7 +19,7 @@ export class ObtenerDatosReporteRoedoresUseCase {
   ) {}
 
   async ejecutar(proyectoId: string, visitaId?: string): Promise<ReporteRoedores> {
-    if (!(await this.repo.proyectoExiste(proyectoId))) throw new NotFoundException(`Proyecto ${proyectoId} no encontrado`);
+    if (!(await this.repo.proyectoExiste(proyectoId))) throw new NotFoundException(`Sede ${proyectoId} no encontrada`);
 
     const planos = await this.repo.listarPlanos(proyectoId);
     const historiales = await Promise.all(planos.map((plano) => this.repo.historialDelPlano(plano.id)));
@@ -28,12 +28,12 @@ export class ObtenerDatosReporteRoedoresUseCase {
     if (visitaId) {
       const programada = await this.repo.buscarVisita(visitaId);
       if (!programada || programada.proyectoId !== proyectoId) {
-        throw new NotFoundException(`La visita ${visitaId} no existe en el proyecto ${proyectoId}`);
+        throw new NotFoundException(`La visita ${visitaId} no existe en la sede ${proyectoId}`);
       }
       visita = programada;
     } else {
       visita = ultimaVisitaConRegistro(historiales);
-      if (!visita) throw new ConflictException('El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino');
+      if (!visita) throw new ConflictException('La sede todavía no tiene visitas con estaciones registradas en su mapa murino');
     }
 
     const { id, fecha } = visita;
@@ -57,7 +57,7 @@ export class ObtenerDatosReporteRoedoresUseCase {
       planos: planos.map((plano, i) => ({ plano, historial: historiales[i], ...imagenes[i] })),
     });
     if (!reporte) {
-      throw new ConflictException(`La visita del ${visita.fecha} no tiene estaciones registradas en ningún plano del proyecto`);
+      throw new ConflictException(`La visita del ${visita.fecha} no tiene estaciones registradas en ningún plano de la sede`);
     }
     return reporte;
   }

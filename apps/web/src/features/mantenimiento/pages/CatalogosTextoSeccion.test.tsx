@@ -5,6 +5,8 @@ import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
 import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
 import { useSesion } from '../../../shared/api/sesion';
 import { catalogoApi, crearEstadoApi, json, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
+import { hayCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const fetchMock = vi.fn();
 
@@ -18,6 +20,7 @@ function montar(estado: EstadoApi) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       <CatalogosTextoSeccion />
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
@@ -62,6 +65,34 @@ describe('CatalogosTextoSeccion', () => {
     fireEvent.click(giros);
     expect(giros).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('textbox', { name: 'Nuevo texto en Giros de negocio' })).toHaveValue('Minería');
+  });
+
+  it('un texto nuevo sin agregar cuenta como cambio sin guardar, y agregado ya no', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }));
+    const nuevo = await screen.findByLabelText('Nuevo texto en Giros de negocio');
+    fireEvent.change(nuevo, { target: { value: 'Minería' } });
+    expect(hayCambiosSinGuardar()).toBe(true);
+    fireEvent.click(within(tarjeta('Giros de negocio')).getByRole('button', { name: 'Agregar' }));
+    expect(await within(tarjeta('Giros de negocio')).findByText('Minería')).toBeInTheDocument();
+    expect(hayCambiosSinGuardar()).toBe(false);
+  });
+
+  it('pregunta antes de pasar a otra acción con el texto a medio corregir', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Energía' }));
+    // Sin cambios pasa de una a otra sin preguntar.
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Alimentos' }));
+    fireEvent.change(screen.getByLabelText('Texto de Alimentos'), { target: { value: 'Alimentos y bebidas' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Energía' }));
+    expect(screen.getByRole('dialog', { name: 'Hay cambios sin guardar' })).toHaveAccessibleDescription('Si continúa se perderá lo que cambió en «Alimentos».');
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText('Texto de Alimentos')).toHaveValue('Alimentos y bebidas');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Energía' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(screen.getByLabelText('Texto de Energía')).toHaveValue('Energía');
+    expect(hayCambiosSinGuardar()).toBe(false);
   });
 
   it('el Supervisor no ve el catálogo de motivos (el API no se lo entrega)', async () => {

@@ -35,7 +35,7 @@ export function LoginPage() {
       <form className="login-card" onSubmit={enviar}>
         <LogoGafer ancho={200} />
         <h1 className="login-card__titulo">Ingreso al sistema</h1>
-        <p className="login-card__subtitulo">Ingrese con su usuario y clave. Su rol define las funciones que verá.</p>
+        <p className="login-card__subtitulo">Ingrese con su usuario y contraseña. Su rol define las funciones que verá.</p>
 
         {acceso.isError ? (
           <p className="login-card__error" role="alert">
@@ -59,7 +59,7 @@ export function LoginPage() {
             />
           </label>
           <label className="login-campo">
-            <span>Clave</span>
+            <span>Contraseña</span>
             <input
               type="password"
               value={clave}

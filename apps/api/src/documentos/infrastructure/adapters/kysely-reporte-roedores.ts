@@ -143,7 +143,7 @@ export class MapaMurinoReporteRoedoresOrigen implements ReporteRoedoresOrigenPor
 
   async armar(proyectoId: string, visitaId?: string): Promise<{ clienteId: string; reporte: ReporteRoedores }> {
     const proyecto = await this.db.selectFrom('proyectos').select('cliente_id').where('id', '=', proyectoId).executeTakeFirst();
-    if (!proyecto) throw new NotFoundException(`Proyecto ${proyectoId} no encontrado`);
+    if (!proyecto) throw new NotFoundException(`Sede ${proyectoId} no encontrada`);
     const reporte = await this.mapa.ejecutar(proyectoId, visitaId);
     const [inspeccionId, programadas] = await Promise.all([
       inspeccionDeLaVisita(this.db, reporte.visitaId),

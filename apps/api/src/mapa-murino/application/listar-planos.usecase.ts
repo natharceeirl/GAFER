@@ -7,7 +7,7 @@ export class ListarPlanosUseCase {
 
   async ejecutar(proyectoId: string): Promise<PlanoMapa[]> {
     if (!(await this.repo.proyectoExiste(proyectoId))) {
-      throw new NotFoundException(`Proyecto ${proyectoId} no encontrado`);
+      throw new NotFoundException(`Sede ${proyectoId} no encontrada`);
     }
     return this.repo.listarPlanos(proyectoId);
   }

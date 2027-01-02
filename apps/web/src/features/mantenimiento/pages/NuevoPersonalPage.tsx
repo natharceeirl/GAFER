@@ -30,7 +30,7 @@ const INICIAL: DatosPersonal = { dni: '', nombres: '', apellidos: '', cargo: '',
 
 /**
  * Alta y edición de personal técnico y de supervisión — spec §7.6. La clave de acceso no se maneja aquí: se asigna
- * desde la lista de personal («Asignar clave», `PATCH /mantenimiento/personal/:id/clave`, GAF-96).
+ * desde la lista de personal («Asignar contraseña», `PATCH /mantenimiento/personal/:id/clave`, GAF-96).
  */
 export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, enviando = false, erroresServidor = SIN_ERRORES, errorGeneral = null, onRegistrar, onCancelar }: Props) {
   const edicion = inicial !== undefined;
@@ -112,8 +112,8 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
           <input {...ariaError('per-usuario', visibles.usuario)} className="ff-campo__mono" type="text" value={datos.usuario} onChange={(e) => set('usuario', e.target.value)} placeholder="Ej.: j.perez" />
         </Campo>
         <p className="mant-nota ff-campo--completo">
-          La clave se asigna después de guardar, desde la lista de personal con «Asignar clave» (la persona necesita un usuario). Mientras
-          no tenga clave, no puede iniciar sesión.
+          La contraseña se asigna después de guardar, desde la lista de personal con «Asignar contraseña» (la persona necesita un usuario). Mientras
+          no tenga contraseña, no puede iniciar sesión.
         </p>
       </Bloque>
     </AltaFormLayout>

@@ -65,9 +65,9 @@ describe('NuevoPersonalPage', () => {
     expect(within(screen.getByLabelText('Cargo', { normalizer: sinMarcaObligatoria })).getByRole('option', { name: 'Técnico Operador' })).toHaveValue('TECNICO_OPERADOR');
   });
 
-  it('explica que la clave se asigna después, desde la lista de personal con «Asignar clave»', () => {
+  it('explica que la clave se asigna después, desde la lista de personal con «Asignar contraseña»', () => {
     montar();
-    expect(screen.getByText(/La clave se asigna después de guardar, desde la lista de personal con «Asignar clave»/)).toBeInTheDocument();
+    expect(screen.getByText(/La contraseña se asigna después de guardar, desde la lista de personal con «Asignar contraseña»/)).toBeInTheDocument();
     expect(screen.queryByText(/administrador del sistema/)).toBeNull();
     expect(screen.queryByLabelText(/Clave|Contraseña/i)).toBeNull();
   });
@@ -78,7 +78,7 @@ describe('NuevoPersonalPage', () => {
     expect(screen.getByRole('heading', { name: 'Editar persona' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nombres', { normalizer: sinMarcaObligatoria })).toHaveValue('Marco Antonio');
     expect(screen.getByLabelText('Usuario (opcional)', { normalizer: sinMarcaObligatoria })).toHaveValue('M.PONCE');
-    expect(screen.getByText(/La clave se asigna después de guardar/)).toBeInTheDocument();
+    expect(screen.getByText(/La contraseña se asigna después de guardar/)).toBeInTheDocument();
 
     escribir('Teléfono', '999888777');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar persona' }));

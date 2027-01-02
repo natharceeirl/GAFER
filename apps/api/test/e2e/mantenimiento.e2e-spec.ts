@@ -479,7 +479,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         areaTratarM2: 300,
       });
       expect(res.status).toBe(404);
-      expect(res.body.message).toContain('No se encontró la sede/proyecto');
+      expect(res.body.message).toContain('No se encontró la sede');
     });
 
     it('rechaza servicio contratado si la sede está inactiva (400)', async () => {

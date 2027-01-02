@@ -127,10 +127,10 @@ describe('ObtenerDatosReporteRoedoresUseCase (GAF-63)', () => {
     const v1 = visita(1);
     const sinRegistro = await uc.ejecutar(PROYECTO, v1).catch((e) => e);
     expect(sinRegistro).toBeInstanceOf(ConflictException);
-    expect(sinRegistro.message).toBe('La visita del 2026-02-01 no tiene estaciones registradas en ningún plano del proyecto');
+    expect(sinRegistro.message).toBe('La visita del 2026-02-01 no tiene estaciones registradas en ningún plano de la sede');
     const sinVisitas = await uc.ejecutar(PROYECTO).catch((e) => e);
     expect(sinVisitas).toBeInstanceOf(ConflictException);
-    expect(sinVisitas.message).toBe('El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino');
+    expect(sinVisitas.message).toBe('La sede todavía no tiene visitas con estaciones registradas en su mapa murino');
   });
 
   describe('plano con imagen de fondo (GAF-101)', () => {

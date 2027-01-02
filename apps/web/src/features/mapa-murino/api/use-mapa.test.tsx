@@ -76,11 +76,11 @@ describe('hooks del mapa murino', () => {
   });
 
   it('useCrearPlano entrega el mensaje del 409 del servidor', async () => {
-    simularApiMapa(fetchMock, { crear: json(409, { statusCode: 409, message: 'El proyecto ya tiene 20 planos' }) });
+    simularApiMapa(fetchMock, { crear: json(409, { statusCode: 409, message: 'La sede ya tiene 20 planos' }) });
     const { result } = renderHook(() => useCrearPlano(), { wrapper: envoltorio });
     const error = await result.current.mutateAsync({ proyectoId: PROYECTO_ID, datos: { nombre: 'X', puntos: [], cerrado: false } }).catch((e) => e);
     expect(error).toBeInstanceOf(ErrorApi);
-    expect((error as ErrorApi).message).toBe('El proyecto ya tiene 20 planos');
+    expect((error as ErrorApi).message).toBe('La sede ya tiene 20 planos');
   });
 
   it('useVisitasPlano y useMapaVisita leen las visitas y el mapa de una de ellas', async () => {

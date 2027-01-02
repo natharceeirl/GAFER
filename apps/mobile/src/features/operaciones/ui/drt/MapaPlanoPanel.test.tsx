@@ -326,7 +326,7 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
         estado: 'ERROR_DEFINITIVO',
         claveSubida: null,
         intentos: 1,
-        ultimoError: 'Ya existe un plano con ese nombre en el proyecto',
+        ultimoError: 'Ya existe un plano con ese nombre en la sede',
         creadoEn: '2026-11-30T10:00:00.000Z',
       },
     };

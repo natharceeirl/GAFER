@@ -10,6 +10,7 @@ import { cambiosDeVisita, validarEdicion, type DatosEdicion, type VisitaPrograma
 import { useActualizarVisita, useCancelarVisita } from '../api/use-programacion';
 import { etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { MENSAJE_CERRAR_VENTANA, confirmarSalida, useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 /** Texto de un error del servidor: en un 400 junta los mensajes por campo. */
 function textoDeError(error: unknown): string {
@@ -43,6 +44,9 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
     modal.showModal();
     if (modo === 'editar') modal.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
   }, [modo, visita.editable]);
+
+  const ambito = `visita-${visita.id}`;
+  useAvisarCambios(modo === 'editar' && cambiosDeVisita(visita, edicion) !== null, ambito);
 
   const errores = intentado ? validarEdicion(edicion, visita, hoy) : {};
   // El titular actual puede haber quedado inactivo: se mantiene como opción para no perderlo sin querer.
@@ -162,7 +166,7 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
             aria-describedby={ids('edicion-visita')}
             onCancel={(e) => {
               e.preventDefault();
-              if (!actualizar.isPending) cerrar();
+              if (!actualizar.isPending) confirmarSalida(cerrar, { ambito, mensaje: MENSAJE_CERRAR_VENTANA });
             }}
           >
             <h2 id={ids('edicion-titulo')}>Editar visita</h2>

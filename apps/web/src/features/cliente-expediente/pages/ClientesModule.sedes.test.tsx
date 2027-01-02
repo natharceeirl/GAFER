@@ -239,7 +239,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
 
       expect(await screen.findByText(/Este cliente todavía no tiene sedes/)).toBeInTheDocument();
       // Va en la línea del título, fuera del botón que pliega el panel.
-      const titulo = screen.getByRole('button', { name: 'Proyectos activos (0)' });
+      const titulo = screen.getByRole('button', { name: 'Sedes activas (0)' });
       expect(titulo.parentElement).toContainElement(screen.getByRole('button', { name: 'Nueva sede' }));
       expect(titulo).toHaveAttribute('aria-expanded', 'true');
     });
@@ -477,15 +477,15 @@ describe('expediente: sedes y servicios conectados al API', () => {
       fireEvent.click(desactivar);
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Desactivar sede' })).getByRole('button', { name: 'Desactivar' }));
 
-      expect(await screen.findByText('Proyectos inactivos (1)')).toBeInTheDocument();
-      expect(screen.getByText('Proyectos activos (0)')).toBeInTheDocument();
-      fireEvent.click(screen.getByText('Proyectos inactivos (1)'));
+      expect(await screen.findByText('Sedes inactivas (1)')).toBeInTheDocument();
+      expect(screen.getByText('Sedes activas (0)')).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Sedes inactivas (1)'));
       const activar = await screen.findByRole('button', { name: 'Activar sede PLANTA_NORTE' });
       expect(activar).toHaveAttribute('title', 'Activar sede');
       fireEvent.click(activar);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-      expect(await screen.findByText('Proyectos activos (1)')).toBeInTheDocument();
+      expect(await screen.findByText('Sedes activas (1)')).toBeInTheDocument();
       expect(llamadas('PATCH').map(([url]) => String(url).split('/').pop())).toEqual(['desactivar', 'activar']);
     });
   });

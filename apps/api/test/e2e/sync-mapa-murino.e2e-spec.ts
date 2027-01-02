@@ -462,7 +462,7 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     const res = await sincronizar(insp, [instalar(insp, 1, { planoId: ajeno.body.id })]);
 
     expect(res.body.mapa.estado).toBe('PENDIENTE');
-    expect(res.body.mapa.motivos[0]).toContain('no es del proyecto');
+    expect(res.body.mapa.motivos[0]).toContain('no es de la sede');
     const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
     expect(enMapa.rows[0].n).toBe(0);
   });

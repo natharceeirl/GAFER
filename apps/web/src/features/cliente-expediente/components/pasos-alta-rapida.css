@@ -114,26 +114,3 @@
   font-size: 13px;
   color: var(--gf-ink-soft);
 }
-
-.alta-rapida__dialogo {
-  max-width: min(420px, calc(100% - 32px));
-  box-sizing: border-box;
-  padding: 20px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel-raised);
-  color: var(--gf-ink);
-}
-.alta-rapida__dialogo::backdrop {
-  background: rgb(0 0 0 / 45%);
-}
-.alta-rapida__dialogo h2 {
-  margin: 0;
-  font-size: 20px;
-}
-.alta-rapida__dialogo p {
-  margin: 8px 0 16px;
-}
-.alta-rapida__dialogo .alta-rapida__acciones {
-  justify-content: flex-end;
-}

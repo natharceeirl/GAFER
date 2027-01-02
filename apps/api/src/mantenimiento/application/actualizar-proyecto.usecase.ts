@@ -33,7 +33,7 @@ export class ActualizarProyectoUseCase {
   async execute(command: ActualizarProyectoCommand): Promise<Proyecto> {
     const proyecto = await this.proyectoRepository.buscarPorId(command.id);
     if (!proyecto) {
-      throw new NotFoundException(`Sede/Proyecto con ID ${command.id} no encontrado`);
+      throw new NotFoundException(`Sede con ID ${command.id} no encontrada`);
     }
 
     if (command.nombre && command.nombre !== proyecto.nombre) {

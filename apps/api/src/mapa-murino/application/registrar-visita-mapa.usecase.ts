@@ -25,7 +25,7 @@ export class RegistrarVisitaMapaUseCase {
     if (!visita) throw new NotFoundException(`Visita ${visitaId} no encontrada`);
     const participa = requiereParticipar(actor, visita.tecnicoTitularId) && (await this.repo.participaEnVisita(visitaId, actor.id));
     verificarPermisoDeRegistro(actor, visita.tecnicoTitularId, participa);
-    if (visita.proyectoId !== plano.proyectoId) throw new ReglaMapaError('La visita no es del mismo proyecto que el plano');
+    if (visita.proyectoId !== plano.proyectoId) throw new ReglaMapaError('La visita no es de la misma sede que el plano');
     // Con la inspección cerrada, la oficina todavía puede corregir el mapa; un Técnico, solo si se la devuelven.
     const cerradaParaTecnico = actor.cargo === 'TECNICO_OPERADOR' && (await this.repo.tieneInspeccionCerrada(visitaId));
     if (visita.estadoCampo === 'EN_REVISION' || cerradaParaTecnico) {

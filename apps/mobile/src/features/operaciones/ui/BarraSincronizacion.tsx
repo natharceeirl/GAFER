@@ -19,7 +19,7 @@ const ICONO_TONO: Record<keyof typeof COLOR_ICONO, NombreIcono> = {
  * Barra fija con el estado real de envío (reemplaza el distintivo "OFFLINE" fijo). Va debajo de la cabecera
  * verde de cada pantalla; se anuncia a lectores de pantalla al cambiar.
  */
-export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
+export function BarraSincronizacion({ style, enCabecera = false }: { style?: ViewStyle; /** Celular girado: va dentro de la cabecera. */ enCabecera?: boolean }) {
   const sincronizando = useSincronizacionStore((s) => s.sincronizando);
   const ultimaPasada = useSincronizacionStore((s) => s.ultimaPasada);
   const sinConexion = useSincronizacionStore((s) => s.sinConexion);
@@ -57,7 +57,7 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   return (
     <View
       testID="barra-sincronizacion"
-      style={[styles.barra, style]}
+      style={[styles.barra, enCabecera ? styles.barraEnCabecera : null, style]}
       accessibilityRole="summary"
       accessibilityLiveRegion="polite"
       accessibilityLabel={`Estado de envío: ${resumen.texto}`}
@@ -94,6 +94,7 @@ const styles = StyleSheet.create({
     // Sin relleno vertical: con botón mide los 48 dp del botón; sin él queda como una línea baja.
     minHeight: 36,
   },
+  barraEnCabecera: { width: 240, paddingHorizontal: 0, backgroundColor: 'transparent' },
   boton: {
     minHeight: TOKENS.toque,
     justifyContent: 'center',

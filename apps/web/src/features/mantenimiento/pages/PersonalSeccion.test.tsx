@@ -50,10 +50,10 @@ describe('PersonalSeccion', () => {
     expect(within(fila).getByText('Activo')).toBeInTheDocument();
   });
 
-  it('explica que la clave se asigna desde esta lista con «Asignar clave»', async () => {
+  it('explica que la clave se asigna desde esta lista con «Asignar contraseña»', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi());
     montar();
-    expect(await screen.findByText(/asigne o cambie su clave con «Asignar clave»/)).toBeInTheDocument();
+    expect(await screen.findByText(/asigne o cambie su contraseña con «Asignar contraseña»/)).toBeInTheDocument();
     expect(screen.queryByText(/no se define desde esta pantalla/)).toBeNull();
   });
 
@@ -62,25 +62,25 @@ describe('PersonalSeccion', () => {
     simularApiMantenimiento(fetchMock, estado);
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' }));
-    const dialogo = screen.getByRole('dialog', { name: 'Asignar clave a Nombre1 Apellido1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Asignar contraseña a Nombre1 Apellido1' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Asignar contraseña a Nombre1 Apellido1' });
     expect(within(dialogo).getByText(/Usuario N\.APELLIDO1/)).toBeInTheDocument();
 
-    fireEvent.change(within(dialogo).getByLabelText('Nueva clave'), { target: { value: 'corta' } });
-    fireEvent.change(within(dialogo).getByLabelText('Repita la clave'), { target: { value: 'corta' } });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar clave' }));
-    expect(within(dialogo).getByText('La clave debe tener al menos 12 caracteres')).toBeInTheDocument();
+    fireEvent.change(within(dialogo).getByLabelText('Nueva contraseña'), { target: { value: 'corta' } });
+    fireEvent.change(within(dialogo).getByLabelText('Repita la contraseña'), { target: { value: 'corta' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar contraseña' }));
+    expect(within(dialogo).getByText('La contraseña debe tener al menos 12 caracteres')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-    fireEvent.change(within(dialogo).getByLabelText('Nueva clave'), { target: { value: 'Clave-Segura-2026' } });
-    fireEvent.change(within(dialogo).getByLabelText('Repita la clave'), { target: { value: 'Clave-Segura-2025' } });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar clave' }));
-    expect(within(dialogo).getByText('Las claves no coinciden.')).toBeInTheDocument();
+    fireEvent.change(within(dialogo).getByLabelText('Nueva contraseña'), { target: { value: 'Clave-Segura-2026' } });
+    fireEvent.change(within(dialogo).getByLabelText('Repita la contraseña'), { target: { value: 'Clave-Segura-2025' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar contraseña' }));
+    expect(within(dialogo).getByText('Las contraseñas no coinciden.')).toBeInTheDocument();
 
-    fireEvent.change(within(dialogo).getByLabelText('Repita la clave'), { target: { value: 'Clave-Segura-2026' } });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar clave' }));
+    fireEvent.change(within(dialogo).getByLabelText('Repita la contraseña'), { target: { value: 'Clave-Segura-2026' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar contraseña' }));
 
-    await esperarToast('Clave de Nombre1 Apellido1 actualizada. Ya puede iniciar sesión con ella.');
+    await esperarToast('Contraseña de Nombre1 Apellido1 actualizada. Ya puede iniciar sesión con ella.');
     expect(screen.queryByRole('dialog')).toBeNull();
     const [llamada] = llamadasA(fetchMock, 'PATCH');
     expect(llamada.url).toMatch(/\/personal\/22222222-0000-4000-8000-000000000001\/clave$/);
@@ -91,7 +91,7 @@ describe('PersonalSeccion', () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1)] }));
     montar();
 
-    const boton = await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' });
+    const boton = await screen.findByRole('button', { name: 'Asignar contraseña a Nombre1 Apellido1' });
     expect(boton).toBeDisabled();
     expect(boton).toHaveAttribute('title', 'Primero asígnele un usuario con «Editar».');
   });
@@ -100,11 +100,11 @@ describe('PersonalSeccion', () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { usuario: 'N.APELLIDO1' })] }));
     montar();
 
-    const disparador = await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' });
+    const disparador = await screen.findByRole('button', { name: 'Asignar contraseña a Nombre1 Apellido1' });
     fireEvent.click(disparador);
-    const dialogo = screen.getByRole('dialog', { name: 'Asignar clave a Nombre1 Apellido1' });
+    const dialogo = screen.getByRole('dialog', { name: 'Asignar contraseña a Nombre1 Apellido1' });
     expect(dialogo).toHaveAttribute('aria-modal', 'true');
-    expect(within(dialogo).getByLabelText('Nueva clave')).toHaveFocus();
+    expect(within(dialogo).getByLabelText('Nueva contraseña')).toHaveFocus();
 
     fireEvent(dialogo, new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -116,17 +116,17 @@ describe('PersonalSeccion', () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { usuario: 'N.APELLIDO1' })] }));
     const lectura = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
-      String(url).endsWith('/clave') ? json(400, { statusCode: 400, message: 'El personal debe tener un nombre de usuario asignado antes de definir su clave' }) : lectura(url, init),
+      String(url).endsWith('/clave') ? json(400, { statusCode: 400, message: 'El personal debe tener un nombre de usuario asignado antes de definir su contraseña' }) : lectura(url, init),
     );
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' }));
-    fireEvent.change(screen.getByLabelText('Nueva clave'), { target: { value: 'Clave-Segura-2026' } });
-    fireEvent.change(screen.getByLabelText('Repita la clave'), { target: { value: 'Clave-Segura-2026' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar clave' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Asignar contraseña a Nombre1 Apellido1' }));
+    fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'Clave-Segura-2026' } });
+    fireEvent.change(screen.getByLabelText('Repita la contraseña'), { target: { value: 'Clave-Segura-2026' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
 
     const dialogo = screen.getByRole('dialog');
-    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('antes de definir su clave');
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('antes de definir su contraseña');
   });
 
   it('sin personal invita a registrar a la primera persona', async () => {

@@ -14,6 +14,7 @@ import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia,
 import { esFechaValida, etiquetaDiaCorta, explicacionFrecuencia, fechasPorFrecuencia, hastaPredeterminado, limiteProgramacion, MAXIMO_FECHAS } from '../model/calendario';
 import { fechasYaProgramadas, registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const VACIO: Omit<DatosVisita, 'fecha'> = {
   clienteId: '',
@@ -65,6 +66,8 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
   /** «Programar hasta» elegido a mano; null mientras rige la fecha propuesta. */
   const [hastaElegido, setHastaElegido] = useState<string | null>(null);
   const [excluidas, setExcluidas] = useState<string[]>([]);
+  // La fecha no cuenta: elegir un día del calendario también la cambia.
+  const marcarGuardado = useCambiosSinGuardar([campos, serviciosElegidos, hastaElegido, excluidas]);
   const [fallidas, setFallidas] = useState<Record<string, string>>({});
   const [errorLocal, setErrorLocal] = useState<{ fecha: string; mensaje: string } | null>(null);
   const [faseEnvio, setFaseEnvio] = useState<'verificando' | 'programando' | null>(null);
@@ -133,6 +136,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
   }
 
   function limpiar() {
+    marcarGuardado();
     setCampos(VACIO);
     setHastaElegido(null);
     setServiciosElegidos(null);
@@ -160,7 +164,8 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           dia, error instanceof ErrorApi ? error.mensajes.join(' ') : mensajeDeError(error),
         ])));
         const pendientes = resultado.fallidas.length;
-        if (pendientes > 0) {
+        if (pendientes === 0) marcarGuardado();
+        else {
           toast.error(pendientes === 1 ? 'No se pudo programar 1 visita. Revise la fecha marcada.' : `No se pudieron programar ${pendientes} visitas. Revise las fechas marcadas.`);
         }
       },
@@ -210,6 +215,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       setErrorLocal({ fecha, mensaje });
       return;
     }
+    marcarGuardado();
     setCampos((prev) => ({ ...prev, hora: '', observaciones: '' }));
     setIntentado(false);
   }

@@ -8,6 +8,8 @@ import { fechaLocal } from '../../../shared/lib/fecha';
 import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
 import { cuerpoDe, INSUMO_ID, json, llamadasApi, OTRO_INSUMO_ID, proveedorApi, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
+import { AvisoCambiosSinGuardar } from '../../../shared/ui/molecules/AvisoCambiosSinGuardar';
+import { hayCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const fetchMock = vi.fn();
 
@@ -17,6 +19,7 @@ function montar(rol: Rol = 'ADMINISTRADOR', onRegistrarInsumo?: () => void) {
       <div className="app-shell__stage">
         <InventarioPage rol={rol} onRegistrarInsumo={onRegistrarInsumo} />
       </div>
+      <AvisoCambiosSinGuardar />
     </QueryClientProvider>,
   );
 }
@@ -83,6 +86,38 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos' }));
     expect(filtro).not.toBeChecked();
     expect(await filaDe('Producto Demo B')).toBeInTheDocument();
+  });
+
+  it('H-028: Escape o la X con una entrada a medias preguntan antes de cerrarla', async () => {
+    simularApiInventario(fetchMock);
+    montar();
+    await filaDe('Producto Demo A');
+    const dialogo = abrirEntrada();
+    fireEvent(dialogo, new Event('cancel', { cancelable: true }));
+    expect(dialogo).not.toHaveAttribute('open');
+
+    abrirEntrada();
+    fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'l-9' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText('Lote')).toHaveValue('L-9');
+
+    fireEvent(dialogo, new Event('cancel', { cancelable: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
+    expect(dialogo).not.toHaveAttribute('open');
+    expect(hayCambiosSinGuardar()).toBe(false);
+  });
+
+  it('H-028: un umbral a medio cambiar cuenta como cambio sin guardar', async () => {
+    simularApiInventario(fetchMock);
+    montar();
+    await filaDe('Producto Demo A');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar umbral de Producto Demo A' }));
+    expect(hayCambiosSinGuardar()).toBe(false);
+    fireEvent.change(screen.getByLabelText('Umbral de Producto Demo A'), { target: { value: '77' } });
+    expect(hayCambiosSinGuardar()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar edición del umbral' }));
+    expect(hayCambiosSinGuardar()).toBe(false);
   });
 
   it('muestra los lotes activos con sus saldos y los vencimientos disponibles', async () => {
@@ -210,6 +245,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     expect(within(dialogo).getByRole('button', { name: 'Cerrar' })).toHaveFocus();
     fireEvent.change(within(dialogo).getByLabelText('Lote'), { target: { value: 'L-9' } });
     fireEvent(dialogo, new Event('cancel', { cancelable: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios' }));
     expect(dialogo).not.toHaveAttribute('open');
     expect(accion).toHaveFocus();
 

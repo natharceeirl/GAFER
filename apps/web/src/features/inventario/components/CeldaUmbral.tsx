@@ -7,6 +7,7 @@ import { toast } from '../../../shared/lib/toast';
 import { ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useFijarUmbral } from '../api/use-inventario';
 import { validarUmbral } from '../model/entradas';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 /**
  * Umbral mínimo (GAF-79): se lee como texto y el Administrador lo edita en su sitio. Enter guarda, Escape cancela y el
@@ -32,8 +33,11 @@ export function CeldaUmbral({ stock }: { stock: StockInsumo }) {
     }
   }, [editando]);
 
+  const guardado = stock.umbralMinimo === null ? '' : String(stock.umbralMinimo);
+  useAvisarCambios(editando && texto !== guardado);
+
   function abrir() {
-    setTexto(stock.umbralMinimo === null ? '' : String(stock.umbralMinimo));
+    setTexto(guardado);
     setError(null);
     setEditando(true);
   }

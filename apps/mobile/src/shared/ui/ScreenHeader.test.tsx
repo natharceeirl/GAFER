@@ -35,6 +35,16 @@ describe('ScreenHeader', () => {
     expect(texto).toContain('Sede Central');
   });
 
+  it('en un celular girado «Volver» va solo con su ícono y conserva el nombre accesible y el subtítulo', () => {
+    rnTools.setWindowDimensions(923, 411);
+    testRuntime.render(ScreenHeader, { titulo: 'Acta DRT', subtitulo: 'Sede Central', onVolver: vi.fn(), testID: 'cab' });
+    const volver = testRuntime.getByTestId('cab-volver');
+    expect(volver.props.accessibilityLabel).toBe('Volver');
+    expect(testRuntime.getTextContent(volver)).toBe('');
+    expect(testRuntime.getTextContent()).toContain('Sede Central');
+    rnTools.reset();
+  });
+
   it('sin onVolver no muestra el botón y respeta el área segura superior', () => {
     testRuntime.render(ScreenHeader, { titulo: 'Agenda', testID: 'cab' });
     expect(testRuntime.queryByTestId('cab-volver')).toBeNull();

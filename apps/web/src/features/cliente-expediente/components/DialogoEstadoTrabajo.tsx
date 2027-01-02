@@ -3,6 +3,7 @@ import { MOTIVO_MINIMO_CARACTERES } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import './dialogo-estado-trabajo.css';
+import { useAvisarCambios } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   /** Título del diálogo, que también lo nombra para el lector de pantalla (ej. "Cancelar servicio DRT en PLANTA_NORTE"). */
@@ -25,6 +26,7 @@ interface Props {
 export function DialogoEstadoTrabajo({ titulo, confirmar, enviando, errorMotivo, errorGeneral = null, onConfirmar, onVolver }: Props) {
   const id = useId();
   const [motivo, setMotivo] = useState('');
+  useAvisarCambios(motivo.trim() !== '');
   const [errorLocal, setErrorLocal] = useState<string | undefined>(undefined);
   const error = errorLocal ?? errorMotivo;
 

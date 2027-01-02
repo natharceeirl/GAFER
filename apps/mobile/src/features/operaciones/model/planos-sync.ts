@@ -101,7 +101,7 @@ async function procesarPlano(
 const MAX_SUFIJOS_NOMBRE = 9;
 
 const esNombreRepetido = (error: unknown) =>
-  error instanceof ApiError && error.statusCode === 409 && /nombre en el proyecto/i.test(error.message);
+  error instanceof ApiError && error.statusCode === 409 && /nombre en (el proyecto|la sede)/i.test(error.message);
 const esMismoPlanoConOtroNombre = (error: unknown) =>
   error instanceof ApiError && error.statusCode === 409 && /mismo identificador|ese identificador y otro nombre/i.test(error.message);
 

@@ -75,14 +75,14 @@ describe('EstadisticasPanel: filtros de la spec §10.1', () => {
     await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/clientes/resumen').some((c) => c.get('tipoServicio') === 'LTG')).toBe(true));
   });
 
-  it('estaciones con aura roja se filtran por cliente y por proyecto de ese cliente', async () => {
+  it('estaciones con aura roja se filtran por cliente y por sede de ese cliente', async () => {
     simularApiEstadisticas(fetchMock, { alertas: [ALERTAS.estacion, otraEstacion] });
     montar();
     const card = tarjeta('Estaciones con aura roja');
     expect(await within(card).findByText(/estación 7/)).toBeInTheDocument();
     expect(within(card).getByText(/estación 12/)).toBeInTheDocument();
 
-    const proyecto = within(card).getByLabelText('Proyecto');
+    const proyecto = within(card).getByLabelText('Sede');
     expect(within(proyecto).getAllByRole('option').map((o) => o.textContent)).toEqual(['Todos', 'KAPPA · ALMACEN_SUR', 'KAPPA · PLANTA_NORTE']);
     fireEvent.change(proyecto, { target: { value: PROYECTO_ID } });
 
@@ -92,7 +92,7 @@ describe('EstadisticasPanel: filtros de la spec §10.1', () => {
 
     // Al cambiar de cliente se limpia el proyecto elegido.
     fireEvent.change(within(card).getByLabelText('Cliente'), { target: { value: 'KAPPA' } });
-    expect(within(card).getByLabelText('Proyecto')).toHaveValue('');
+    expect(within(card).getByLabelText('Sede')).toHaveValue('');
   });
 
   it('clientes sin servicio en 90+ días se consultan al API y se filtran por tipo de servicio', async () => {

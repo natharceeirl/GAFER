@@ -89,7 +89,7 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
 
     it('should reject invalid sede name format (lowercase or spaces)', () => {
       expect(() => new Proyecto({ ...validProps, nombre: 'Planta Sur' })).toThrow(
-        'El nombre de la sede/proyecto debe tener entre 3 y 50 caracteres alfanuméricos en mayúsculas sin espacios',
+        'El nombre de la sede debe tener entre 3 y 50 caracteres alfanuméricos en mayúsculas sin espacios',
       );
     });
 

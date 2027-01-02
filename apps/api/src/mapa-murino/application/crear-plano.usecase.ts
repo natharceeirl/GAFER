@@ -21,7 +21,7 @@ export class CrearPlanoUseCase {
 
   async ejecutarConEstado(proyectoId: string, datos: CrearPlano, actor?: ActorMapa): Promise<ResultadoCrearPlano> {
     if (!(await this.repo.proyectoExiste(proyectoId))) {
-      throw new NotFoundException(`Proyecto ${proyectoId} no encontrado`);
+      throw new NotFoundException(`Sede ${proyectoId} no encontrada`);
     }
     if (actor?.cargo === 'TECNICO_OPERADOR') {
       verificarPermisoDePlano(actor, await this.repo.tecnicoPuedeGestionarPlanos(proyectoId, actor.id));
@@ -33,7 +33,7 @@ export class CrearPlanoUseCase {
     }
 
     if ((await this.repo.contarPlanos(proyectoId)) >= LIMITES_MAPA.planosPorProyecto) {
-      throw new LimiteMapaExcedidoError(`Un proyecto admite hasta ${LIMITES_MAPA.planosPorProyecto} planos`);
+      throw new LimiteMapaExcedidoError(`Una sede admite hasta ${LIMITES_MAPA.planosPorProyecto} planos`);
     }
     // La base vuelve a exigir el límite al insertar, así que dos altas simultáneas tampoco lo superan.
     const plano: PlanoMapa = {
@@ -57,7 +57,7 @@ export class CrearPlanoUseCase {
 
   private resolverExistente(existente: PlanoMapa, proyectoId: string, nombre: string): ResultadoCrearPlano {
     if (existente.proyectoId !== proyectoId) {
-      throw new ConflictoMapaError('Ya existe un plano con ese identificador en otro proyecto');
+      throw new ConflictoMapaError('Ya existe un plano con ese identificador en otra sede');
     }
     if (existente.nombre !== nombre) {
       throw new ConflictoMapaError('Ya existe un plano con ese identificador y otro nombre');

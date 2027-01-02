@@ -4,6 +4,7 @@ import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { validarClaveNueva } from '../model/validaciones';
 import '../../cliente-expediente/components/dialogo-estado-trabajo.css';
+import { MENSAJE_CERRAR_VENTANA, confirmarSalida, useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 interface Props {
   /** Nombre completo de la persona, para el título del diálogo. */
@@ -28,7 +29,7 @@ export function DialogoClave({ nombre, usuario, disparador, enviando, error, onG
   const [clave, setClave] = useState('');
   const [confirmacion, setConfirmacion] = useState('');
   const [errores, setErrores] = useState<Errores<'clave' | 'confirmacion'>>({});
-  const titulo = `Asignar clave a ${nombre}`;
+  const titulo = `Asignar contraseña a ${nombre}`;
 
   useEffect(() => {
     const modal = dialogo.current;
@@ -40,6 +41,8 @@ export function DialogoClave({ nombre, usuario, disparador, enviando, error, onG
       if (disparador.isConnected) disparador.focus({ preventScroll: true });
     };
   }, [disparador]);
+
+  useCambiosSinGuardar([clave, confirmacion], id);
 
   function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -58,7 +61,7 @@ export function DialogoClave({ nombre, usuario, disparador, enviando, error, onG
       aria-labelledby={`${id}-titulo`}
       onCancel={(evento) => {
         evento.preventDefault();
-        if (!enviando) onCancelar();
+        if (!enviando) confirmarSalida(onCancelar, { ambito: id, mensaje: MENSAJE_CERRAR_VENTANA });
       }}
     >
       <form className="dialogo-estado" onSubmit={guardar}>
@@ -66,14 +69,14 @@ export function DialogoClave({ nombre, usuario, disparador, enviando, error, onG
           {titulo}
         </p>
         <p className="mant-barra__texto">
-          Usuario {usuario}. Si ya tenía una clave, la nueva la reemplaza. Comuníquesela por un medio seguro.
+          Usuario {usuario}. Si ya tenía una contraseña, la nueva la reemplaza. Comuníquesela por un medio seguro.
         </p>
         {error ? (
           <p className="dialogo-estado__error" role="alert">
             {error}
           </p>
         ) : null}
-        <Campo id={`${id}-clave`} label="Nueva clave" error={errores.clave} ayuda="Entre 12 y 128 caracteres." ancho="completo">
+        <Campo id={`${id}-clave`} label="Nueva contraseña" error={errores.clave} ayuda="Entre 12 y 128 caracteres." ancho="completo">
           <input
             {...ariaError(`${id}-clave`, errores.clave)}
             type="password"
@@ -83,7 +86,7 @@ export function DialogoClave({ nombre, usuario, disparador, enviando, error, onG
             onChange={(e) => setClave(e.target.value)}
           />
         </Campo>
-        <Campo id={`${id}-confirmacion`} label="Repita la clave" error={errores.confirmacion} ancho="completo">
+        <Campo id={`${id}-confirmacion`} label="Repita la contraseña" error={errores.confirmacion} ancho="completo">
           <input
             {...ariaError(`${id}-confirmacion`, errores.confirmacion)}
             type="password"
@@ -94,7 +97,7 @@ export function DialogoClave({ nombre, usuario, disparador, enviando, error, onG
         </Campo>
         <div className="dialogo-estado__acciones">
           <Button type="submit" disabled={enviando}>
-            {enviando ? 'Guardando…' : 'Guardar clave'}
+            {enviando ? 'Guardando…' : 'Guardar contraseña'}
           </Button>
           <Button type="button" variant="secondary" onClick={onCancelar} disabled={enviando}>
             Cancelar

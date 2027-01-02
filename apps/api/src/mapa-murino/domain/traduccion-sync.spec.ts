@@ -202,7 +202,7 @@ describe('traducirAlMapa (GAF-62)', () => {
   it('un planoId que no es del proyecto queda pendiente', () => {
     const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, planoId: P2 })]), [plano(P1)], nuevoId);
     expect(r.tipo).toBe('PENDIENTE');
-    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('no es del proyecto');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('no es de la sede');
   });
 
   it('no inventa posiciones: una estación nueva sin posición queda pendiente', () => {

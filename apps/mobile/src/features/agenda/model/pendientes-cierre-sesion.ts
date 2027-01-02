@@ -6,6 +6,7 @@ export interface PendientesCierreSesion {
   /** Servicios finalizados que el servidor aún no confirma. */
   cierres: number;
   operaciones: number;
+  /** Fotos y firmas por enviar. Las de un servicio en curso (DRAFT) no cuentan: se envían al finalizarlo (H-031). */
   archivos: number;
   planos: number;
 }
@@ -20,7 +21,7 @@ export async function contarPendientesCierreSesion(usuarioId: string, db = obten
       (SELECT COUNT(*) FROM sync_outbox
        WHERE user_id = ? AND status IN ('PENDING', 'FAILED', 'REJECTED')) AS operaciones,
       (SELECT COUNT(*) FROM files_local
-       WHERE usuario_id = ? AND (upload_status <> 'UPLOADED' OR confirmed_at IS NULL)) AS archivos,
+       WHERE usuario_id = ? AND upload_status <> 'DRAFT' AND (upload_status <> 'UPLOADED' OR confirmed_at IS NULL)) AS archivos,
       (SELECT COUNT(*) FROM planos_locales WHERE usuario_id = ? AND estado <> 'LISTO') AS planos;
   `, [usuarioId, usuarioId, usuarioId, usuarioId, usuarioId]);
 }

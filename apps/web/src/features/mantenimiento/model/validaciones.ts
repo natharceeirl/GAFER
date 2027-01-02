@@ -126,7 +126,7 @@ export function validarClaveNueva(clave: string, confirmacion: string): Errores<
     if (!resultado.success) errores.clave = resultado.error.issues[0].message;
   }
   if (confirmacion === '') errores.confirmacion = OBLIGATORIO;
-  else if (!errores.clave && confirmacion !== clave) errores.confirmacion = 'Las claves no coinciden.';
+  else if (!errores.clave && confirmacion !== clave) errores.confirmacion = 'Las contraseñas no coinciden.';
   return errores;
 }
 

@@ -26,7 +26,7 @@ Además, comparte con el Supervisor la programación de visitas, la revisión y 
 ### Ingresar al sistema
 
 1. Abrir la dirección web del sistema en el navegador.
-2. Escribir el **Usuario** y la **Clave**.
+2. Escribir el **Usuario** y la **Contraseña**.
 3. Hacer clic en **Ingresar**. El botón se activa solo cuando ambos campos tienen contenido.
 4. El sistema abre el **Panel de control**.
 
@@ -60,7 +60,7 @@ El menú lateral muestra, de arriba hacia abajo:
 
 Al pie del menú aparecen el nombre de usuario y el rol (**Administrador**).
 
-- Elegir en el menú la sección en la que ya se está vuelve a su lista (por ejemplo, desde un expediente o desde un formulario de Mantenimiento). Si hay un formulario con datos sin guardar, el sistema pregunta antes de salir: **Seguir editando** o **Descartar cambios**.
+- Elegir en el menú la sección en la que ya se está vuelve a su lista (por ejemplo, desde un expediente o desde un formulario de Mantenimiento). Si hay datos sin guardar en un formulario, una corrección de informe, una programación o un texto de catálogo, el sistema pregunta antes de salir por el menú, con un botón de volver o con **Cerrar sesión**: **Seguir editando** o **Descartar cambios**. Al cerrar o recargar la pestaña, el aviso es el del navegador.
 - Para ganar espacio, hacer clic en **Ocultar menú**. Para volver a verlo, hacer clic en **Mostrar menú**. El sistema recuerda esta preferencia por usuario.
 - En pantallas angostas (celular), el menú es una barra con el nombre de la sección. El botón **Abrir menú** muestra las opciones, la cuenta, el tema y **Cerrar sesión**; se cierra al elegir, con Escape o al tocar fuera.
 
@@ -68,7 +68,7 @@ Al pie del menú aparecen el nombre de usuario y el rol (**Administrador**).
 
 ## 4. Clientes
 
-La información se organiza en tres niveles: **Cliente → Sede (proyecto) → Servicio contratado**.
+La información se organiza en tres niveles: **Cliente → Sede → Servicio contratado**.
 
 ### 4.1 Consultar la cartera
 
@@ -99,7 +99,7 @@ El alta rápida guía en tres pasos: **Cliente**, **Sede** y **Servicio**, más 
    - **Ver expediente** del cliente.
    - **Programar visita** (abre la pantalla de Programación).
 
-Para salir en cualquier momento, hacer clic en **Salir del alta rápida**. Lo ya guardado se conserva y se abre el expediente del cliente.
+Para salir en cualquier momento, hacer clic en **Volver a la lista de clientes** o, desde el paso 2, en **Ver expediente**. Lo ya registrado se conserva; si hay datos escritos sin guardar, el sistema pregunta antes de salir.
 
 ### 4.3 Editar la ficha del cliente
 
@@ -116,19 +116,19 @@ Reglas:
 
 ### 4.4 Registrar o editar una sede
 
-1. En el expediente, en la línea de **Proyectos activos**, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
+1. En el expediente, en la línea de **Sedes activas**, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
 2. Completar:
-   - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
+   - **Nombre de la sede o local**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
    - **DNI de la persona natural**: solo en las sedes del cliente **VARIOS** (8 dígitos, no se repite dentro de VARIOS).
    - **Dirección de la sede**, **Distrito**, **Provincia** y **Departamento**. El distrito se elige de una lista con buscador que trae los de la provincia de Arequipa; si falta uno, **Nuevo distrito** lo agrega a la lista.
    - **Contacto en la sede**: **Nombre**, **Cargo** y **Teléfono**.
-   - **Observaciones del proyecto (opcional)**: condiciones de acceso, restricciones o EPP adicional.
+   - **Observaciones de la sede (opcional)**: condiciones de acceso, restricciones o EPP adicional.
    - **Monto presupuestado (opcional)** y **Moneda** (Soles o Dólares).
 3. Hacer clic en **Registrar sede** (o **Guardar sede**).
 
 **Personas naturales:** no se registran como cliente. El sistema trae el cliente **VARIOS** (código reservado 12345678910): cada persona natural se registra como una sede de VARIOS, con su DNI.
 
-Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas aparecen en el panel **Proyectos inactivos**, donde se pueden reactivar con **Activar**.
+Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas aparecen en el panel **Sedes inactivas**, donde se pueden reactivar con **Activar**.
 
 ### 4.5 Registrar o editar un servicio contratado
 
@@ -165,8 +165,8 @@ Los botones disponibles dependen del estado actual:
 ### 4.7 Otras secciones del expediente
 
 - **Programa de control de roedores**: aparece si el cliente tiene un servicio de Desratización activo. El botón **Abrir Mapa Murino** lleva a sus planos.
-- **Historial de servicios (N)**: todos los servicios ejecutados del cliente, sin límite de fechas, 20 por página (**Anterior** / **Siguiente**). **Ordenar por** **Fecha de servicio** (el más reciente primero) o **Servicio realizado** (por tipo de servicio y luego fecha); se puede filtrar por **Proyecto** y **Tipo de servicio**.
-- **Carpeta de PDF (N)**: los documentos aprobados o enviados, agrupados como CLIENTE / PROYECTO / SERVICIO / AÑO, con **Descargar** en cada PDF.
+- **Historial de servicios (N)**: todos los servicios ejecutados del cliente, sin límite de fechas, 20 por página (**Anterior** / **Siguiente**). **Ordenar por** **Fecha de servicio** (el más reciente primero) o **Servicio realizado** (por tipo de servicio y luego fecha); se puede filtrar por **Sede** y **Tipo de servicio**.
+- **Carpeta de PDF (N)**: los documentos aprobados o enviados, agrupados como CLIENTE / SEDE / SERVICIO / AÑO, con **Descargar** en cada PDF.
 
 ---
 
@@ -447,9 +447,9 @@ Si un equipo **Operativo** tiene su **Próximo mantenimiento** dentro de los pr�
 #### Activar o desactivar
 
 - En la fila de la persona, hacer clic en **Desactivar** o **Activar**. Una persona inactiva no puede ingresar al sistema.
-- Al **desactivar** a una persona, **cambiar su cargo** o **asignarle otra clave**, sus sesiones abiertas (web y app) terminan de inmediato y debe ingresar de nuevo. En la app no se pierde nada: los borradores y envíos pendientes quedan en el teléfono y se envían cuando vuelve a ingresar.
+- Al **desactivar** a una persona, **cambiar su cargo** o **asignarle otra contraseña**, sus sesiones abiertas (web y app) terminan de inmediato y debe ingresar de nuevo. En la app no se pierde nada: los borradores y envíos pendientes quedan en el teléfono y se envían cuando vuelve a ingresar.
 
-> **Claves de acceso:** se asignan o cambian desde la lista, con **Asignar clave** (la persona necesita un usuario). Mientras una persona no tenga clave asignada, no puede iniciar sesión. Quien cambia su propia contraseña en **Mi cuenta** sigue trabajando sin volver a ingresar; sus otras sesiones se cierran.
+> **Contraseñas de acceso:** se asignan o cambian desde la lista, con **Asignar contraseña** (la persona necesita un usuario). Mientras una persona no tenga contraseña asignada, no puede iniciar sesión. Quien cambia su propia contraseña en **Mi cuenta** sigue trabajando sin volver a ingresar; sus otras sesiones se cierran.
 
 ### 8.4 Empresa y firma
 
@@ -545,7 +545,7 @@ El Panel de control es la pantalla inicial. En la cabecera ofrece **Nuevo client
 
 ### 9.2 Pestaña Estadísticas
 
-Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Proyecto**).
+Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Sede**).
 
 ### 9.3 Pestaña DRT
 
@@ -557,7 +557,7 @@ Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próx
 
 ### 9.5 Pestaña Control de actividades
 
-Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se filtra por **Técnico**, **Cliente**, **Proyecto** (las sedes del cliente elegido), **Tipo de servicio** y período.
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se filtra por **Técnico**, **Cliente**, **Sede** (las sedes del cliente elegido), **Tipo de servicio** y período.
 
 ---
 
@@ -632,7 +632,7 @@ Si el resultado supera 50 000 eventos, el sistema no exporta y pide acotar los f
 ## 13. Preguntas frecuentes y solución de problemas
 
 **«Credenciales inválidas» al ingresar.**
-Revisar el usuario y la clave. Si persiste, otro Administrador puede asignar una clave nueva en Mantenimiento → Personal.
+Revisar el usuario y la contraseña. Si persiste, otro Administrador puede asignar una contraseña nueva en Mantenimiento → Personal.
 
 **«El usuario se encuentra inactivo».**
 La persona está desactivada en Mantenimiento → Personal. Un Administrador debe hacer clic en **Activar**.
@@ -641,10 +641,10 @@ La persona está desactivada en Mantenimiento → Personal. Un Administrador deb
 La cuenta es de técnico. Ingresar desde la app o usar una cuenta de Administrador o Supervisor.
 
 **«Su sesión venció. Ingrese nuevamente.»**
-Volver a ingresar con usuario y clave.
+Volver a ingresar con usuario y contraseña.
 
 **«Su usuario fue desactivado…» o «Su acceso fue actualizado…» al volver al ingreso.**
-Un Administrador desactivó a la persona, o le cambió el cargo o la clave. En el segundo caso basta con ingresar de nuevo, con la clave nueva si la cambiaron.
+Un Administrador desactivó a la persona, o le cambió el cargo o la contraseña. En el segundo caso basta con ingresar de nuevo, con la contraseña nueva si la cambiaron.
 
 **«No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.»**
 Verificar la conexión a internet y usar el botón **Reintentar** de la pantalla.

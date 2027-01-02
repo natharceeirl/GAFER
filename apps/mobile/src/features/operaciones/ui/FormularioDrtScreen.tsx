@@ -29,7 +29,7 @@ import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
-import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora, usePantallaBaja } from '../../../shared/ui';
 import { fechaHoy } from '../../../shared/ui/tiempo';
 import { avisar } from '../../../shared/ui/AvisoBreve';
 import { mostrarDialogo } from '../../../shared/ui/DialogoConfirmacion';
@@ -556,6 +556,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const [paso, setPaso] = useState(pasoInicial);
   const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true, [pasoInicial]: true });
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
+  const baja = usePantallaBaja();
   const scrollRef = useRef<ScrollView>(null);
 
   const faltantes = useMemo(() => calcularFaltantes(acta), [acta]);
@@ -961,9 +962,10 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
         titulo="Acta de servicio DRT"
         subtitulo={acta.clienteRazonSocial || borrador?.clienteRazonSocial || undefined}
         onVolver={handleVolver}
+        derecha={baja ? <BarraSincronizacion enCabecera /> : undefined}
       />
 
-      <BarraSincronizacion />
+      {baja ? null : <BarraSincronizacion />}
 
       <KeyboardAvoidingView style={styles.flex1} behavior="padding">
         <ProgresoPasos
@@ -1015,7 +1017,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
         {/* Barra de acciones fija inferior (§8.2) */}
         <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.barraSegura}>
-          <View style={styles.barraAccionesFija}>
+          <View style={[styles.barraAccionesFija, baja ? styles.barraAccionesBaja : null]}>
             {intentoFinalizar && faltantes.length > 0 && !estaBloqueada ? (
               <TouchableOpacity
                 testID="tira-faltantes"
@@ -1029,7 +1031,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 </Text>
               </TouchableOpacity>
             ) : null}
-            <View style={styles.filaNavegacion}>
+            <View style={[styles.filaNavegacion, baja ? styles.parteDeFila : null]}>
               {paso > 1 ? (
                 <Button
                   testID="boton-paso-anterior"
@@ -1066,7 +1068,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 </Text>
               </View>
             ) : (
-              <View style={styles.filaBorrador}>
+              <View style={[styles.filaBorrador, baja ? styles.parteDeFila : null]}>
                 <Button
                   testID="boton-guardar-borrador"
                   titulo="Guardar borrador"
@@ -1309,6 +1311,9 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: TOKENS.esp.xs,
   },
+  // Celular girado: navegar y guardar en una sola fila.
+  barraAccionesBaja: { flexDirection: 'row-reverse', alignItems: 'center', paddingVertical: 0 },
+  parteDeFila: { flex: 1 },
   filaNavegacion: {
     alignSelf: 'stretch',
     flexDirection: 'row',

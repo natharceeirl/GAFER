@@ -6,6 +6,7 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useCorregirContenido } from '../api/use-documentos';
 import {
+  AMBITO_CONTENIDO,
   cambiosDelFormulario,
   formularioDesde,
   opcionesConActual,
@@ -15,6 +16,7 @@ import {
 } from '../model/edicion-contenido';
 import { CARGOS } from './bloques-contenido';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
+import { useCambiosSinGuardar } from '../../../shared/lib/cambios-sin-guardar';
 
 const AYUDA_LISTA = 'Uno por línea.';
 
@@ -44,6 +46,7 @@ export function EdicionContenidoFormulario({ documentoId, edicion, requiereClave
   const [f, setF] = useState<FormularioContenido>(() => formularioDesde(edicion.valores));
   const [locales, setLocales] = useState<Record<string, string>>({});
   const [nuevoIntegrante, setNuevoIntegrante] = useState('');
+  useCambiosSinGuardar([f, nuevoIntegrante], AMBITO_CONTENIDO);
   const [claveConfirmacion, setClaveConfirmacion] = useState('');
   const guardar = useCorregirContenido(documentoId);
   const servidor = erroresDelServidor(guardar.error);

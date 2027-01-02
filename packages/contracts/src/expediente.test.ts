@@ -67,7 +67,7 @@ describe('Carpeta PDF del cliente (spec §3: CLIENTE – PROYECTO – SERVICIO �
 
   it('marca el proyecto o el servicio que el documento no tiene', () => {
     expect(rutaCarpetaDocumento({ cliente: 'KAPPA', proyecto: null, tipoServicio: null, fecha: '2025-01-02' })).toBe(
-      'KAPPA / Sin proyecto / Sin servicio / 2025',
+      'KAPPA / Sin sede / Sin servicio / 2025',
     );
   });
 

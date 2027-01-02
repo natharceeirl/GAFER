@@ -169,12 +169,12 @@ export function traducirAlMapa(
 function resolverPlano(p: PayloadEstacionSync, planos: readonly PlanoParaSync[], motivos: string[]): PlanoParaSync | null {
   const n = p.numeroEstacion;
   if (planos.length === 0) {
-    motivos.push(`El proyecto no tiene planos: cree el plano antes de llevar la estación ${n} al mapa`);
+    motivos.push(`La sede no tiene planos: cree el plano antes de llevar la estación ${n} al mapa`);
     return null;
   }
   if (p.planoId) {
     const plano = planos.find((pl) => pl.id === p.planoId);
-    if (!plano) motivos.push(`La estación ${n} indica un plano que no es del proyecto de la inspección`);
+    if (!plano) motivos.push(`La estación ${n} indica un plano que no es de la sede de la inspección`);
     return plano ?? null;
   }
   if (!p.esInstalacion) {
@@ -186,7 +186,7 @@ function resolverPlano(p: PayloadEstacionSync, planos: readonly PlanoParaSync[],
     }
   }
   if (planos.length === 1) return planos[0];
-  motivos.push(`No se sabe en qué plano está la estación ${n}: el proyecto tiene ${planos.length} planos; envíe planoId`);
+  motivos.push(`No se sabe en qué plano está la estación ${n}: la sede tiene ${planos.length} planos; envíe planoId`);
   return null;
 }
 
